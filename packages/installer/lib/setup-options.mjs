@@ -12,6 +12,7 @@ const valueFlags = new Map(Object.entries({
   '--container-engine': 'containerEngine', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
   '--username': 'localUsername', '--name': 'name', '--surname': 'surname', '--hostname': 'hostname',
   '--identity-name': 'identityName', '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
+  '--native-sessions-human-cid': 'nativeSessionsHumanCid',
   '--config': 'config', '--sources': 'sources', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
 }));
 const boolFlags = new Map([['--compatible', 'compatible'], ['--dry-run', 'dryRun'], ['--migrate', 'migrate'], ['--disable-fleet-agents-setup', 'disableFleetAgentsSetup']]);
@@ -37,6 +38,11 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
   if (!['install', 'update'].includes(options.operation)) throw new Error('Operation must be install or update');
   const server = options.scope !== 'client';
   const client = options.scope !== 'server';
+  if (options.nativeSessionsHumanCid !== undefined) {
+    if (!client || !options.integrations?.includes('fleet') || !options.integrations.some(name => ['claude-code', 'codex'].includes(name)))
+      throw new Error('--native-sessions-human-cid requires Fleet and a Claude Code or Codex integration');
+    if (!/^[0-9a-f]{64}$/i.test(options.nativeSessionsHumanCid)) throw new Error('--native-sessions-human-cid requires a 64-character hexadecimal Human root CID');
+  }
   const suppliedHuman = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
   if (suppliedHuman) {
     for (const key of ['localUsername', 'name', 'surname']) if (!nonempty(options[key])) throw new Error(`Missing human profile option: ${key}`);

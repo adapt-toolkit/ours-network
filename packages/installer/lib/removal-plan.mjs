@@ -32,7 +32,7 @@ export const CLAUDE_PLUGIN = 'ours@ours.network';
 export const CLAUDE_MARKETPLACE = 'ours.network';
 export const CODEX_PLUGIN = 'ours@ours-codex-marketplace';
 export const CODEX_MARKETPLACE = 'ours-codex-marketplace';
-export const FLEET_UNITS = ['ours-fleet.service', 'ours-fleet-web.service', 'ours-fleet-watchdogs.service'];
+export const FLEET_UNITS = ['ours-fleet.service', 'ours-fleet-web.service', 'ours-fleet-watchdogs.service', 'ours-fleet-native-codex.service'];
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const PROJECT = /^ours-[a-z0-9]+$/;
 const GENERATION = /^[0-9a-f]{16}$/;
@@ -305,6 +305,7 @@ export function planRemoval(found, { home }) {
   const claude = found.claude;
   if (claude?.marketplace && !ownedMarketplace(claude.marketplace.path)) kept.push({ group: 'apps', label: `Claude Code marketplace "${CLAUDE_MARKETPLACE}"`, reason: `it points to ${claude.marketplace.path}, which this installer did not create` });
   else if (claude) {
+    if (claude.nativePlugin) apps.push({ id: 'claude-native-plugin', group: 'apps', label: 'Fleet terminal plugin in Claude Code', type: 'command', command: ['claude', 'plugin', 'uninstall', 'ours-fleet-native@ours-fleet-experiment', '--scope', 'user'] });
     if (claude.plugin) apps.push({ id: 'claude-plugin', group: 'apps', label: 'Ours plugin in Claude Code', type: 'command', command: ['claude', 'plugin', 'uninstall', CLAUDE_PLUGIN, '--scope', 'user'] });
     if (claude.marketplace) apps.push({ id: 'claude-marketplace', group: 'apps', label: 'Ours plugin source in Claude Code', type: 'command', command: ['claude', 'plugin', 'marketplace', 'remove', CLAUDE_MARKETPLACE], after: ['claude-plugin'] });
     if (claude.settingsEntries?.length) apps.push({ id: 'claude-settings', group: 'apps', label: `Ours entries in ${claude.settingsPath}`, type: 'claude-settings', path: claude.settingsPath, entries: claude.settingsEntries, after: ['claude-plugin', 'claude-marketplace'] });

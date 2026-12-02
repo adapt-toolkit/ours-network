@@ -170,12 +170,27 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
   } catch { keep('programs', 'Global npm commands', 'npm is not available to check them', true); }
 
   // Claude Code and Codex registrations.
-  const claudeSettingsPath = join(home, '.claude', 'settings.json');
+  const claudeSettingsPath = join(effects.env?.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'settings.json');
   const settingsText = effects.readText(claudeSettingsPath);
   const settings = settingsText === null ? null : parseJsonc(settingsText, [], { allowTrailingComma: true });
   const settingsEntries = [];
   if (settings?.enabledPlugins && Object.hasOwn(settings.enabledPlugins, CLAUDE_PLUGIN)) settingsEntries.push(['enabledPlugins', CLAUDE_PLUGIN]);
   if (settings?.extraKnownMarketplaces && Object.hasOwn(settings.extraKnownMarketplaces, CLAUDE_MARKETPLACE)) settingsEntries.push(['extraKnownMarketplaces', CLAUDE_MARKETPLACE]);
+  // Only the generated single-hook entries pointing into this installation.
+  // Descending indexes preserve the remaining entries during JSONC removal.
+  let nativeHooks = false;
+  for (const [event, entries] of Object.entries(settings?.hooks ?? {})) {
+    if (!Array.isArray(entries)) continue;
+    for (let index = entries.length - 1; index >= 0; index--) {
+      const hook = entries[index]?.hooks?.length === 1 ? entries[index].hooks[0] : null;
+      if (hook?.type === 'command' && hook.args?.length === 3 && hook.args[1] === 'participation'
+        && hook.args[2] === 'hook' && within(hook.args[0], installRoot)) {
+        settingsEntries.push(['hooks', event, index]); nativeHooks = true;
+      }
+    }
+  }
+  if (nativeHooks && settings?.enabledPlugins && Object.hasOwn(settings.enabledPlugins, 'ours-fleet-native@ours-fleet-experiment'))
+    settingsEntries.push(['enabledPlugins', 'ours-fleet-native@ours-fleet-experiment']);
   const settingsMarketplacePath = settings?.extraKnownMarketplaces?.[CLAUDE_MARKETPLACE]?.source?.path ?? null;
   let claude = null;
   try {
@@ -186,7 +201,7 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
     // Claude Code keeps its copy of the plugin after uninstalling it.
     const cache = effects.stat(join(home, '.claude', 'plugins', 'cache', 'ours-network'))?.type === 'dir' ? join(home, '.claude', 'plugins', 'cache', 'ours-network') : null;
     if (plugin || market || settingsEntries.length || cache) {
-      claude = { plugin: Boolean(plugin), marketplace: market || settingsMarketplacePath ? { path: market?.path ?? market?.installLocation ?? settingsMarketplacePath } : null, settingsPath: claudeSettingsPath, settingsEntries, cache };
+      claude = { plugin: Boolean(plugin), nativePlugin: nativeHooks && plugins.some(p => p?.id === 'ours-fleet-native@ours-fleet-experiment'), marketplace: market || settingsMarketplacePath ? { path: market?.path ?? market?.installLocation ?? settingsMarketplacePath } : null, settingsPath: claudeSettingsPath, settingsEntries, cache };
     }
   } catch {
     if (settingsEntries.length || effects.stat(join(home, '.claude/plugins/cache/ours-network')))
