@@ -2,7 +2,7 @@
   "release": {
     "schema": 1,
     "channel": "stable",
-    "installerVersion": "2.1.8",
+    "installerVersion": "2.1.9",
     "packages": {
       "@ours.network/sdk": {
         "version": "6.1.0",
@@ -29,20 +29,20 @@
         "integrity": "sha512-jqGvgzgyaYVqkROLZyzno6NzQyb6oszXATwmtukQ+ZrHVik86jQHGKvBDwa9ZvOVZEefmm+OhnQoLkXGcA/mwQ=="
       },
       "@ours.network/fleet": {
-        "version": "2.4.1",
-        "integrity": "sha512-LBYchF4dTUHFHMni3dC2W5AaF1lxVPdmKd/do7Z/LlCX+2sElxZCuDLKkEgW+/MnzL0on80fBW/rYsoELXx1cg=="
+        "version": "2.4.2",
+        "integrity": "sha512-RTaeiK1jTXkgBBi9tEzCjW4LDHo69ggENjy0O8sY0AG9KkKPSIQWrQYgBNhWBI5fRF6uOyo39jOQy3YhzBHbnQ=="
       },
       "@ours.network/mcp": {
-        "version": "2.0.5",
-        "integrity": "sha512-thL88RaHKu4nMmIXSAt9eQmmjdrhkzWe9pelheBgHnt/qAtbqXcK3MVpMKDESnWO3bdBc3Qers5LG8M8mLzA3A=="
+        "version": "2.0.6",
+        "integrity": "sha512-JORF6vWgRoEQ+hwKxlhCC2usZ1LFr1WI5yeUJHGLPdY0SONoXYp778aQ3gl+7s7HTqwv6qKcJPhI154phfdIrg=="
       },
       "@ours.network/codex": {
-        "version": "2.0.5",
-        "integrity": "sha512-OHaRsFBA/8WhZbX42PQHz4/yUHc6PNFPWWY0Asb8podr7DjZbaCIL2TlVWVLqIlNyHHwTra5Sakn8jA+7D7tWw=="
+        "version": "2.0.6",
+        "integrity": "sha512-SzWBnfQrecvBvyqknusqbGaW5NnLrdUc1ieTzWGlGCP6Z0iV5NcnL4u6rovuwEoJF3732b2tow6JXHZ9jZuGRA=="
       },
       "@ours.network/claude-code": {
-        "version": "2.0.5",
-        "integrity": "sha512-7ST//ZJibSNwOZj1O8l1CsObTj//aJLM8/q7T4SrQ4dSaErUGZBe1prgB/c97ygoX4Xv1jc2w/uQQerocyaZvw=="
+        "version": "2.0.6",
+        "integrity": "sha512-yyqAK/1EhTFSTcnmxrM1nXbvjRFJWZjxd7gVRniOXzKC6P8YpDNcWXvEE5HGK8ShEL12fJIfSkm6M3WsEqu6ag=="
       },
       "@ours.network/daemon": {
         "version": "6.1.0",
@@ -87,19 +87,19 @@
     },
     "@ours.network/fleet": {
       "type": "npm",
-      "version": "2.4.1"
+      "version": "2.4.2"
     },
     "@ours.network/mcp": {
       "type": "npm",
-      "version": "2.0.5"
+      "version": "2.0.6"
     },
     "@ours.network/codex": {
       "type": "npm",
-      "version": "2.0.5"
+      "version": "2.0.6"
     },
     "@ours.network/claude-code": {
       "type": "npm",
-      "version": "2.0.5"
+      "version": "2.0.6"
     },
     "@ours.network/daemon": {
       "type": "npm",

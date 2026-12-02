@@ -48,6 +48,7 @@ import {
 } from './marketplace.mjs';
 import { USAGE } from './usage.mjs';
 import { installerFailure } from './diagnostics.mjs';
+import { setupNativeSessions } from './native-sessions.mjs';
 import { ok, info, warn, heading, banner, box, c, progress } from './ui.mjs';
 
 export const EXIT_OK = 0;
@@ -1761,6 +1762,12 @@ export async function runClientCommand(command, effects) {
       summary.push(await runFleetPhase(args, effects, { target, isDefaultStateDir: false }));
     }
     const incomplete = integrations.filter(name => !summary.some(row => row.key === name && row.state === 'installed'));
+    if (incomplete.length && command.nativeSessionsHumanCid)
+      effects.out(warn(`Terminal session setup was requested but was not run because these integrations are incomplete: ${incomplete.join(', ')}. Existing sharing settings were retained; finish those integrations, then re-run the same setup command.`));
+    if (!incomplete.length && integrations.includes('fleet')) {
+      phase = 'Configure terminal session sharing';
+      await setupNativeSessions(command, effects, { fleetBin: exactSuite.fleetBin, configPath: imported.configPath, integrations });
+    }
     if (effects.env.OURS_CONFIG && resolve(effects.env.OURS_CONFIG) !== imported.configPath)
       effects.out(warn('This shell has an explicit OURS_CONFIG override. Unset it for new clients to use the saved default; installer did not edit your shell.'));
     if (incomplete.length) {
