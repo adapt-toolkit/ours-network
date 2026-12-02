@@ -4,58 +4,58 @@
   "installerVersion": "2.1.8",
   "packages": {
     "@ours.network/sdk": {
-      "version": "5.2.0",
-      "integrity": "sha512-iQskFZQPrsZ6oTpsuyvoNrm2DG2IUF928xM0mSOzDEvm+3QeSYK4ZawEMMAcx/gHhwn6O4LUYcac1tiDrNCwgQ=="
+      "version": "6.1.0",
+      "integrity": "sha512-d0nAbivAwrvqQAbYx0rdd7pG7DQD6vTZ7Ec6S1bDW0o/f+raWq1w2Tp4paTXCsJ/MmaG7bZU+XH3ybyN2uDJZw=="
     },
     "@ours.network/cli": {
-      "version": "4.2.0",
-      "integrity": "sha512-4RpFVbn+kyf/JcYd/0jCPq4iAtu5H7wCedQv0CPFNFcCK3+2yK9ogwwq97sFZmM07CwUU0/fZk3Layu80hSd2A=="
+      "version": "5.1.0",
+      "integrity": "sha512-vFJLA4d8TaB6d1TkRch+HVavkAfAD+0pIMSlDfoAjdEsC20gcFnqa6MTr9Cc5ay8C2HQ1AbgSMOf/9+yxSi0QQ=="
     },
     "@ours.network/tg-connector": {
-      "version": "2.1.1",
-      "integrity": "sha512-EiQiw13hr6aAu1Px8Y2Yt6MnbyYDxumeI9RebtHU+5LmnnY8H6tEEdvxA2bSnMDzEvRwjjuNmSP9PyYTKF1eDw=="
+      "version": "2.1.2",
+      "integrity": "sha512-vup4qunSkbvvagQTZi5m3QfOkUTBCPUIba9hXr3FgISCcquTxDW/WrgVPJZeFI9FnGTd4TSJoHwfZNVva+oqww=="
     },
     "@ours.network/cowork": {
-      "version": "2.0.3",
-      "integrity": "sha512-rTolJ7m+q9fn0tuucrrE8xwUSOIMq4zPmSzq541Cfj2aCxbicAlujO/LU0AucRvP1o7Ls3r/EtE5dv6lHRr6Pw=="
+      "version": "2.0.4",
+      "integrity": "sha512-NtVabDxc9KU9GkE9HmdiwM0kJur80zwlRc98yGvzD4EP4U5s+Yq2t37Exf9syr6/QaS8s9WLkG70HlRmpxWKHg=="
     },
     "@ours.network/messenger-server": {
-      "version": "2.0.3",
-      "integrity": "sha512-zmOT67wmqp6HlgDrBy2bdvyKiuDQ64JXU1q8rgWQKv/DCJiXVt/xpC0mqCJccrNLKoTFk5IACd1nBPHkcrocCg=="
+      "version": "2.0.4",
+      "integrity": "sha512-/GCY0G/8bCLN5bObbz2nDtCso8I3z5RNhdBL3JTzLYOuGUi/yZ9Ar/BEXFIqHpZcTzbVPWUvoWp5cNaYG8jkLw=="
     },
     "@ours.network/notifications": {
       "version": "1.0.2",
       "integrity": "sha512-jqGvgzgyaYVqkROLZyzno6NzQyb6oszXATwmtukQ+ZrHVik86jQHGKvBDwa9ZvOVZEefmm+OhnQoLkXGcA/mwQ=="
     },
     "@ours.network/fleet": {
-      "version": "2.4.0",
-      "integrity": "sha512-IZNb7AuVtUfRW0cybNhnZ8qbVNRGvmSn6GnKRBAQM1S+Vj2sxQO/+k1ND0Fr+wHBCPFPhKFp1x6cIsyAb8uhkg=="
+      "version": "2.4.1",
+      "integrity": "sha512-LBYchF4dTUHFHMni3dC2W5AaF1lxVPdmKd/do7Z/LlCX+2sElxZCuDLKkEgW+/MnzL0on80fBW/rYsoELXx1cg=="
     },
     "@ours.network/mcp": {
-      "version": "2.0.4",
-      "integrity": "sha512-+KbZRBmTFcx4w7ps2QtbPxoyOnTBIkOENgd3qSo0lRF6qIlDwn7f6pWJBCAnw9SJqwzYtNRbaMi9X8pcqfd5mw=="
+      "version": "2.0.5",
+      "integrity": "sha512-thL88RaHKu4nMmIXSAt9eQmmjdrhkzWe9pelheBgHnt/qAtbqXcK3MVpMKDESnWO3bdBc3Qers5LG8M8mLzA3A=="
     },
     "@ours.network/codex": {
-      "version": "2.0.4",
-      "integrity": "sha512-EbO/cBxjcvPHXF3EtD/diFHCPxon9uuPFjt3MTEVPXQL9h/vDFnS6pEArNBQuJdf/nMDR5dXPIuMtOXlFiE07w=="
+      "version": "2.0.5",
+      "integrity": "sha512-OHaRsFBA/8WhZbX42PQHz4/yUHc6PNFPWWY0Asb8podr7DjZbaCIL2TlVWVLqIlNyHHwTra5Sakn8jA+7D7tWw=="
     },
     "@ours.network/claude-code": {
-      "version": "2.0.4",
-      "integrity": "sha512-WsU8kaumTOm7zWbmrgzdwlzkqzThGGjxB08hGSKIINV+rWkZNcJYg+Qdioc+a++YsVxUG0ttuYRpuGAVl2sjxw=="
+      "version": "2.0.5",
+      "integrity": "sha512-7ST//ZJibSNwOZj1O8l1CsObTj//aJLM8/q7T4SrQ4dSaErUGZBe1prgB/c97ygoX4Xv1jc2w/uQQerocyaZvw=="
     },
     "@ours.network/daemon": {
-      "version": "5.2.0",
-      "integrity": "sha512-qveOkNjIjm5utKyRsS1+oDpK2PzrcjxP/O353CcvRIiPDY72/rSTcJyHN31RaKD3d0HXc5193G7DWy6HJMpSTA=="
+      "version": "6.1.0",
+      "integrity": "sha512-KuFQ5YFcy/WffouEJe825ZNGXYzv/KmLX7ClzIsXaSIRzAXLb1/GnK8cdz+L4ud9MfD1hO3N5X/me1N8CFfgBQ=="
     }
   },
   "hostCli": {
     "@ours.network/sdk": {
-      "version": "5.2.0",
-      "integrity": "sha512-iQskFZQPrsZ6oTpsuyvoNrm2DG2IUF928xM0mSOzDEvm+3QeSYK4ZawEMMAcx/gHhwn6O4LUYcac1tiDrNCwgQ=="
+      "version": "6.1.0",
+      "integrity": "sha512-d0nAbivAwrvqQAbYx0rdd7pG7DQD6vTZ7Ec6S1bDW0o/f+raWq1w2Tp4paTXCsJ/MmaG7bZU+XH3ybyN2uDJZw=="
     },
     "@ours.network/cli": {
-      "version": "4.2.0",
-      "integrity": "sha512-4RpFVbn+kyf/JcYd/0jCPq4iAtu5H7wCedQv0CPFNFcCK3+2yK9ogwwq97sFZmM07CwUU0/fZk3Layu80hSd2A=="
+      "version": "5.1.0",
+      "integrity": "sha512-vFJLA4d8TaB6d1TkRch+HVavkAfAD+0pIMSlDfoAjdEsC20gcFnqa6MTr9Cc5ay8C2HQ1AbgSMOf/9+yxSi0QQ=="
     }
   }
 }
