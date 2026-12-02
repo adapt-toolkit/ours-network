@@ -1,6 +1,7 @@
 import { dirname, join, isAbsolute } from 'node:path';
 import { installerFailure } from './diagnostics.mjs';
 import { info, ok } from './ui.mjs';
+import { shellQuote } from './extras.mjs';
 
 export const NATIVE_CODEX_SERVICE = 'ours-fleet-native-codex.service';
 const marker = '# Ours Fleet native terminal discovery';
@@ -39,14 +40,17 @@ export function nativeCodexUnit({ fleetEntry, profile, env = {} }) {
 // access to native conversations: unattended use needs the explicit CID option.
 export async function setupNativeSessions(command, effects, { fleetBin, configPath, integrations }) {
   const selected = integrations.filter(name => name === 'claude-code' || name === 'codex');
-  if (!selected.length) return { state: 'skipped' };
+  if (!selected.length) {
+    if (command.nativeSessionsHumanCid) throw new Error('Terminal sharing was requested, but no Claude Code or Codex integration was selected.');
+    return { state: 'skipped' };
+  }
   let humanCid = command.nativeSessionsHumanCid;
   if (!humanCid && !command.nonInteractive && effects.interactive) {
     if (await effects.ask('Show terminal sessions in Ours, share their visible history and allow browser messages and peer-mail wake?', false))
       humanCid = (await effects.askLine('Human root CID to authorize: ', '')).trim();
   }
   if (!humanCid) {
-    effects.out(info('Terminal session sharing was not enabled. Opt in with --native-sessions-human-cid <Human-root-CID> on your client setup command.'));
+    effects.out(info('Terminal session sharing settings were left unchanged. To configure sharing, add --native-sessions-human-cid <Human-root-CID> to your client setup command.'));
     return { state: 'skipped' };
   }
   if (!/^[0-9a-f]{64}$/i.test(humanCid)) throw new Error('Native session setup requires a 64-character hexadecimal Human root CID.');
@@ -81,6 +85,7 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   // Fleet validates the selected root through the existing daemon. It owns the
   // grant and identity lifecycle; the installer does not create an identity.
   await cli(['participation', 'enable', '--human-cid', humanCid, '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
+  try {
   if (claude) {
     await effects.run('claude', ['plugin', 'install', 'ours-fleet-native', '--marketplace', join(dirname(dirname(fleetEntry)), 'contrib'), '--scope', 'user', '--json']);
     // Plugin installation updates enabledPlugins in this same file. Merge into
@@ -96,6 +101,9 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
     await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_SERVICE]);
     await effects.run('systemctl', ['--user', 'restart', NATIVE_CODEX_SERVICE]);
     effects.out(ok(`Codex discovery service enabled. Errors stop it; inspect with journalctl --user -u ${NATIVE_CODEX_SERVICE}.`));
+  }
+  } catch (error) {
+    throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable. No automatic recovery was attempted.`);
   }
   effects.out(info('Inspect terminal sessions with ours-fleet participation ls --json. Revoke sharing with ours-fleet participation disable.'));
   return { state: 'configured' };

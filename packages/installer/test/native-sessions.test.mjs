@@ -55,6 +55,24 @@ test('a failed readiness check stops before grant or config changes and is never
   assert.equal(e.calls.some(x => x.args[1] === 'enable'), false);
 });
 
+test('a post-consent failure reports the retained grant and explicit revocation without rollback', async () => {
+  const e = fixture(cmd => cmd === 'claude');
+  await assert.rejects(setupNativeSessions({ nativeSessionsHumanCid: cid }, e, plan), /sharing remains authorized.*OURS_CONFIG=.*participation disable/);
+  assert.equal(e.calls.filter(x => x.cmd === 'claude').length, 1);
+  assert.equal(e.calls.filter(x => x.args[1] === 'enable').length, 1);
+  assert.equal(e.calls.some(x => x.args.includes('disable')), false);
+  assert.deepEqual(e.writes, []);
+});
+
+test('unchanged settings are reported accurately and an explicit request cannot silently skip missing harnesses', async () => {
+  const e = fixture(), messages = [];
+  e.out = message => messages.push(message);
+  await setupNativeSessions({ nonInteractive: true }, e, plan);
+  assert.match(messages.join('\n'), /settings were left unchanged/);
+  await assert.rejects(setupNativeSessions({ nativeSessionsHumanCid: cid }, e, { ...plan, integrations: ['fleet'] }), /no Claude Code or Codex/);
+  assert.deepEqual(e.calls, []);
+});
+
 test('hook updates replace only participation hooks and are idempotent', () => {
   const identity = { hooks: [{ type: 'command', command: 'ours-existing' }] };
   const before = { hooks: { SessionStart: [identity, ...hooks.hooks.SessionStart] }, permissions: { deny: ['x'] } };
