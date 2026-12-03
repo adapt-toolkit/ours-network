@@ -24,7 +24,7 @@ test('interactive and unattended setup enable sessions without permission or CID
     const e = fixture();
     e.interactive = !nonInteractive;
     e.ask = e.askLine = () => { throw new Error('unexpected prompt'); };
-    assert.equal((await setupNativeSessions({nonInteractive}, e, plan)).state, 'configured');
+    assert.equal((await setupNativeSessions({nonInteractive}, e, {...plan, integrations: [nonInteractive ? 'codex' : 'claude-code']})).state, 'configured');
     assert.equal(e.calls.filter(x => x.cmd === '/cli/bin').length, 1);
     assert.deepEqual(e.calls.find(x => x.cmd === '/cli/bin').options.env, {OURS_CONFIG: plan.configPath});
     assert.deepEqual(e.calls.find(x => x.args[1] === 'enable').args.slice(0,4), ['participation','enable','--human-cid',cid]);

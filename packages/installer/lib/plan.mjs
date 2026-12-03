@@ -477,5 +477,5 @@ export function consumerServiceState(text, service, platform) {
 }
 
 export function clientPackageNames(integrations) {
-  return [...new Set(['sdk', 'cli', ...(integrations.some(name => ['codex', 'claude-code'].includes(name)) ? ['mcp'] : []), ...integrations])];
+  return [...new Set(['sdk', 'cli', ...(integrations.some(name => ['codex', 'claude-code'].includes(name)) ? ['mcp', 'fleet'] : []), ...integrations])];
 }

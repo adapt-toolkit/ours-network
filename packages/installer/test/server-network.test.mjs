@@ -939,7 +939,7 @@ test('MCP is selected with harness plugins and excluded from server, CLI-only an
   assert.deepEqual(plan.clientPackageNames([]), ['sdk', 'cli']);
   assert.deepEqual(plan.clientPackageNames(['fleet']), ['sdk', 'cli', 'fleet']);
   for (const plugin of ['codex', 'claude-code']) {
-    assert.deepEqual(plan.clientPackageNames([plugin]), ['sdk', 'cli', 'mcp', plugin]);
+    assert.deepEqual(plan.clientPackageNames([plugin]), ['sdk', 'cli', 'mcp', 'fleet', plugin]);
   }
   assert.equal(plan.clientPackageNames(['codex', 'claude-code']).filter(name => name === 'mcp').length, 1);
 });

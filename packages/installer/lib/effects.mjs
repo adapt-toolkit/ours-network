@@ -1455,7 +1455,7 @@ export function networkEffects(effects) {
         writePrivateNew(join(root, '.packages-ready'), 'ready\n');
       }
       verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
-      if (integrations.includes('fleet') && (gatewayServerUrl || readHostProfileFile(configPath)?.serverUrl)) {
+      if (selected.includes('fleet') && (gatewayServerUrl || readHostProfileFile(configPath)?.serverUrl)) {
         let info;
         try { info = JSON.parse(readFileSync(join(root, 'node_modules/@ours.network/fleet/dist/build-info.json'), 'utf8')); } catch {}
         if (!Array.isArray(info?.capabilities) || !info.capabilities.includes('cowork.http-management-v1'))
@@ -1465,7 +1465,7 @@ export function networkEffects(effects) {
       const cliPolicy = hostCliOnly ? null : hostCliPolicy(manifest);
       // Local acquisition alone does not publish native commands. Use the user's
       // configured npm prefix and retained dependency closure, including on retry.
-      for (const name of integrations.filter(name => name === 'fleet' || name === 'codex')) {
+      for (const name of selected.filter(name => name === 'fleet' || name === 'codex')) {
         await effects.run('npm', ['install', '--global', '--install-links=false', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(root, 'node_modules', '@ours.network', name)]);
       }
       let cliBin = join(root, 'node_modules/.bin/ours');
@@ -1481,7 +1481,7 @@ export function networkEffects(effects) {
         await publishClientCli(effects, join(root, 'node_modules', '@ours.network/cli'), { policy: manifest, isolated: hostCliOnly });
       }
       const localPackages = Object.fromEntries(integrations.filter(n => n !== 'fleet').map(name => [name, join(root, 'node_modules', '@ours.network', name)]));
-      return { localPackages, packages: {}, cliBin, fleetBin: integrations.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null };
+      return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null };
     },
     /** Capability tokens the given Fleet executable reports for itself; [] when it reports none. */
     async fleetCapabilities(fleetBin, env = null) {

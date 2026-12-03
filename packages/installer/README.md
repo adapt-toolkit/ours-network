@@ -106,7 +106,7 @@ After Fleet configuration, and again on update, the installer asks the exact Fle
 
 ### Terminal sessions
 
-Client/all setup automatically connects terminal sessions when Fleet and Claude Code and/or Codex are selected, including unattended setup. The installer reads the Human identity from the saved workspace profile; it does not ask for a CID or an extra permission. Terminal sessions provide visible history, browser input and peer-mail wake. A missing or ambiguous Human identity produces an actionable setup error.
+Client/all setup automatically connects terminal sessions when Claude Code and/or Codex are selected, including unattended setup. Fleet is installed as the terminal-session component without requiring its persistent-agent wizard. The installer reads the Human identity from the saved workspace profile; it does not ask for a CID or an extra permission. Terminal sessions provide visible history, browser input and peer-mail wake. A missing or ambiguous Human identity produces an actionable setup error.
 
 Setup uses the installed Fleet's participation commands and local native plugin. It merges participation hooks while retaining Ours identity hooks and other settings. Existing Claude sessions need a plugin reload. For Codex, setup starts its App Server once with `codex app-server daemon start`. A start failure is reported directly; setup does not retry. Linux setup installs the user service `ours-fleet-native-codex.service` with `Restart=no`. Errors stop the watcher; inspect `journalctl --user -u ours-fleet-native-codex.service`, correct the reported problem and start it manually. Automatic service setup for other platforms is not provided.
 
