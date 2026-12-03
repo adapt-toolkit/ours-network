@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeNativeHooks, nativeCodexUnit, setupNativeSessions, NATIVE_CODEX_SERVICE } from '../lib/native-sessions.mjs';
-import { parseSetupArgs } from '../lib/setup-options.mjs';
 
 const cid = 'A'.repeat(64);
 const hooks = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: '/node', args: ['/fleet/dist/cli.js', 'participation', 'hook'], asyncRewake: true }] }] } };
-const plan = { fleetBin: '/fleet/bin', configPath: '/private/profile.json', integrations: ['fleet', 'codex', 'claude-code'] };
+const plan = { fleetBin: '/fleet/bin', cliBin: '/cli/bin', configPath: '/private/profile.json', integrations: ['fleet', 'codex', 'claude-code'] };
 function fixture(fail) {
   const calls = [], writes = [];
   const identityHook = { hooks: [{ type: 'command', command: '/ours/session-start' }] };
@@ -16,26 +15,33 @@ function fixture(fail) {
     run: async (cmd, args, options) => {
       calls.push({ cmd, args, options });
       if (fail?.(cmd, args)) throw new Error('test failure');
-      return { stdout: args[0] === 'participation' && args[1] === 'hooks' ? JSON.stringify(hooks) : '' };
+      return { stdout: cmd === '/cli/bin' ? JSON.stringify([{kind: 'root', name: 'Human', cid}]) : args[0] === 'participation' && args[1] === 'hooks' ? JSON.stringify(hooks) : '' };
     } };
 }
 
-test('ordinary yes/noninteractive install does not authorize or change terminal sessions', async () => {
-  const e = fixture();
-  assert.equal((await setupNativeSessions({ nonInteractive: true }, e, plan)).state, 'skipped');
-  assert.deepEqual(e.calls, []); assert.deepEqual(e.writes, []);
+test('interactive and unattended setup enable sessions without permission or CID prompts', async () => {
+  for (const nonInteractive of [true, false]) {
+    const e = fixture();
+    e.interactive = !nonInteractive;
+    e.ask = e.askLine = () => { throw new Error('unexpected prompt'); };
+    assert.equal((await setupNativeSessions({nonInteractive}, e, {...plan, integrations: [nonInteractive ? 'codex' : 'claude-code']})).state, 'configured');
+    assert.equal(e.calls.filter(x => x.cmd === '/cli/bin').length, 1);
+    assert.deepEqual(e.calls.find(x => x.cmd === '/cli/bin').options.env, {OURS_CONFIG: plan.configPath});
+    assert.deepEqual(e.calls.find(x => x.args[1] === 'enable').args.slice(0,4), ['participation','enable','--human-cid',cid]);
+  }
 });
 
-test('native CID option requires explicit Fleet and harness integrations', () => {
-  const flags = ['client', 'install', '--config', '/p', '--integrations', 'fleet,codex', '--disable-fleet-agents-setup', '--native-sessions-human-cid', cid];
-  assert.equal(parseSetupArgs(flags).nativeSessionsHumanCid, cid);
-  assert.throws(() => parseSetupArgs(flags.slice(0, -1).concat('invalid')), /hexadecimal/);
-  assert.throws(() => parseSetupArgs(flags.map(x => x === 'fleet,codex' ? 'codex' : x)), /requires Fleet/);
+test('missing or ambiguous workspace roots fail before authorization without a prompt or retry', async () => {
+  for (const rows of [[], [{kind:'root',cid},{kind:'root',cid:'B'.repeat(64)}]]) {
+    const e = fixture(); e.run = async (cmd,args) => { e.calls.push({cmd,args}); return {stdout:JSON.stringify(rows)}; };
+    await assert.rejects(setupNativeSessions({}, e, plan), /Complete Human identity setup/);
+    assert.equal(e.calls.length, 1); assert.deepEqual(e.writes, []);
+  }
 });
 
 test('setup preserves identity hooks and profile and starts a watcher without automatic recovery', async () => {
   const e = fixture();
-  assert.equal((await setupNativeSessions({ nativeSessionsHumanCid: cid }, e, plan)).state, 'configured');
+  assert.equal((await setupNativeSessions({}, e, plan)).state, 'configured');
   const settings = JSON.parse(e.writes.find(x => x.path.endsWith('settings.json')).text);
   assert.deepEqual(settings.hooks.SessionStart[0], e.identityHook);
   assert.equal(settings.userSetting, true);
@@ -44,12 +50,12 @@ test('setup preserves identity hooks and profile and starts a watcher without au
   assert.deepEqual(enable.options.env, { OURS_CONFIG: plan.configPath });
   assert.match(e.writes.find(x => x.path.endsWith('.service')).text, /Restart=no/);
   assert.deepEqual(e.calls.at(-1).args, ['--user', 'restart', NATIVE_CODEX_SERVICE]);
-  assert.equal(e.calls.some(x => x.args.includes('create-temporary') || x.args.includes('daemon') && x.args.includes('start')), false);
+  assert.equal(e.calls.some(x => x.args.includes('create-temporary')), false);
 });
 
-test('a failed readiness check stops before grant or config changes and is never retried', async () => {
-  const e = fixture((cmd, args) => cmd === 'codex' && args.at(-1) === 'version');
-  await assert.rejects(setupNativeSessions({ nativeSessionsHumanCid: cid }, e, plan), /Start it with codex app-server daemon start/);
+test('a failed intentional App Server start stops before authorization and is never retried', async () => {
+  const e = fixture((cmd, args) => cmd === 'codex' && args.at(-1) === 'start');
+  await assert.rejects(setupNativeSessions({}, e, plan), /Could not start the Codex App Server/);
   assert.equal(e.calls.filter(x => x.cmd === 'codex').length, 1);
   assert.deepEqual(e.writes, []);
   assert.equal(e.calls.some(x => x.args[1] === 'enable'), false);
@@ -57,20 +63,17 @@ test('a failed readiness check stops before grant or config changes and is never
 
 test('a post-consent failure reports the retained grant and explicit revocation without rollback', async () => {
   const e = fixture(cmd => cmd === 'claude');
-  await assert.rejects(setupNativeSessions({ nativeSessionsHumanCid: cid }, e, plan), /sharing remains authorized.*OURS_CONFIG=.*participation disable/);
+  await assert.rejects(setupNativeSessions({}, e, plan), /sharing remains authorized.*OURS_CONFIG=.*participation disable/);
   assert.equal(e.calls.filter(x => x.cmd === 'claude').length, 1);
   assert.equal(e.calls.filter(x => x.args[1] === 'enable').length, 1);
   assert.equal(e.calls.some(x => x.args.includes('disable')), false);
   assert.deepEqual(e.writes, []);
 });
 
-test('unchanged settings are reported accurately and an explicit request cannot silently skip missing harnesses', async () => {
-  const e = fixture(), messages = [];
-  e.out = message => messages.push(message);
-  await setupNativeSessions({ nonInteractive: true }, e, plan);
-  assert.match(messages.join('\n'), /settings were left unchanged/);
-  await assert.rejects(setupNativeSessions({ nativeSessionsHumanCid: cid }, e, { ...plan, integrations: ['fleet'] }), /no Claude Code or Codex/);
-  assert.deepEqual(e.calls, []);
+test('no selected terminal integration skips without reading or changing the workspace', async () => {
+  const e = fixture();
+  assert.equal((await setupNativeSessions({}, e, {...plan, integrations:['fleet']})).state, 'skipped');
+  assert.deepEqual(e.calls, []); assert.deepEqual(e.writes, []);
 });
 
 test('hook updates replace only participation hooks and are idempotent', () => {

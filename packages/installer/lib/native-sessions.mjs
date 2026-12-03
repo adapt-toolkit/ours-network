@@ -36,24 +36,24 @@ export function nativeCodexUnit({ fleetEntry, profile, env = {} }) {
     + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation serve-codex\nRestart=no\n[Install]\nWantedBy=default.target\n`;
 }
 
-// Called only for a complete client installation. A general --yes never grants
-// access to native conversations: unattended use needs the explicit CID option.
-export async function setupNativeSessions(command, effects, { fleetBin, configPath, integrations }) {
+// Called after a complete client installation. Resolve the Human from the same
+// installed profile; users never need to find or enter an internal CID.
+export async function setupNativeSessions(command, effects, { fleetBin, cliBin, configPath, integrations }) {
   const selected = integrations.filter(name => name === 'claude-code' || name === 'codex');
-  if (!selected.length) {
-    if (command.nativeSessionsHumanCid) throw new Error('Terminal sharing was requested, but no Claude Code or Codex integration was selected.');
-    return { state: 'skipped' };
+  if (!selected.length) return { state: 'skipped' };
+  let identities;
+  try {
+    const result = await effects.run(cliBin, ['identity', 'list', '--json'], { env: { OURS_CONFIG: configPath } });
+    if (result.code !== undefined && result.code !== 0) throw new Error('identity lookup failed');
+    identities = JSON.parse(result.stdout);
+  } catch (error) {
+    throw new Error(`Cannot read the Human identity for terminal sessions from ${configPath}: ${installerFailure(error)}. Check the saved workspace connection and complete workspace setup, then run the installer again.`);
   }
-  let humanCid = command.nativeSessionsHumanCid;
-  if (!humanCid && !command.nonInteractive && effects.interactive) {
-    if (await effects.ask('Show terminal sessions in Ours, share their visible history and allow browser messages and peer-mail wake?', false))
-      humanCid = (await effects.askLine('Human root CID to authorize: ', '')).trim();
-  }
-  if (!humanCid) {
-    effects.out(info('Terminal session sharing settings were left unchanged. To configure sharing, add --native-sessions-human-cid <Human-root-CID> to your client setup command.'));
-    return { state: 'skipped' };
-  }
-  if (!/^[0-9a-f]{64}$/i.test(humanCid)) throw new Error('Native session setup requires a 64-character hexadecimal Human root CID.');
+  if (!Array.isArray(identities)) throw new Error('The saved workspace returned an invalid identity list. Check the workspace connection, then run the installer again.');
+  const roots = identities.filter(row => row?.kind === 'root');
+  if (roots.length !== 1 || typeof roots[0].cid !== 'string' || !/^[0-9a-f]{64}$/i.test(roots[0].cid))
+    throw new Error(`Terminal sessions require one Human identity in the saved workspace; found ${roots.length}. Complete Human identity setup for this workspace, then run the installer again.`);
+  const humanCid = roots[0].cid;
   const fleetEntry = effects.realpath(fleetBin);
   if (!fleetEntry || !isAbsolute(fleetEntry)) throw new Error('Cannot locate the installed Fleet executable for native session setup.');
   const env = { OURS_CONFIG: configPath };
@@ -64,10 +64,10 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   if (codex) {
     if (effects.platform.platform !== 'linux') throw new Error('Automatic Codex discovery service setup currently supports Linux. Run ours-fleet participation serve-codex manually on this platform.');
     await effects.run('systemctl', ['--user', 'show-environment']);
-    // This is intentional setup, not recovery. An absent daemon needs the
-    // operator's explicit start; an arbitrary failed probe never starts one.
-    try { await effects.run('codex', ['app-server', 'daemon', 'version'], { timeout: 10_000 }); }
-    catch (error) { throw new Error(`Codex App Server is not ready: ${installerFailure(error)}. Start it with codex app-server daemon start, then repeat setup.`); }
+    // Starting the selected App Server is an installation action, not a
+    // response to a failed health check. Execute once; surface any failure.
+    try { await effects.run('codex', ['app-server', 'daemon', 'start'], { timeout: 30_000 }); }
+    catch (error) { throw new Error(`Could not start the Codex App Server: ${installerFailure(error)}. Check codex app-server daemon start, then run the installer again.`); }
     unitPath = join(effects.home, '.config/systemd/user', NATIVE_CODEX_SERVICE);
     const previous = effects.readText(unitPath);
     if (previous !== null && (!previous.startsWith(marker + '\n') || !previous.includes(`# Profile: ${configPath}\n`)))
@@ -83,7 +83,7 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
     mergeNativeHooks(existing === null ? {} : JSON.parse(existing), generatedHooks);
   }
   // Fleet validates the selected root through the existing daemon. It owns the
-  // grant and identity lifecycle; the installer does not create an identity.
+  // participation grant; the installer does not create an identity.
   await cli(['participation', 'enable', '--human-cid', humanCid, '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
   try {
   if (claude) {

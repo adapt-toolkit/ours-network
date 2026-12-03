@@ -149,7 +149,6 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
     const result = await client({ role: 'client', operation: 'install', config: clientConfig,
       integrations: plan.integrations, fleetSettingsPath: plan.fleetSettingsPath, sourcePolicy: clientPolicy,
       disableFleetAgentsSetup: plan.disableFleetAgentsSetup, fleetTaskWorkflowAgents: plan.fleetTaskWorkflowAgents,
-      nativeSessionsHumanCid: plan.nativeSessionsHumanCid,
       preset: true, nonInteractive: !plan.interactive }, effects);
     if (result !== 0) return result;
   }
