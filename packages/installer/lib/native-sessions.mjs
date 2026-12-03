@@ -36,6 +36,32 @@ export function nativeCodexUnit({ fleetEntry, profile, env = {} }) {
     + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation serve-codex\nRestart=on-failure\nRestartSec=5\n[Install]\nWantedBy=default.target\n`;
 }
 
+// Claude Code records a local marketplace by its directory and refuses to add the same name from
+// another one. Every release installs Fleet in a new directory, so an earlier registration of Fleet's
+// marketplace (or its pre-2.4.4 name) is replaced, but only one this installer made: a Fleet contrib
+// directory under ~/.ours-client-install. Any other registration of that name is left alone.
+export const LEGACY_NATIVE_MARKETPLACES = ['ours-fleet-experiment'];
+export async function staleNativeMarketplaces(effects, contrib) {
+  let name;
+  try { name = JSON.parse(effects.readText(join(contrib, '.claude-plugin', 'marketplace.json')) ?? 'null')?.name; } catch {}
+  if (typeof name !== 'string' || !name) throw new Error(`The installed Fleet has no readable Claude marketplace at ${contrib}. Re-run the installer to repair the Fleet installation.`);
+  let listed;
+  try { listed = JSON.parse((await effects.run('claude', ['plugin', 'marketplace', 'list', '--json'], { timeout: 30_000 })).stdout); }
+  catch (error) { throw new Error(`Could not list Claude Code plugin marketplaces: ${installerFailure(error)}. Check that claude runs, then run the installer again.`); }
+  if (!Array.isArray(listed)) throw new Error('Claude Code returned an invalid marketplace list. Check that claude runs, then run the installer again.');
+  const installs = join(effects.home, '.ours-client-install') + '/';
+  const stale = [];
+  for (const row of listed) {
+    if (row?.name !== name && !LEGACY_NATIVE_MARKETPLACES.includes(row?.name)) continue;
+    const path = row.source === 'directory' && typeof row.path === 'string' ? row.path : null;
+    if (path === contrib && row.name === name) continue;
+    if (!path?.startsWith(installs) || !path.endsWith('/node_modules/@ours.network/fleet/contrib'))
+      throw new Error(`Claude Code already has a marketplace named "${row.name}" from ${path ?? row.source ?? 'another source'}, which this installer did not create; it was retained. Remove it with claude plugin marketplace remove ${row.name}, then run the installer again.`);
+    stale.push(row.name);
+  }
+  return { name, stale };
+}
+
 // Called after a complete client installation. Resolve the Human from the same
 // installed profile; users never need to find or enter an internal CID.
 export async function setupNativeSessions(command, effects, { fleetBin, cliBin, configPath, integrations }) {
@@ -75,19 +101,23 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
     const serviceEnv = Object.fromEntries(['PATH', 'CODEX_HOME', 'OURS_MCP_CONFIG'].filter(key => effects.env[key]).map(key => [key, effects.env[key]]));
     unit = nativeCodexUnit({ fleetEntry, profile: configPath, env: serviceEnv });
   }
-  let settingsPath, generatedHooks;
+  let settingsPath, generatedHooks, contrib, marketplace;
   if (claude) {
     settingsPath = join(effects.env.CLAUDE_CONFIG_DIR || join(effects.home, '.claude'), 'settings.json');
     const existing = effects.readText(settingsPath);
     generatedHooks = JSON.parse((await cli(['participation', 'hooks', 'claude'])).stdout);
     mergeNativeHooks(existing === null ? {} : JSON.parse(existing), generatedHooks);
+    contrib = join(dirname(dirname(fleetEntry)), 'contrib');
+    marketplace = await staleNativeMarketplaces(effects, contrib);
   }
   // Fleet validates the selected root through the existing daemon. It owns the
   // participation grant; the installer does not create an identity.
   await cli(['participation', 'enable', '--human-cid', humanCid, '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
   try {
   if (claude) {
-    await effects.run('claude', ['plugin', 'install', 'ours-fleet-native', '--marketplace', join(dirname(dirname(fleetEntry)), 'contrib'), '--scope', 'user', '--json']);
+    // Removing a marketplace also uninstalls its plugin; the install below adds both back from this release.
+    for (const name of marketplace.stale) await effects.run('claude', ['plugin', 'marketplace', 'remove', name, '--json']);
+    await effects.run('claude', ['plugin', 'install', 'ours-fleet-native', '--marketplace', contrib, '--scope', 'user', '--json']);
     // Plugin installation updates enabledPlugins in this same file. Merge into
     // its current contents so that the newly installed plugin stays enabled.
     const installed = effects.readText(settingsPath);

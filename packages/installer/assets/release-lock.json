@@ -13,7 +13,7 @@
         "@ours.network/codex": "2.0.6",
         "@ours.network/cowork": "2.0.4",
         "@ours.network/daemon": "6.1.0",
-        "@ours.network/fleet": "2.4.3",
+        "@ours.network/fleet": "2.4.4",
         "@ours.network/mcp": "2.0.6",
         "@ours.network/messenger-server": "2.0.4",
         "@ours.network/notifications": "1.0.2",
@@ -1070,9 +1070,9 @@
       }
     },
     "node_modules/@ours.network/fleet": {
-      "version": "2.4.3",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-2.4.3.tgz",
-      "integrity": "sha512-OQ2sYs1Ra33Uw9FkEI0JHZqeu10zIM5QOvSNVXhjLQrtn/UuidKGQsIKDPnQb/mBqFAom2e8qQ3YH18Qfg+vrw==",
+      "version": "2.4.4",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-2.4.4.tgz",
+      "integrity": "sha512-O20pQBtyhC9XSQjFjpV+lwuiLnUIr0/qU4NhnHm8NqVFqsupHLPVz8fGuA6FB0xwupbCng+xMVf9M8Bqlh/qHA==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.3.0",
