@@ -8,15 +8,15 @@
       "name": "ours-release-set-verification",
       "version": "0.0.0",
       "dependencies": {
-        "@ours.network/claude-code": "2.0.6",
+        "@ours.network/claude-code": "2.0.7",
         "@ours.network/cli": "5.1.0",
-        "@ours.network/codex": "2.0.6",
+        "@ours.network/codex": "2.0.7",
         "@ours.network/cowork": "2.0.4",
         "@ours.network/daemon": "6.1.0",
-        "@ours.network/fleet": "2.4.4",
-        "@ours.network/mcp": "2.0.6",
-        "@ours.network/messenger-server": "2.0.4",
-        "@ours.network/notifications": "1.0.2",
+        "@ours.network/fleet": "2.5.1",
+        "@ours.network/mcp": "2.0.7",
+        "@ours.network/messenger-server": "2.1.0",
+        "@ours.network/notifications": "1.1.0",
         "@ours.network/sdk": "6.1.0",
         "@ours.network/tg-connector": "2.1.2"
       }
@@ -510,6 +510,9 @@
       "cpu": [
         "arm64"
       ],
+      "libc": [
+        "glibc"
+      ],
       "license": "SEE LICENSE IN LICENSE.md",
       "optional": true,
       "os": [
@@ -522,6 +525,9 @@
       "integrity": "sha512-+8zFXMpJT2r+0j4E1v9BgRf+Qjtmmp4IG/3mDLT6jB6iA+9UvG9RLex+cqct09d+7xP2mDP8kL4cD1WtKUFX1w==",
       "cpu": [
         "arm64"
+      ],
+      "libc": [
+        "musl"
       ],
       "license": "SEE LICENSE IN LICENSE.md",
       "optional": true,
@@ -536,6 +542,9 @@
       "cpu": [
         "x64"
       ],
+      "libc": [
+        "glibc"
+      ],
       "license": "SEE LICENSE IN LICENSE.md",
       "optional": true,
       "os": [
@@ -548,6 +557,9 @@
       "integrity": "sha512-ils3IGsNKIDiURuOgSWorLsjMOlKcMdXQCQyaygEycdtPFItPoIBIYDVjoC1I0XV4tlfXXCHfUvNrs23g4HKNw==",
       "cpu": [
         "x64"
+      ],
+      "libc": [
+        "musl"
       ],
       "license": "SEE LICENSE IN LICENSE.md",
       "optional": true,
@@ -582,16 +594,16 @@
       ]
     },
     "node_modules/@anthropic-ai/sdk": {
-      "version": "1.16.0",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.16.0.tgz",
-      "integrity": "sha512-cznGnPGLEixzaTsH7h06/k2Bq3ZwE8KqP5j/bZrQ4fYv13SQUqu/dAEuGaK233sW1JPIzmWLr7zE51U0WNhIHQ==",
+      "version": "1.17.0",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.17.0.tgz",
+      "integrity": "sha512-5rVmx+2NYKv1UBMyG0kmPsG3IBcxeynpXfQexIZYiWeZZRsE2fP0/S9LQy/yCJ97yVkyj4r3sAheQ0WQHd8NjQ==",
       "license": "Apache-2.0",
       "optional": true,
       "peer": true,
       "dependencies": {
         "@opentelemetry/api": "^1.4.1",
         "json-schema-to-ts": "^3.1.1",
-        "standardwebhooks": "^1.0.0"
+        "standardwebhooks": ">=1.0.0 <1.4.0"
       },
       "bin": {
         "anthropic-ai-sdk": "bin/cli"
@@ -976,13 +988,13 @@
       }
     },
     "node_modules/@ours.network/claude-code": {
-      "version": "2.0.6",
-      "resolved": "https://registry.npmjs.org/@ours.network/claude-code/-/claude-code-2.0.6.tgz",
-      "integrity": "sha512-yyqAK/1EhTFSTcnmxrM1nXbvjRFJWZjxd7gVRniOXzKC6P8YpDNcWXvEE5HGK8ShEL12fJIfSkm6M3WsEqu6ag==",
+      "version": "2.0.7",
+      "resolved": "https://registry.npmjs.org/@ours.network/claude-code/-/claude-code-2.0.7.tgz",
+      "integrity": "sha512-x2Bd3m2WDRXqqkEmXhRIDQTbA9SITh8Gbp73RCbV1bFYXqgdsWbG+TOqlFlyDoaXcCMkTjxW2LpY2wzuJi5lig==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
-        "@ours.network/mcp": "2.0.6",
+        "@ours.network/mcp": "2.0.7",
         "@ours.network/sdk": "6.1.0",
         "ws": "^8.21.0",
         "zod": "^3.25.76"
@@ -1007,13 +1019,13 @@
       }
     },
     "node_modules/@ours.network/codex": {
-      "version": "2.0.6",
-      "resolved": "https://registry.npmjs.org/@ours.network/codex/-/codex-2.0.6.tgz",
-      "integrity": "sha512-SzWBnfQrecvBvyqknusqbGaW5NnLrdUc1ieTzWGlGCP6Z0iV5NcnL4u6rovuwEoJF3732b2tow6JXHZ9jZuGRA==",
+      "version": "2.0.7",
+      "resolved": "https://registry.npmjs.org/@ours.network/codex/-/codex-2.0.7.tgz",
+      "integrity": "sha512-q99E1JtpbK9l6ywhwjt+OrnLa5oca2FUz3aHIwLE7dAiSxTK0AwqZhNihMbRTX2vWRSG5UUAiiW5G5zNFb42lQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
-        "@ours.network/mcp": "2.0.6",
+        "@ours.network/mcp": "2.0.7",
         "@ours.network/sdk": "6.1.0",
         "ws": "^8.21.0",
         "zod": "^3.25.76"
@@ -1070,18 +1082,18 @@
       }
     },
     "node_modules/@ours.network/fleet": {
-      "version": "2.4.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-2.4.4.tgz",
-      "integrity": "sha512-O20pQBtyhC9XSQjFjpV+lwuiLnUIr0/qU4NhnHm8NqVFqsupHLPVz8fGuA6FB0xwupbCng+xMVf9M8Bqlh/qHA==",
+      "version": "2.5.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-2.5.1.tgz",
+      "integrity": "sha512-pajVUeqmqWVChMZkfBy9aI35I1gyeAAD6VZpN5UP2isjzMyUdcHU9+hlUsFGAvD//799hzw58FolrPImoc4YCg==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.3.0",
         "@fastify/websocket": "^11.2.0",
         "@ours.network/cli": "5.1.0",
-        "@ours.network/mcp": "2.0.6",
+        "@ours.network/mcp": "2.0.7",
         "@ours.network/sdk": "6.1.0",
         "commander": "^12.1.0",
-        "fastify": "^5.4.0",
+        "fastify": "^5.5.0",
         "qrcode": "1.5.4",
         "secure-json-parse": "^4.1.0",
         "ws": "^8.18.3",
@@ -1109,9 +1121,9 @@
       }
     },
     "node_modules/@ours.network/mcp": {
-      "version": "2.0.6",
-      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-2.0.6.tgz",
-      "integrity": "sha512-JORF6vWgRoEQ+hwKxlhCC2usZ1LFr1WI5yeUJHGLPdY0SONoXYp778aQ3gl+7s7HTqwv6qKcJPhI154phfdIrg==",
+      "version": "2.0.7",
+      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-2.0.7.tgz",
+      "integrity": "sha512-aEKP+REYXMqr8hIjb6GoIetCgjSZ6LksKFjYsbq8Y4llICTtavp9QdTLfUCOBfBhEjYkgKU8rMC2gMn68a+1Xg==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
@@ -1126,9 +1138,9 @@
       }
     },
     "node_modules/@ours.network/messenger-server": {
-      "version": "2.0.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/messenger-server/-/messenger-server-2.0.4.tgz",
-      "integrity": "sha512-/GCY0G/8bCLN5bObbz2nDtCso8I3z5RNhdBL3JTzLYOuGUi/yZ9Ar/BEXFIqHpZcTzbVPWUvoWp5cNaYG8jkLw==",
+      "version": "2.1.0",
+      "resolved": "https://registry.npmjs.org/@ours.network/messenger-server/-/messenger-server-2.1.0.tgz",
+      "integrity": "sha512-p+8kjlAOUwiWvSfkVQ52jUJsuVFu8uF83ADCaqJ4fO6tEzXvLuV+zWEc4h70wPmBl9RvcaAA9Cafaeh6Mov4rw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@eslint-community/regexpp": "4.12.2",
@@ -1145,9 +1157,9 @@
       }
     },
     "node_modules/@ours.network/notifications": {
-      "version": "1.0.2",
-      "resolved": "https://registry.npmjs.org/@ours.network/notifications/-/notifications-1.0.2.tgz",
-      "integrity": "sha512-jqGvgzgyaYVqkROLZyzno6NzQyb6oszXATwmtukQ+ZrHVik86jQHGKvBDwa9ZvOVZEefmm+OhnQoLkXGcA/mwQ==",
+      "version": "1.1.0",
+      "resolved": "https://registry.npmjs.org/@ours.network/notifications/-/notifications-1.1.0.tgz",
+      "integrity": "sha512-vBfvMB8ttFzIeDZv9fVj7agtXIdg8b2m6ngTxYOXxl6R23+HIGybCzcLphirY+ITBAZ25jKOR5Z3DKCzwfa2OQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "web-push": "3.6.7",
@@ -1220,79 +1232,6 @@
       "version": "1.0.1",
       "resolved": "https://registry.npmjs.org/@stablelib/base64/-/base64-1.0.1.tgz",
       "integrity": "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true
-    },
-    "node_modules/@stablelib/binary": {
-      "version": "1.0.1",
-      "resolved": "https://registry.npmjs.org/@stablelib/binary/-/binary-1.0.1.tgz",
-      "integrity": "sha512-ClJWvmL6UBM/wjkvv/7m5VP3GMr9t0osr4yVgLZsLCOz4hGN9gIAFEqnJ0TsSMAN+n840nf2cHZnA5/KFqHC7Q==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true,
-      "dependencies": {
-        "@stablelib/int": "^1.0.1"
-      }
-    },
-    "node_modules/@stablelib/ed25519": {
-      "version": "1.0.3",
-      "resolved": "https://registry.npmjs.org/@stablelib/ed25519/-/ed25519-1.0.3.tgz",
-      "integrity": "sha512-puIMWaX9QlRsbhxfDc5i+mNPMY+0TmQEskunY1rZEBPi1acBCVQAhnsk/1Hk50DGPtVsZtAWQg4NHGlVaO9Hqg==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true,
-      "dependencies": {
-        "@stablelib/random": "^1.0.2",
-        "@stablelib/sha512": "^1.0.1",
-        "@stablelib/wipe": "^1.0.1"
-      }
-    },
-    "node_modules/@stablelib/hash": {
-      "version": "1.0.1",
-      "resolved": "https://registry.npmjs.org/@stablelib/hash/-/hash-1.0.1.tgz",
-      "integrity": "sha512-eTPJc/stDkdtOcrNMZ6mcMK1e6yBbqRBaNW55XA1jU8w/7QdnCF0CmMmOD1m7VSkBR44PWrMHU2l6r8YEQHMgg==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true
-    },
-    "node_modules/@stablelib/int": {
-      "version": "1.0.1",
-      "resolved": "https://registry.npmjs.org/@stablelib/int/-/int-1.0.1.tgz",
-      "integrity": "sha512-byr69X/sDtDiIjIV6m4roLVWnNNlRGzsvxw+agj8CIEazqWGOQp2dTYgQhtyVXV9wpO6WyXRQUzLV/JRNumT2w==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true
-    },
-    "node_modules/@stablelib/random": {
-      "version": "1.0.2",
-      "resolved": "https://registry.npmjs.org/@stablelib/random/-/random-1.0.2.tgz",
-      "integrity": "sha512-rIsE83Xpb7clHPVRlBj8qNe5L8ISQOzjghYQm/dZ7VaM2KHYwMW5adjQjrzTZCchFnNCNhkwtnOBa9HTMJCI8w==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true,
-      "dependencies": {
-        "@stablelib/binary": "^1.0.1",
-        "@stablelib/wipe": "^1.0.1"
-      }
-    },
-    "node_modules/@stablelib/sha512": {
-      "version": "1.0.1",
-      "resolved": "https://registry.npmjs.org/@stablelib/sha512/-/sha512-1.0.1.tgz",
-      "integrity": "sha512-13gl/iawHV9zvDKciLo1fQ8Bgn2Pvf7OV6amaRVKiq3pjQ3UmEpXxWiAfV8tYjUpeZroBxtyrwtdooQT/i3hzw==",
-      "license": "MIT",
-      "optional": true,
-      "peer": true,
-      "dependencies": {
-        "@stablelib/binary": "^1.0.1",
-        "@stablelib/hash": "^1.0.1",
-        "@stablelib/wipe": "^1.0.1"
-      }
-    },
-    "node_modules/@stablelib/wipe": {
-      "version": "1.0.1",
-      "resolved": "https://registry.npmjs.org/@stablelib/wipe/-/wipe-1.0.1.tgz",
-      "integrity": "sha512-WfqfX/eXGiAd3RJe4VU2snh/ZPwtSjLG4ynQ/vYzvghTh7dHFcI1wl+nrkWG6lGhukOxOsUHfv8dUXr58D0ayg==",
       "license": "MIT",
       "optional": true,
       "peer": true
@@ -3636,15 +3575,14 @@
       }
     },
     "node_modules/standardwebhooks": {
-      "version": "1.4.1",
-      "resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.4.1.tgz",
-      "integrity": "sha512-K1p/g4/3BBh3lQE/u9F3Oa5Do2+pN35JUaxJf2UL8I13tZpV22SZ+JPbgelyD/pikkjrRj9cNBB2rbKwpg0GFA==",
+      "version": "1.3.0",
+      "resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.3.0.tgz",
+      "integrity": "sha512-5W9skHjqAm2dlA9wWvglTP+oX47JX4lFXVk1aJV7+TG1snvTR4QXaVgPscEzvOw9GRreeavMwbqEeL+MGhZHCg==",
       "license": "MIT",
       "optional": true,
       "peer": true,
       "dependencies": {
-        "@stablelib/base64": "^1.0.1",
-        "@stablelib/ed25519": "^1.0.3",
+        "@stablelib/base64": "^1.0.0",
         "fast-sha256": "^1.3.0"
       }
     },
