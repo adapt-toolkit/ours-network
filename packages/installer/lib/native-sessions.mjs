@@ -33,7 +33,7 @@ export function nativeCodexUnit({ fleetEntry, profile, env = {} }) {
   if ([fleetEntry, ...Object.values(selected)].some(value => /[\r\n\0]/.test(String(value)))) throw new Error('Invalid newline in native discovery service configuration.');
   return `${marker}\n# Profile: ${profile}\n[Unit]\nDescription=Ours Fleet terminal session discovery\n[Service]\nType=simple\n`
     + Object.entries(selected).map(([key, value]) => `Environment=${unitQuote(`${key}=${value}`)}\n`).join('')
-    + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation serve-codex\nRestart=no\n[Install]\nWantedBy=default.target\n`;
+    + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation serve-codex\nRestart=on-failure\nRestartSec=5\n[Install]\nWantedBy=default.target\n`;
 }
 
 // Called after a complete client installation. Resolve the Human from the same
@@ -100,7 +100,7 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
     await effects.run('systemctl', ['--user', 'daemon-reload']);
     await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_SERVICE]);
     await effects.run('systemctl', ['--user', 'restart', NATIVE_CODEX_SERVICE]);
-    effects.out(ok(`Codex discovery service enabled. Errors stop it; inspect with journalctl --user -u ${NATIVE_CODEX_SERVICE}.`));
+    effects.out(ok(`Codex discovery service enabled and restarts after a failure; inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}.`));
   }
   } catch (error) {
     throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable. No automatic recovery was attempted.`);

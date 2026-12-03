@@ -48,7 +48,7 @@ test('setup preserves identity hooks and profile and starts a watcher without au
   const enable = e.calls.find(x => x.args[0] === 'participation' && x.args[1] === 'enable');
   assert.deepEqual(enable.args, ['participation', 'enable', '--human-cid', cid, '--authorize-registration-and-wake', '--codex']);
   assert.deepEqual(enable.options.env, { OURS_CONFIG: plan.configPath });
-  assert.match(e.writes.find(x => x.path.endsWith('.service')).text, /Restart=no/);
+  assert.match(e.writes.find(x => x.path.endsWith('.service')).text, /Restart=on-failure\nRestartSec=5\n/);
   assert.deepEqual(e.calls.at(-1).args, ['--user', 'restart', NATIVE_CODEX_SERVICE]);
   assert.equal(e.calls.some(x => x.args.includes('create-temporary')), false);
 });
