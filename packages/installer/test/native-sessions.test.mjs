@@ -1,19 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeNativeHooks, nativeCodexUnit, setupNativeSessions, NATIVE_CODEX_SERVICE } from '../lib/native-sessions.mjs';
+import { mergeNativeHooks, nativeCodexUnit, setupNativeSessions, staleNativeMarketplaces, NATIVE_CODEX_SERVICE } from '../lib/native-sessions.mjs';
 
 const cid = 'A'.repeat(64);
 const hooks = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: '/node', args: ['/fleet/dist/cli.js', 'participation', 'hook'], asyncRewake: true }] }] } };
 const plan = { fleetBin: '/fleet/bin', cliBin: '/cli/bin', configPath: '/private/profile.json', integrations: ['fleet', 'codex', 'claude-code'] };
-function fixture(fail) {
+function fixture(fail, markets = [], marketplaceName = 'ours-fleet') {
   const calls = [], writes = [];
   const identityHook = { hooks: [{ type: 'command', command: '/ours/session-start' }] };
   return { calls, writes, identityHook, home: '/home/user', env: { PATH: '/bin', CODEX_HOME: '/home/user/.codex' },
     interactive: false, platform: { platform: 'linux' }, realpath: () => '/fleet/dist/cli.js',
-    readText: path => path.endsWith('settings.json') ? JSON.stringify({ hooks: { SessionStart: [identityHook] }, userSetting: true }) : null,
+    readText: path => path.endsWith('settings.json') ? JSON.stringify({ hooks: { SessionStart: [identityHook] }, userSetting: true })
+      : path === '/fleet/contrib/.claude-plugin/marketplace.json' ? JSON.stringify({ name: marketplaceName }) : null,
     writeJson: (path, text) => writes.push({ path, text }), out: () => {},
     run: async (cmd, args, options) => {
       calls.push({ cmd, args, options });
+      if (cmd === 'claude' && args[1] === 'marketplace' && args[2] === 'list') return { stdout: JSON.stringify(markets) };
       if (fail?.(cmd, args)) throw new Error('test failure');
       return { stdout: cmd === '/cli/bin' ? JSON.stringify([{kind: 'root', name: 'Human', cid}]) : args[0] === 'participation' && args[1] === 'hooks' ? JSON.stringify(hooks) : '' };
     } };
@@ -64,7 +66,7 @@ test('a failed intentional App Server start stops before authorization and is ne
 test('a post-consent failure reports the retained grant and explicit revocation without rollback', async () => {
   const e = fixture(cmd => cmd === 'claude');
   await assert.rejects(setupNativeSessions({}, e, plan), /sharing remains authorized.*OURS_CONFIG=.*participation disable/);
-  assert.equal(e.calls.filter(x => x.cmd === 'claude').length, 1);
+  assert.equal(e.calls.filter(x => x.cmd === 'claude' && x.args[1] === 'install').length, 1);
   assert.equal(e.calls.filter(x => x.args[1] === 'enable').length, 1);
   assert.equal(e.calls.some(x => x.args.includes('disable')), false);
   assert.deepEqual(e.writes, []);
@@ -91,4 +93,42 @@ test('systemd quoting retains environment dollars and escapes executable expansi
   assert.match(text, /Environment="PATH=\/bin:\$x"/);
   assert.match(text, /Environment="OURS_CONFIG=\/profile%%p.json"/);
   assert.match(text, /\/fleet\/\$\$bin%%\/cli.js/);
+});
+
+const owned = hash => `/home/user/.ours-client-install/${hash}/node_modules/@ours.network/fleet/contrib`;
+const claudeOnly = { ...plan, integrations: ['claude-code'] };
+
+test('an update replaces the marketplace registered from an earlier Fleet install directory', async () => {
+  const e = fixture(undefined, [{ name: 'ours-fleet', source: 'directory', path: owned('old') }, { name: 'ours.network', source: 'directory', path: '/elsewhere' }]);
+  assert.equal((await setupNativeSessions({}, e, claudeOnly)).state, 'configured');
+  const claude = e.calls.filter(x => x.cmd === 'claude').map(x => x.args.slice(0, 4).join(' '));
+  assert.deepEqual(claude, ['plugin marketplace list --json', 'plugin marketplace remove ours-fleet', 'plugin install ours-fleet-native --marketplace']);
+  assert.equal(e.calls.find(x => x.args[1] === 'install').args[4], '/fleet/contrib');
+});
+
+test('the pre-2.4.4 ours-fleet-experiment registration is replaced by the renamed marketplace', async () => {
+  const e = fixture(undefined, [{ name: 'ours-fleet-experiment', source: 'directory', path: owned('old') }]);
+  await setupNativeSessions({}, e, claudeOnly);
+  assert.ok(e.calls.some(x => x.cmd === 'claude' && x.args.join(' ') === 'plugin marketplace remove ours-fleet-experiment --json'));
+});
+
+test('a registration from the same directory is reinstalled without removal', async () => {
+  const e = fixture(undefined, [{ name: 'ours-fleet', source: 'directory', path: '/fleet/contrib' }]);
+  await setupNativeSessions({}, e, claudeOnly);
+  assert.equal(e.calls.some(x => x.args[1] === 'marketplace' && x.args[2] === 'remove'), false);
+});
+
+test('a marketplace of that name this installer did not create is retained and setup stops before authorization', async () => {
+  for (const row of [{ name: 'ours-fleet', source: 'directory', path: '/home/user/src/fleet/contrib' }, { name: 'ours-fleet-experiment', source: 'github', repo: 'someone/fleet' }]) {
+    const e = fixture(undefined, [row]);
+    await assert.rejects(setupNativeSessions({}, e, claudeOnly), /did not create; it was retained/);
+    assert.equal(e.calls.some(x => x.args[0] === 'participation' && x.args[1] === 'enable'), false);
+    assert.equal(e.calls.some(x => x.args[2] === 'remove'), false);
+    assert.deepEqual(e.writes, []);
+  }
+});
+
+test('the marketplace name comes from the installed Fleet', async () => {
+  const e = fixture(undefined, [{ name: 'ours-fleet-experiment', source: 'directory', path: owned('old') }], 'ours-fleet-experiment');
+  assert.deepEqual(await staleNativeMarketplaces(e, '/fleet/contrib'), { name: 'ours-fleet-experiment', stale: ['ours-fleet-experiment'] });
 });

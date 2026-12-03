@@ -189,8 +189,10 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
       }
     }
   }
-  if (nativeHooks && settings?.enabledPlugins && Object.hasOwn(settings.enabledPlugins, 'ours-fleet-native@ours-fleet-experiment'))
-    settingsEntries.push(['enabledPlugins', 'ours-fleet-native@ours-fleet-experiment']);
+  // Fleet's terminal plugin, under its current marketplace name and the pre-2.4.4 one.
+  const nativePluginIds = ['ours-fleet-native@ours-fleet', 'ours-fleet-native@ours-fleet-experiment'];
+  if (nativeHooks && settings?.enabledPlugins)
+    for (const id of nativePluginIds) if (Object.hasOwn(settings.enabledPlugins, id)) settingsEntries.push(['enabledPlugins', id]);
   const settingsMarketplacePath = settings?.extraKnownMarketplaces?.[CLAUDE_MARKETPLACE]?.source?.path ?? null;
   let claude = null;
   try {
@@ -201,7 +203,7 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
     // Claude Code keeps its copy of the plugin after uninstalling it.
     const cache = effects.stat(join(home, '.claude', 'plugins', 'cache', 'ours-network'))?.type === 'dir' ? join(home, '.claude', 'plugins', 'cache', 'ours-network') : null;
     if (plugin || market || settingsEntries.length || cache) {
-      claude = { plugin: Boolean(plugin), nativePlugin: nativeHooks && plugins.some(p => p?.id === 'ours-fleet-native@ours-fleet-experiment'), marketplace: market || settingsMarketplacePath ? { path: market?.path ?? market?.installLocation ?? settingsMarketplacePath } : null, settingsPath: claudeSettingsPath, settingsEntries, cache };
+      claude = { plugin: Boolean(plugin), nativePlugin: nativeHooks ? plugins.find(p => nativePluginIds.includes(p?.id))?.id ?? null : null, marketplace: market || settingsMarketplacePath ? { path: market?.path ?? market?.installLocation ?? settingsMarketplacePath } : null, settingsPath: claudeSettingsPath, settingsEntries, cache };
     }
   } catch {
     if (settingsEntries.length || effects.stat(join(home, '.claude/plugins/cache/ours-network')))
