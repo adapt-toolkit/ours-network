@@ -9,7 +9,8 @@ function fixture(status = 'ok') {
   const path = '/home/me/.ours-client/profile.json', sourcesPath = '/home/me/.ours-client/sources.json';
   const profile = { serverUrl: 'http://server:3050', endpoint: 'http://server:3050/daemon', expectedInstanceId: '12345678-1234-1234-1234-123456789abc', credentialPath: '/home/me/.ours-client/credential', installer: { sourcesPath, integrations: ['codex'] } };
   const effects = fx({ harnesses: [{ name: 'codex', status, command: 'codex' }], json: { [path]: profile, [sourcesPath]: { packages: {} } } });
-  effects.acquireClientPackages = async () => ({ localPackages: { codex: '/exact/codex' }, packages: {} });
+  effects.acquireClientPackages = async () => ({ localPackages: { codex: '/exact/codex' }, packages: {}, cliBin: '/exact/ours', fleetBin: '/exact/ours-fleet' });
+  effects.realpath = () => '/exact/fleet/dist/cli.js';
   effects.prepareClientMarketplace = async () => '/private/marketplace';
   return { effects, path };
 }
@@ -126,7 +127,7 @@ test('an update moves the Codex plugin source from an earlier download folder, a
   const runs = [];
   const moved = fixture();
   moved.effects.codexMarketplace = async () => ({ name: 'ours-codex-marketplace', marketplaceSource: { sourceType: 'local', source: `${moved.effects.home}/.ours-client-install/aaaaaaaaaaaaaaaa/marketplaces/codex` } });
-  moved.effects.run = async (cmd, args) => { runs.push([cmd, ...args].join(' ')); return { ok: true, code: 0 }; };
+  moved.effects.run = async (cmd, args) => { runs.push([cmd, ...args].join(' ')); return { ok: true, code: 0, stdout: cmd === '/exact/ours' ? JSON.stringify([{kind:'root',cid:'A'.repeat(64)}]) : '' }; };
   assert.equal(await runClientCommand({ operation: 'install' }, moved.effects), 0);
   const codex = runs.filter(line => line.startsWith('codex plugin'));
   assert.deepEqual(codex.slice(0, 2), ['codex plugin marketplace remove ours-codex-marketplace', 'codex plugin marketplace add /private/marketplace']);
