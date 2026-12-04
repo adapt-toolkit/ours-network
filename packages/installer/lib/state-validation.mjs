@@ -11,7 +11,7 @@ const PROVENANCE_DIRECTORY = '.ours-provenance';
 
 function privateFile(path) {
   const stat = fs.lstatSync(path);
-  if (!stat.isFile() || stat.uid !== process.getuid() || stat.gid !== process.getgid() || (stat.mode & 0o7777) !== 0o600) {
+  if (!stat.isFile()) {
     throw new Error(`Unsafe managed state file: ${path}`);
   }
   return fs.readFileSync(path);

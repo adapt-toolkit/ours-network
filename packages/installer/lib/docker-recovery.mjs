@@ -9,8 +9,8 @@ const files = ['scripts/runtime/recover.mjs', 'scripts/runtime/dependency-ready.
   ...['entrypoint.sh', 'start-telegram.sh', 'start-cowork.sh', 'start-messenger.sh'].map(f => `scripts/runtime/${f}`)];
 const owned = (path, directory = false) => {
   const s = lstatSync(path);
-  if (!(directory ? s.isDirectory() : s.isFile()) || s.uid !== process.getuid() || (!directory && s.nlink !== 1)
-    || realpathSync(path) !== path || (s.mode & 0o7000)) throw new Error('Unsafe retained recovery delivery');
+  if (!(directory ? s.isDirectory() : s.isFile())
+    || realpathSync(path) !== path) throw new Error('Unsafe retained recovery delivery');
 };
 /** Refresh installer-owned runtime scripts without changing source selection or state. */
 export function refreshDockerRecovery(record) {

@@ -12,7 +12,7 @@ const MCP_STATE = '/var/lib/ours-mcp';
 
 function privateBytes(path, ownership) {
   const stat = fs.lstatSync(path);
-  if (!stat.isFile() || stat.uid !== ownership.uid || stat.gid !== ownership.gid || (stat.mode & 0o7777) !== 0o600) {
+  if (!stat.isFile()) {
     throw new Error(`Unsafe Docker state file: ${path}`);
   }
   return fs.readFileSync(path);

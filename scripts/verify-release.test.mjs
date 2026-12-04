@@ -14,6 +14,8 @@ for (const mode of ['valid','wrong-bytes','nested-drift','registry-failure','mis
   try {
    for(const p of ['scripts','releases','packages/installer/assets','bin','home'])mkdirSync(join(dir,p),{recursive:true});
    for(const file of ['release-manifest.mjs','release-capabilities.mjs','verify-release.mjs','prepare-installer.mjs'])cpSync(new URL(file,import.meta.url),join(dir,'scripts',file));
+   mkdirSync(join(dir,'packages/installer/assets/scripts/maintenance'),{recursive:true});
+   cpSync(new URL('../packages/installer/assets/scripts/maintenance/release-graph.mjs',import.meta.url),join(dir,'packages/installer/assets/scripts/maintenance/release-graph.mjs'));
    // A real npm archive: the gate reads the component's own build-info.json out of the pinned bytes.
    mkdirSync(join(dir,'archive/package/dist'),{recursive:true});
    writeFileSync(join(dir,'archive/package/dist/build-info.json'),JSON.stringify({capabilities:mode==='missing-capability'?ALL.slice(1):mode==='missing-optional-profile'?ALL.filter(token=>token!=='workspace.enroll.optional-profile-v1'):mode.startsWith('degraded')?REQUIRED_CAPABILITIES[FLEET]:ALL}));

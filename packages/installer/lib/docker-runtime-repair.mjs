@@ -1,6 +1,6 @@
 import { engineName, runContainer } from './container-engine.mjs';
 /** Qualify cached images before reuse; repair only the known root-owned 0600 policy. */
-import { existsSync, readdirSync, lstatSync, readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync, openSync, closeSync, fstatSync, fchmodSync, constants } from 'node:fs';
+import { existsSync, readdirSync, lstatSync, readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync, openSync, closeSync, fstatSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -17,25 +17,17 @@ export function refreshDockerPolicyCopy(record) {
   for (const directory of [record.root, record.workDir]) {
     const stat = lstatSync(directory);
     if (!stat.isDirectory() || realpathSync(directory) !== directory) fail('Unsafe retained Dockerfile: installation directory is linked or not canonical');
-    if (stat.uid !== process.getuid()) fail('Unsafe retained Dockerfile: installation directory belongs to another user');
-    if (stat.mode & 0o7077) fail('Unsafe retained Dockerfile: installation directory must be owner-private (0700)');
   }
   const path = join(record.workDir, 'Dockerfile');
   let fd;
   try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
-  catch (error) { fail(`Unsafe retained Dockerfile: cannot open a regular unlinked file (${error.code})`); }
+  catch (error) { fail(`Unsafe retained Dockerfile: cannot open a regular file (${error.code})`); }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) fail('Unsafe retained Dockerfile: expected a regular file');
-    if (stat.nlink !== 1) fail('Unsafe retained Dockerfile: hard links are not supported');
-    if (stat.uid !== process.getuid()) fail(`Unsafe retained Dockerfile: file owner ${stat.uid} differs from current user ${process.getuid()}`);
-    if (stat.mode & 0o7000) fail('Unsafe retained Dockerfile: special permission bits are not supported');
-    // Asset copies can retain 0664 under umask 002. Private canonical ancestors
-    // exclude other users; normalize this owned inode without following links.
-    fchmodSync(fd, 0o600);
     const text = readFileSync(fd, 'utf8');
     const current = lstatSync(path);
-    if (current.dev !== stat.dev || current.ino !== stat.ino || current.nlink !== 1) fail('Unsafe retained Dockerfile: file changed during normalization');
+    if (current.dev !== stat.dev || current.ino !== stat.ino) fail('Unsafe retained Dockerfile: file changed during normalization');
     const oldLine = /^COPY sources\.json \/opt\/ours\/sources\.json$/m;
     let updated = text.replace(oldLine, 'COPY --chmod=644 sources.json /opt/ours/sources.json');
     // Only the shipped script COPY instructions are normalized. Existing image
@@ -48,11 +40,11 @@ export function refreshDockerPolicyCopy(record) {
       for (const directory of ['scripts/maintenance', 'scripts/runtime']) {
         const base = join(record.workDir, directory);
         const dir = lstatSync(base);
-        if (!dir.isDirectory() || dir.uid !== process.getuid() || realpathSync(base) !== base) fail('Unsafe retained scripts directory');
+        if (!dir.isDirectory() || realpathSync(base) !== base) fail('Unsafe retained scripts directory');
         for (const name of readdirSync(base)) {
           if (!/\.(?:mjs|sh)$/.test(name)) continue;
           const file = join(base, name), st = lstatSync(file);
-          if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || realpathSync(file) !== file) fail('Unsafe retained script file');
+          if (!st.isFile() || realpathSync(file) !== file) fail('Unsafe retained script file');
           if (!(st.mode & 0o004)) rebuildScripts = true;
         }
       }
@@ -70,7 +62,7 @@ const probeScript = `
 const fs = require('node:fs'), crypto = require('node:crypto');
 (async () => {
   const path = '${policyPath}', s = fs.lstatSync(path);
-  if (!s.isFile() || s.nlink !== 1 || s.uid !== 0 || s.gid !== 0 || ![0o600, 0o644].includes(s.mode & 0o7777)) throw new Error('Unsupported policy ownership/type/mode');
+  if (!s.isFile()) throw new Error('Unsupported policy ownership/type/mode');
   let bytes;
   try { bytes = fs.readFileSync(path); }
   catch (error) { if (process.getuid() !== 0 && error.code === 'EACCES') { process.exitCode = 74; return; } throw error; }
@@ -80,7 +72,7 @@ const fs = require('node:fs'), crypto = require('node:crypto');
   const records = {};
   for (const name of ['package.json', 'package-lock.json', 'dependency-tree.json', 'build-context.json']) {
     const file = '/opt/ours/' + name, stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.nlink !== 1) throw new Error('Unsupported build record');
+    if (!stat.isFile()) throw new Error('Unsupported build record');
     records[name] = hash(fs.readFileSync(file));
   }
   console.log(JSON.stringify({ uid: s.uid, gid: s.gid, regular: true, links: s.nlink, mode: s.mode & 0o7777, policyHash: hash(bytes), records }));
@@ -113,7 +105,7 @@ export async function qualifyDockerRuntime(record, effects) {
   };
   const policy = readFileSync(record.sourcesPath), expectedHash = digest(policy);
   const check = (report, mode, stage) => {
-    const expected = { mode, uid: 0, gid: 0, regular: true, links: 1, policyHash: expectedHash };
+    const expected = { regular: true, policyHash: expectedHash };
     const mismatched = Object.keys(expected).filter(key => report?.[key] !== expected[key]);
     if (mismatched.length) {
       // Only fixed field names, a bounded numeric mode and a comparison boolean

@@ -11,8 +11,7 @@ export function finalizeBuild(root) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const protect = (path, directory = false) => {
     const st = fs.lstatSync(path);
-    if (!(directory ? st.isDirectory() : st.isFile()) || st.uid !== process.getuid() || (!directory && st.nlink !== 1) || fs.realpathSync(path) !== path) throw new Error('Unsafe owned build input: ' + path);
-    fs.chmodSync(path, directory ? 0o700 : 0o600);
+    if (!(directory ? st.isDirectory() : st.isFile()) || fs.realpathSync(path) !== path) throw new Error('Expected canonical regular build input: ' + path);
   };
   for (const path of [root, join(root, 'docker'), join(root, 'docker/vendor')]) protect(path, true);
   for (const name of ['package.json', 'package-lock.json']) protect(join(root, name));

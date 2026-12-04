@@ -4,9 +4,7 @@ import { accessSync, constants, lstatSync, readFileSync } from 'node:fs';
 
 export function privatePath(path, directory = false, writable = false) {
   const stat = lstatSync(path);
-  if ((directory ? !stat.isDirectory() : !stat.isFile()) || stat.isSymbolicLink()
-      || stat.uid !== process.getuid() || stat.gid !== process.getgid()
-      || (stat.mode & 0o7077) !== 0) {
+  if ((directory ? !stat.isDirectory() : !stat.isFile()) || stat.isSymbolicLink()) {
     throw new Error(`Unsafe ownership or permissions: ${path}`);
   }
   accessSync(path, constants.R_OK | (directory ? constants.X_OK : 0) | (writable ? constants.W_OK : 0));

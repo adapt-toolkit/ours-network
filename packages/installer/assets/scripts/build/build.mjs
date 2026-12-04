@@ -1,3 +1,4 @@
+import { selectedDependencyOverrides } from '../maintenance/release-graph.mjs';
 /** Acquire selected packages, build Git sources once, write the final manifest. */
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -46,6 +47,6 @@ for (const [name, selection] of Object.entries(packages)) {
 writeFileSync(join(ROOT, 'package.json'), JSON.stringify({
   name: 'ours-container-runtime', version: '0.1.0', private: true,
   // notifications 1.0.2 pins vulnerable ws 8.22.0; retain the ws 8 API.
-  overrides: { '@ours.network/notifications': { ws: '8.23.1' } },
+  overrides: { ...selectedDependencyOverrides(packages), '@ours.network/notifications': { ...(packages['@ours.network/notifications'] ? { '.': '$@ours.network/notifications' } : {}), ws: '8.23.1' } },
   dependencies: Object.fromEntries(Object.keys(packages).map(name => [name, 'file:' + relative(ROOT, archive(name))])),
 }, null, 2) + '\n');

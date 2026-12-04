@@ -1,3 +1,4 @@
+import { selectedDependencyOverrides } from '../packages/installer/assets/scripts/maintenance/release-graph.mjs';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +24,7 @@ try {
   assertArchiveCapabilities(name,p.version,join(dir,packed.filename),{strict:process.argv.includes('--require-all-capabilities')});
   archives[name]=packed.filename;
  }
- writeFileSync(join(dir,'package.json'),JSON.stringify({name:'ours-release-set-verification',version:'0.0.0',private:true,dependencies:Object.fromEntries(Object.entries(release.packages).map(([name,p])=>[name,p.version]))}));
+ writeFileSync(join(dir,'package.json'),JSON.stringify({name:'ours-release-set-verification',version:'0.0.0',private:true,overrides:selectedDependencyOverrides(release.packages),dependencies:Object.fromEntries(Object.entries(release.packages).map(([name,p])=>[name,p.version]))}));
  npm(['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund']);
  const lock=JSON.parse(readFileSync(join(dir,'package-lock.json')));
  for(const [path,p] of Object.entries(lock.packages)) {
@@ -41,7 +42,7 @@ try {
   // The server installs original registry archives through local file references.
   rmSync(join(dir,'node_modules'),{recursive:true,force:true});
   rmSync(join(dir,'package-lock.json'));
-  writeFileSync(join(dir,'package.json'),JSON.stringify({name:'ours-vendor-set-verification',version:'0.0.0',private:true,dependencies:Object.fromEntries(Object.entries(archives).map(([name,file])=>[name,`file:${file}`]))}));
+  writeFileSync(join(dir,'package.json'),JSON.stringify({name:'ours-vendor-set-verification',version:'0.0.0',private:true,overrides:selectedDependencyOverrides(archives),dependencies:Object.fromEntries(Object.entries(archives).map(([name,file])=>[name,`file:${file}`]))}));
   npm(['install','--ignore-scripts','--no-audit','--no-fund']);
   verifyReleaseGraph(dir,policy);
   console.log('Verified actual registry and local-vendor installed ours graphs without lifecycle scripts.');
@@ -57,7 +58,7 @@ try {
    const [packed] = JSON.parse(npm(['pack', `${name}@${p.version}`, '--ignore-scripts', '--json'], hostRoot));
    if (packed.name !== name || packed.version !== p.version || 'sha512-' + createHash('sha512').update(readFileSync(join(hostRoot, packed.filename))).digest('base64') !== p.integrity) throw new Error('Host CLI artifact identity/integrity mismatch');
   }
-  writeFileSync(join(hostRoot,'package.json'),JSON.stringify({name:'ours-host-cli-verification',private:true,dependencies:Object.fromEntries(Object.entries(release.hostCli).map(([name,p])=>[name,p.version]))}));
+  writeFileSync(join(hostRoot,'package.json'),JSON.stringify({name:'ours-host-cli-verification',private:true,overrides:selectedDependencyOverrides(release.hostCli),dependencies:Object.fromEntries(Object.entries(release.hostCli).map(([name,p])=>[name,p.version]))}));
   npm(['install','--ignore-scripts','--no-audit','--no-fund'],hostRoot);
   verifyReleaseGraph(hostRoot,selected);
   if (process.argv.includes('--installed')) {

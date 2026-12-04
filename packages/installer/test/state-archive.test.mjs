@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 
-test('private copy preserves contents and timestamps under restrictive umask without accepting links or overwriting', async () => {
+test('private copy preserves contents and timestamps under restrictive umask accepts hardlinks without accepting symlinks or overwriting', async () => {
   const { copyPrivateTree } = await import('../assets/scripts/maintenance/state-archive.mjs');
   const { setMtimeNs } = await import('../assets/scripts/maintenance/state-native.mjs');
   const root = fs.mkdtempSync(join(tmpdir(), 'ours-private-copy-'));
@@ -19,6 +19,8 @@ test('private copy preserves contents and timestamps under restrictive umask wit
     fs.writeFileSync(file, 'retained state', { mode: 0o600 });
     fs.chmodSync(file, 0o644);
     setMtimeNs(file, 1712345678123456789n);
+    fs.linkSync(file, join(source, 'alias'));
+    fs.linkSync(file, join(root, 'external-alias'));
     const original = fs.statSync(file, { bigint: true });
     const mask = process.umask(0o200);
     try { copyPrivateTree(source, destination, ownership); }
@@ -26,6 +28,8 @@ test('private copy preserves contents and timestamps under restrictive umask wit
     assert.equal(fs.readFileSync(join(destination, 'nested/data'), 'utf8'), 'retained state');
     assert.equal(fs.statSync(join(destination, 'nested/data')).mode & 0o777, 0o600);
     assert.equal(fs.statSync(join(destination, 'nested/data'), { bigint: true }).mtimeNs, original.mtimeNs);
+    assert.equal(fs.readFileSync(join(destination, 'alias'), 'utf8'), 'retained state');
+    assert.notEqual(fs.statSync(join(destination, 'alias')).ino, fs.statSync(join(destination, 'nested/data')).ino);
     assert.equal(fs.statSync(join(destination, 'empty')).mode & 0o777, 0o700);
     assert.equal(fs.statSync(file).mode & 0o777, 0o644);
     assert.equal(fs.statSync(file, { bigint: true }).mtimeNs, original.mtimeNs);
@@ -53,17 +57,25 @@ test('state archive restores bytes, private modes and nanosecond timestamps and 
     fs.writeFileSync(join(source, 'contact-book/book.json'), '{}', { mode: 0o644 });
     fs.chmodSync(join(source, 'contact-book/book.json'), 0o644);
     setMtimeNs(join(source, 'mcp/preferences.json'), 1712345678123456789n);
+    fs.linkSync(join(source, 'mcp/preferences.json'), join(source, 'preferences-alias'));
+    fs.linkSync(join(source, 'mcp/preferences.json'), join(root, 'external-alias'));
+    fs.chmodSync(source, 0o775);
+    fs.chmodSync(join(source, 'mcp/preferences.json'), 0o664);
     const mtime = fs.lstatSync(join(source, 'mcp/preferences.json'), { bigint: true }).mtimeNs;
     const previousMask = process.umask(0o200);
     try { await createArchive(source, archive, options); }
     finally { process.umask(previousMask); }
     await extractArchive(archive, output, options);
+    assert.equal(fs.statSync(join(root, 'external-alias')).mode & 0o777, 0o664);
+    assert.equal(fs.readFileSync(join(root, 'external-alias'), 'utf8'), '{"visible":true}');
+    assert.equal(fs.readFileSync(join(output, 'preferences-alias'), 'utf8'), '{"visible":true}');
+    assert.notEqual(fs.statSync(join(output, 'preferences-alias')).ino, fs.statSync(join(output, 'mcp/preferences.json')).ino);
     assert.equal(fs.statSync(join(output, 'contact-book')).mode & 0o7777, 0o700);
     assert.equal(fs.statSync(join(output, 'contact-book/book.json')).mode & 0o7777, 0o600);
     assert.equal(fs.statSync(join(source, 'contact-book')).mode & 0o7777, 0o755);
     assert.equal(fs.statSync(join(source, 'contact-book/book.json')).mode & 0o7777, 0o644);
     fs.chmodSync(join(source, 'contact-book/book.json'), 0o666);
-    await assert.rejects(createArchive(source, join(root, 'writable-backup'), options), /permission/);
+    await createArchive(source, join(root, 'writable-backup'), options);
     fs.chmodSync(join(source, 'contact-book/book.json'), 0o644);
     assert.equal(fs.readFileSync(join(output, 'mcp/preferences.json'), 'utf8'), '{"visible":true}');
     assert.equal(fs.statSync(join(output, 'mcp/preferences.json')).mode & 0o7777, 0o600);

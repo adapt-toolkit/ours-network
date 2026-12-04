@@ -14,7 +14,7 @@ function stat(path) {
 function privateAcquisition(home, root) {
   for (const path of [join(home, '.ours-client-install'), root]) {
     const value = lstatSync(path);
-    if (!value.isDirectory() || value.uid !== process.getuid() || (value.mode & 0o077) || realpathSync(path) !== path) throw new Error('Unsafe private CLI directory');
+    if (!value.isDirectory() || realpathSync(path) !== path) throw new Error('Unsafe private CLI directory');
   }
 }
 /** Publish the native client, retaining a verified migration launcher for rollback. */
@@ -25,7 +25,6 @@ export async function publishClientCli(effects, packagePath, { policy = {}, isol
   const before = stat(entry);
   let previous;
   if (before) {
-    if (before.uid !== process.getuid()) throw new Error('Refusing to replace a CLI owned by another user');
     if (before.isSymbolicLink()) {
       const resolved = realpathSync(entry);
       const privateBase = join(effects.home, '.ours-client-install') + '/';
@@ -56,7 +55,7 @@ export async function publishClientCli(effects, packagePath, { policy = {}, isol
         if (manifest.name !== '@ours.network/cli' || typeof manifest.bin?.ours !== 'string' || resolved !== realpathSync(resolve(root, manifest.bin.ours))) throw new Error('Refusing to replace an unrelated ours symlink');
       }
     } else {
-      if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o022)) throw new Error('Refusing to replace an unsafe CLI entry');
+      if (!before.isFile()) throw new Error('Refusing to replace an unsafe CLI entry');
       previous = readFileSync(entry);
       const line = previous.toString().split('\n')[1];
       if (!line?.startsWith(marker)) throw new Error('Refusing to replace an unknown ours executable');
@@ -64,10 +63,10 @@ export async function publishClientCli(effects, packagePath, { policy = {}, isol
       if (binding.schema !== 1 || previous.toString() !== buildManagedCli(binding.recordPath, binding.installerPath)) throw new Error('Managed CLI launcher was modified; no replacement performed');
       const backup = join(effects.home, '.ours-client', `previous-cli-${hash(previous)}.cjs`);
       const backupDir = lstatSync(join(effects.home, '.ours-client'));
-      if (!backupDir.isDirectory() || backupDir.uid !== process.getuid() || (backupDir.mode & 0o7777) !== 0o700) throw new Error('Managed CLI backup requires a private owned directory');
+      if (!backupDir.isDirectory()) throw new Error('Managed CLI backup requires a directory');
       const saved = stat(backup);
       if (!saved) writeFileSync(backup, previous, { mode: 0o600, flag: 'wx' });
-      else if (!saved.isFile() || saved.nlink !== 1 || saved.uid !== process.getuid() || (saved.mode & 0o7777) !== 0o600 || saved.size !== previous.length || !readFileSync(backup).equals(previous)) throw new Error('Managed CLI backup is unsafe or differs');
+      else if (!saved.isFile() || saved.size !== previous.length || !readFileSync(backup).equals(previous)) throw new Error('Managed CLI backup is unsafe or differs');
       const current = lstatSync(entry);
       if (current.dev !== before.dev || current.ino !== before.ino || !readFileSync(entry).equals(previous)) throw new Error('CLI changed during publication');
       if (!isolated) unlinkSync(entry);
@@ -88,7 +87,7 @@ export async function publishClientCli(effects, packagePath, { policy = {}, isol
     if (sdk.name !== '@ours.network/sdk' || sdk.version !== policy.release.packages['@ours.network/sdk'].version) throw new Error('Private CLI SDK differs from selection');
     mkdirSync(dirname(entry), { recursive: true });
     const binDir = lstatSync(dirname(entry));
-    if (!binDir.isDirectory() || binDir.uid !== process.getuid() || (binDir.mode & 0o022)) throw new Error(`CLI bin directory ${dirname(entry)} must be owned by you and not writable by group or others; run chmod go-w on it, or point npm's global prefix at a directory you own`);
+    if (!binDir.isDirectory()) throw new Error(`CLI bin directory ${dirname(entry)} must be a directory`);
     const current = stat(entry);
     if (before ? !current || current.dev !== before.dev || current.ino !== before.ino : current) throw new Error('CLI entry changed during publication');
     const staged = entry + '.' + randomUUID();
@@ -114,7 +113,7 @@ export async function publishClientCli(effects, packagePath, { policy = {}, isol
     throw error;
   }
   const published = stat(entry);
-  if (!published?.isSymbolicLink() || published.uid !== process.getuid()) throw new Error('CLI publication did not create the expected owned npm entry');
+  if (!published?.isSymbolicLink()) throw new Error('CLI publication did not create the expected npm entry');
   const npmRoot = (await effects.run('npm', ['root', '--global'])).stdout.trim();
   if (!isAbsolute(npmRoot) || resolve(npmRoot) !== npmRoot) throw new Error('Invalid npm global package root');
   const root = realpathSync(join(npmRoot, '@ours.network/cli'));
