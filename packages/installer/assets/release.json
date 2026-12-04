@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "stable",
-  "installerVersion": "2.2.3",
+  "installerVersion": "2.2.4",
   "packages": {
     "@ours.network/sdk": {
       "version": "6.1.0",
@@ -20,16 +20,16 @@
       "integrity": "sha512-NtVabDxc9KU9GkE9HmdiwM0kJur80zwlRc98yGvzD4EP4U5s+Yq2t37Exf9syr6/QaS8s9WLkG70HlRmpxWKHg=="
     },
     "@ours.network/messenger-server": {
-      "version": "2.1.0",
-      "integrity": "sha512-p+8kjlAOUwiWvSfkVQ52jUJsuVFu8uF83ADCaqJ4fO6tEzXvLuV+zWEc4h70wPmBl9RvcaAA9Cafaeh6Mov4rw=="
+      "version": "2.1.1",
+      "integrity": "sha512-k8hUE+5Oc1QrrF01QQNZrjhs2AVIE7sZUu8UQjFqQlEw3+lVNmN14kkTG528pin7rtFwE2CEmB0uOTR8RrHAhQ=="
     },
     "@ours.network/notifications": {
       "version": "1.1.0",
       "integrity": "sha512-vBfvMB8ttFzIeDZv9fVj7agtXIdg8b2m6ngTxYOXxl6R23+HIGybCzcLphirY+ITBAZ25jKOR5Z3DKCzwfa2OQ=="
     },
     "@ours.network/fleet": {
-      "version": "2.5.1",
-      "integrity": "sha512-pajVUeqmqWVChMZkfBy9aI35I1gyeAAD6VZpN5UP2isjzMyUdcHU9+hlUsFGAvD//799hzw58FolrPImoc4YCg=="
+      "version": "2.5.2",
+      "integrity": "sha512-UHYQjekBM9AoE0yOXEvnZx1zLrvBbjqCp8Ws7lNjegxYOy95mhZgPcO4xfWXrhleiPeUXU0wNa/l/Cjggexv6A=="
     },
     "@ours.network/mcp": {
       "version": "2.0.7",
