@@ -333,6 +333,24 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.check_archive(other, ident)
 
+    def test_containerd_manifest_id_is_refused_without_reinterpreting_config_identity(self):
+        archive = self.root / "store.tar"
+        candidate = self.archive(archive)
+        gate.check_archive(archive, candidate)  # classic config-addressed image
+        # A real OCI manifest identity is a different object from its config identity.
+        manifest = {"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                    "config": {"digest": candidate["id"], "mediaType": "application/vnd.oci.image.config.v1+json"},
+                    "layers": [{"digest": candidate["diff_ids"][0]}]}
+        manifest_id = "sha256:" + hashlib.sha256(json.dumps(manifest).encode()).hexdigest()
+        self.assertNotEqual(manifest_id, candidate["id"])
+        with self.assertRaisesRegex(ValueError, "archive config ID mismatch"):
+            gate.check_archive(archive, dict(candidate, id=manifest_id))
+        # Do not silently accept altered config or ordered rootfs identity.
+        with self.assertRaisesRegex(ValueError, "archive config ID mismatch"):
+            gate.check_archive(archive, dict(candidate, id="sha256:" + "b" * 64))
+        with self.assertRaisesRegex(ValueError, "archive config DiffIDs mismatch"):
+            gate.check_archive(archive, dict(candidate, diff_ids=list(reversed(candidate["diff_ids"] + ["sha256:" + "c" * 64]))))
+
     def test_scanner_digest_or_version_mismatch(self):
         archive = self.root / "scanner.tgz"
         with tarfile.open(archive, "w:gz") as tar:

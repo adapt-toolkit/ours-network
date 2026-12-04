@@ -106,3 +106,17 @@ ours-ci-server:runtime` (and maintenance/daemon variants). Baselines remain unde
 `ours-size-baseline-<role>:<target>`. These tags are test artifacts, not installation
 changes. Release enablement additionally needs dependency/base remediation,
 a complete fresh gate pass and a separately authorized hosted release run.
+
+## Hosted image-store contract
+
+The strict scanner binds Docker's image ID to the actual saved config bytes.
+Containerd stores can return a manifest/index ID instead; those semantics are
+unsupported by this gate and fail closed. Both PR and release image jobs use
+an isolated, pinned Docker 29.8.1 classic overlay2 daemon. Before product builds,
+`tools/image_security/check_store.py` builds a disposable scratch probe and
+verifies its exported config hash, platform, labels and ordered layer DiffIDs.
+It repeats archive verification under a fresh Docker config and through skopeo's
+Docker daemon transport. An explicit Unix DOCKER_HOST keeps every tool, including
+anonymous digest qualification, on the same daemon. Production host configuration
+is unchanged. The retained OCI archive and original strict scan/promotion checks
+remain authoritative; the runner preflight does not replace them.
