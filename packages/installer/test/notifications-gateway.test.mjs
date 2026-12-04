@@ -75,6 +75,21 @@ test('selects a producer credential only for authenticated send and target retir
   assert.equal(f.seen.length, 2);
 });
 
+test('passes an authenticated producer resolve, so an answered question or a seen status ends its notification', async t => {
+  const f = await fixture(); t.after(() => f.close());
+  const headers = { 'x-ours-api-token': SERVER, 'x-ours-notifications-producer': PRODUCER };
+  assert.equal(await f.call('/api/v1/resolve', { method: 'POST', headers }), 200);
+  assert.equal(f.seen[0].headers.authorization, `Bearer ${PRODUCER}`);
+  assert.equal(f.seen[0].headers['x-ours-notifications-producer'], undefined);
+  assert.equal(f.seen[0].headers['x-ours-api-token'], undefined);
+  // Still refused: another method, no server credential, an invalid one, and a user-only route.
+  assert.equal(await f.call('/api/v1/resolve', { method: 'GET', headers }), 401);
+  assert.equal(await f.call('/api/v1/resolve', { method: 'POST', headers: { 'x-ours-notifications-producer': PRODUCER } }), 401);
+  assert.equal(await f.call('/api/v1/resolve', { method: 'POST', headers: { 'x-ours-api-token': 'x'.repeat(43), 'x-ours-notifications-producer': PRODUCER } }), 401);
+  assert.equal(await f.call('/api/v1/read', { method: 'POST', headers }), 401);
+  assert.equal(f.seen.length, 1);
+});
+
 test('passes only the three mission POST routes with the authenticated producer credential', async t => {
   const f = await fixture(); t.after(() => f.close());
   const headers = { 'x-ours-api-token': SERVER, 'x-ours-notifications-producer': PRODUCER };
