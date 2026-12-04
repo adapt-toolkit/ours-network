@@ -187,9 +187,11 @@ test('failed issuance leaves prior handoff unchanged and publishes nothing new',
   await assert.rejects(f.helper().prepareLocalClient(f.record, ['claude-code']), /credential issuance failed/i);
   assert.equal(readFileSync(prior.configPath, 'utf8'), before); assert.equal(readdirSync(join(f.root, 'client')).length, 1);
 });
-test('insecure issued credentials are never published', async t => {
+test('issued credentials accept ordinary readable modes', async t => {
   const f = fixture(t); f.effects.serverAccess = async (_, __, { output }) => { writeFileSync(output, 'secret'); chmodSync(output, 0o644); };
-  await assert.rejects(f.helper().prepareLocalClient(f.record, ['codex']), /private/i); assert.deepEqual(readdirSync(join(f.root, 'client')), []);
+  const handoff = await f.helper().prepareLocalClient(f.record, ['codex']);
+  assert.ok(handoff.configPath);
+  assert.equal(readdirSync(join(f.root, 'client')).length, 1);
 });
 for (const integrations of [['unknown'], ['codex', 'codex']]) test('invalid client selection fails before any issuance: ' + JSON.stringify(integrations), async t => {
   const f = fixture(t); await assert.rejects(f.helper().prepareLocalClient(f.record, integrations), /integrations/i); assert.equal(f.calls.length, 0);

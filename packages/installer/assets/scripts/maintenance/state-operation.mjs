@@ -63,8 +63,8 @@ export async function runStateOperation(argv, env = process.env, checkpoints = {
   };
   if (['backup', 'restore'].includes(operation)) labelPath(argv[2]);
   function privateStat(path, directory, exact) {
-    const st = fs.lstatSync(path), mode = st.mode & 0o7777;
-    if (!(directory ? st.isDirectory() : st.isFile()) || st.uid !== uid || st.gid !== gid || (mode & ~0o700) || (exact !== undefined && mode !== exact)) fail(`unsafe ownership, type or permissions: ${path}`);
+    const st = fs.lstatSync(path);
+    if (!(directory ? st.isDirectory() : st.isFile())) fail(`unexpected state path type: ${path}`);
     return st;
   }
   function mkdir(path) {

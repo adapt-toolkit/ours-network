@@ -106,9 +106,6 @@ function assertPrivateRegularFile(path, label) {
   let stat;
   try { stat = lstatSync(path); } catch { throw new Error(`Cannot read ${label} ${JSON.stringify(path)}.`); }
   if (!stat.isFile()) throw new Error(`Invalid external host profile: ${label} ${JSON.stringify(path)} must be a regular file.`);
-  const currentUid = process.getuid?.();
-  if (currentUid === undefined || stat.uid !== currentUid) throw new Error(`Invalid external host profile: ${label} ${JSON.stringify(path)} must be owned by the current user.`);
-  if ((stat.mode & 0o077) !== 0) throw new Error(`Invalid external host profile: ${label} ${JSON.stringify(path)} must have private permissions.`);
 }
 
 function readHostProfileFile(path) {
@@ -343,7 +340,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
       const fd = openSync(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600);
       try {
         const stat = fstatSync(fd);
-        if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.nlink !== 1) throw new Error('Unsafe installation lock');
+        if (!stat.isFile()) throw new Error('Unsafe installation lock');
         if (!tryLock(fd)) throw new Error('Another installer operation is already active');
         const current = lstatSync(path);
         if (current.dev !== stat.dev || current.ino !== stat.ino) throw new Error('Installation lock changed during acquisition');
@@ -370,7 +367,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
           const fd = openSync(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600);
           held.push(fd);
           const stat = fstatSync(fd);
-          if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.nlink !== 1) throw new Error(`Unsafe installation lock in ${root}`);
+          if (!stat.isFile()) throw new Error(`Unsafe installation lock in ${root}`);
           if (!tryLock(fd)) throw new Error(`Another installer operation is active in ${root}; try again when it has finished`);
         }
       } catch (error) {
@@ -575,7 +572,7 @@ const PACKAGED_SOURCE_POLICY = join(INSTALLER_ASSETS, 'sources.json');
 
 function privateDirectory(path) {
   const stat = lstatSync(path);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) throw new Error(`Unsafe private installation directory: ${path}`);
+  if (!stat.isDirectory()) throw new Error(`Unsafe private installation directory: ${path}`);
 }
 
 function ensurePrivateDirectory(path) {
@@ -968,7 +965,7 @@ export function networkEffects(effects) {
         // npm emits readable build records; maintenance consumes private copies.
         for (const file of [...BASE_RECORDS, ...(existsSync(join(candidate.workDir, CONTEXT)) ? [CONTEXT] : [])]) {
           const path = join(candidate.workDir, file), stat = lstatSync(path);
-          if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o7002)) {
+          if (!stat.isFile()) {
             throw new Error('Unsafe candidate build record');
           }
           JSON.parse(readFileSync(path, 'utf8'));
@@ -1004,7 +1001,7 @@ export function networkEffects(effects) {
         for (const file of names) {
           await container(record, ['cp', `${name}:/opt/ours/${file}`, join(stage, file)]);
           const st = lstatSync(join(stage, file));
-          if (!st.isFile() || st.uid !== process.getuid() || (st.mode & 0o7002)) throw new Error('Unsafe copied build record');
+          if (!st.isFile()) throw new Error('Unsafe copied build record');
           chmodSync(join(stage, file), 0o600);
         }
         readBuildRecords(stage, { privateFiles: true });

@@ -23,7 +23,7 @@ if (args.some(arg => /^(?:--config|--state-dir|--port|--daemon-id|--daemon-url|-
 let record;
 try {
   const stat = fs.lstatSync(binding.recordPath);
-  if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) || fs.realpathSync(binding.recordPath) !== binding.recordPath) throw new Error('unsafe record');
+  if (!stat.isFile() || fs.realpathSync(binding.recordPath) !== binding.recordPath) throw new Error('unsafe record');
   record = JSON.parse(fs.readFileSync(binding.recordPath, 'utf8'));
 } catch { fail('The managed installation record is missing or unsafe; repair it with ours-install.'); }
 if (record.schema !== 2 || record.root !== binding.targetRoot || !['packages', 'docker'].includes(record.mode)

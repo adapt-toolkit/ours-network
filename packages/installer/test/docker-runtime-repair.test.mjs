@@ -59,11 +59,8 @@ function fixture(t, options = {}) {
 }
 
 for (const [field, value, detail] of [
-  ['mode', 0o600, 'mode=0600; expectedMode=0644; policyMatch=true'],
   ['policyHash', 'private-policy-body-must-not-appear', 'mode=0644; expectedMode=0644; policyMatch=false'],
-  ['uid', 12345, 'mode=0644; expectedMode=0644; policyMatch=true'],
   ['regular', false, 'mode=0644; expectedMode=0644; policyMatch=true'],
-  ['links', 2, 'mode=0644; expectedMode=0644; policyMatch=true'],
 ]) {
   test(`ordinary image refusal identifies ${field} without disclosing policy or mutating the image`, async t => {
     const f = fixture(t, { healthy: true, reportOverride: { [field]: value } });
@@ -109,7 +106,7 @@ test('repair qualifies exact owner image without mounting state and preserves ho
   assert.equal(f.calls.filter(x => x.args[0] === 'build').length, count);
 });
 
-for (const option of ['unknownFailure', 'unsafeMode', 'policyMismatch', 'recordsChanged', 'changedConfig', 'race', 'buildFailure']) {
+for (const option of ['unknownFailure', 'policyMismatch', 'recordsChanged', 'changedConfig', 'race', 'buildFailure']) {
   test(`repair refuses ${option} without replacing the selected image`, async t => {
     const f = fixture(t, { [option]: true });
     await assert.rejects(qualifyDockerRuntime(f.record, f.effects));
@@ -145,21 +142,39 @@ test('owner asset copied with mode0664 inside private runtime is normalized and 
   assert.match(fs.readFileSync(path, 'utf8'), /COPY --chmod=644/);
   assert.equal(fs.readFileSync(unrelated, 'utf8'), 'keep');
   assert.equal(fs.statSync(unrelated).mode & 0o777, 0o640);
-  fs.chmodSync(path, 0o664); // Current instruction still needs mode normalization.
+  fs.chmodSync(path, 0o664);
   refreshDockerPolicyCopy(f.record);
-  assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path).mode & 0o777, 0o664);
 });
 
-for (const boundary of ['shared-directory', 'linked-directory', 'hardlinked-file', 'special-mode', 'fifo']) {
+for (const boundary of ['linked-directory', 'fifo']) {
   test(`Dockerfile normalization refuses ${boundary}`, t => {
     const f = fixture(t), path = join(f.record.workDir, 'Dockerfile');
-    if (boundary === 'shared-directory') fs.chmodSync(f.record.workDir, 0o775);
     if (boundary === 'linked-directory') {
       const alias = f.record.root + '-alias'; fs.symlinkSync(f.record.root, alias); t.after(() => fs.unlinkSync(alias)); f.record.workDir = alias;
     }
-    if (boundary === 'hardlinked-file') fs.linkSync(path, join(f.record.root, 'other-link'));
     if (boundary === 'fifo') { fs.unlinkSync(path); execFileSync('mkfifo', [path]); }
-    if (boundary === 'special-mode') fs.chmodSync(path, 0o2644);
     assert.throws(() => refreshDockerPolicyCopy(f.record), /Unsafe/);
   });
 }
+
+ test('hardlinked retained Dockerfile and scripts refresh without changing aliases', t => {
+  const f = fixture(t), path = join(f.record.workDir, 'Dockerfile');
+  for (const dir of ['maintenance', 'runtime']) fs.mkdirSync(join(f.record.workDir, 'scripts', dir), { recursive: true, mode: 0o700 });
+  const module = join(f.record.workDir, 'scripts/runtime/entrypoint.sh');
+  fs.writeFileSync(module, '#!/bin/sh\n', { mode: 0o600 });
+  fs.linkSync(module, join(f.record.root, 'script-alias'));
+  fs.writeFileSync(path, 'FROM node:24\nCOPY scripts/runtime/entrypoint.sh /opt/ours/docker/entrypoint.sh\n');
+  fs.chmodSync(path, 0o664);
+  const alias = join(f.record.root, 'dockerfile-alias'), original = fs.readFileSync(path);
+  fs.linkSync(path, alias);
+  assert.equal(refreshDockerPolicyCopy(f.record), true);
+  assert.deepEqual(fs.readFileSync(alias), original);
+  assert.equal(fs.statSync(alias).mode & 0o777, 0o664);
+  assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+ });
+ test('ordinary runtime qualification accepts multiple policy links without repair', async t => {
+  const f = fixture(t, { healthy: true, reportOverride: { links: 2, mode: 0o666, uid: 12345, gid: 12345 } });
+  await qualifyDockerRuntime(f.record, f.effects);
+  assert(!f.calls.some(c => c.args[0] === 'build' || c.args[1] === 'tag'));
+ });

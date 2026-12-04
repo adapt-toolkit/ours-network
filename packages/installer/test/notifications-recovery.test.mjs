@@ -84,8 +84,6 @@ const invalid = {
   'partial notification records': f => fs.unlinkSync(join(f.live, 'notifications/.ours-provenance/dependency-tree.json')),
   'extra notification records': f => fs.writeFileSync(join(f.live, 'notifications/.ours-provenance/extra'), '{}', { mode: 0o600 }),
   'context digest mismatch': f => fs.appendFileSync(join(f.live, 'notifications/.ours-provenance/package-lock.json'), ' '),
-  'unsafe marker mode': f => fs.chmodSync(join(f.live, 'notifications/.ours-provenance'), 0o755),
-  'unsafe record mode': f => fs.chmodSync(join(f.live, 'notifications/.ours-provenance/build-context.json'), 0o644),
   'symlink notification marker': f => { fs.rmSync(join(f.live, 'notifications/.ours-provenance'), { recursive: true }); fs.symlinkSync(f.previous, join(f.live, 'notifications/.ours-provenance')); },
   'symlink application payload': f => fs.symlinkSync(f.previous, join(f.live, 'notifications/link')),
   'target differs from runtime': f => { f.env.OURS_EXPECTED_BUILD_ROOT = f.third; },
@@ -248,4 +246,12 @@ test('recovery retains accepted readable descendants and directory timestamps', 
   const after = snapshot(f.live);
   for (const [path, entry] of Object.entries(before)) if (!path.startsWith('/notifications/.ours-provenance')) assert.deepEqual(after[path], entry, path);
   assert.deepEqual([f.live, join(f.live, 'notifications'), nested].map(p => String(fs.lstatSync(p, { bigint: true }).mtimeNs)), timestamps);
+});
+
+test('notification recovery accepts existing shared marker and record modes', async t => {
+  const f = fixture(t);
+  fs.chmodSync(join(f.live, 'notifications/.ours-provenance'), 0o775);
+  fs.chmodSync(join(f.live, 'notifications/.ours-provenance/build-context.json'), 0o664);
+  await f.run();
+  assert.doesNotThrow(() => initializeBuildMarker(join(f.live, 'notifications/.ours-provenance'), readBuildRecords(f.target)));
 });

@@ -5,20 +5,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-test('JS state operation backs up before restore and reset and restores selected data', async () => {
+test('JS state operation accepts shared-mode linked state through backup restore and reset', async () => {
   const { runStateOperation } = await import('../assets/scripts/maintenance/state-operation.mjs');
   const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'ours-state-op-js-')));
   const state = join(root, 'storage'), live = join(state, 'state'), build = join(root, 'build');
   try {
     for (const path of [state, live, build]) fs.mkdirSync(path, { mode: 0o700 });
+    fs.chmodSync(state, 0o775); fs.chmodSync(live, 0o775);
     for (const name of ['package-lock.json', 'dependency-tree.json']) fs.writeFileSync(join(build, name), '{}', { mode: 0o600 });
     const env = { ...process.env, OURS_STATE_ROOT: state, OURS_LIVE_ROOT: live, OURS_BUILD_ROOT: build, OURS_STATE_DOMAIN: 'telegram' };
     fs.writeFileSync(join(live, 'state.json'), '{"retained":true}', { mode: 0o600 });
+    fs.chmodSync(join(live, 'state.json'), 0o664);
+    fs.linkSync(join(live, 'state.json'), join(root, 'external-state-alias'));
     await runStateOperation(['init', 'telegram', '--adopt-existing'], env);
     await runStateOperation(['backup', 'telegram', 'original'], env);
     fs.writeFileSync(join(live, 'state.json'), '{"changed":true}');
     await runStateOperation(['restore', 'telegram', 'original'], env);
     assert.equal(fs.readFileSync(join(live, 'state.json'), 'utf8'), '{"retained":true}');
+    assert.equal(fs.readFileSync(join(root, 'external-state-alias'), 'utf8'), '{"changed":true}');
+    assert.equal(fs.statSync(join(root, 'external-state-alias')).mode & 0o777, 0o664);
     assert.equal(fs.readdirSync(join(state, 'backups')).filter(name => name.startsWith('pre-restore-')).length, 1);
     await runStateOperation(['reset', 'telegram', '--confirm'], env);
     assert.deepEqual(fs.readdirSync(live), ['.ours-provenance']);

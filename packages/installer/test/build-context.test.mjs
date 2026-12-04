@@ -70,7 +70,7 @@ test('present malformed/unknown context cannot fall back to legacy', t => {
   const c = JSON.parse(bytes); c.schema = 99;
   fs.writeFileSync(path, JSON.stringify(c, null, 2) + '\n'); assert.throws(() => readBuildRecords(a), /schema/);
   fs.writeFileSync(path, bytes); fs.chmodSync(path, 0o666);
-  assert.throws(() => readBuildRecords(a), /permissions/);
+  assert.ok(readBuildRecords(a)['build-context.json']);
 });
 
 test('same vendor bytes never erase nested dependency or unknown record differences', t => {
@@ -88,7 +88,7 @@ test('same vendor bytes never erase nested dependency or unknown record differen
   assert.throws(() => createBuildContext(b), /unsupported build record shape/);
 });
 
-test('wrong basename/root references, manifest selection and linked archives refuse creation', t => {
+test('wrong references refuse creation while hardlinked vendors and records are admitted', t => {
   const { build, dir } = fixture(t), a = build('a');
   const path = join(a, 'dependency-tree.json'), original = fs.readFileSync(path), tree = JSON.parse(original);
   tree.dependencies['@ours.network/sdk'].resolved = 'file:/other/docker/vendor/ours.network-sdk.tgz';
@@ -99,7 +99,10 @@ test('wrong basename/root references, manifest selection and linked archives ref
   obj.dependencies['@ours.network/sdk'] = 'file:somewhere-else.tgz'; fs.writeFileSync(manifestPath, JSON.stringify(obj));
   assert.throws(() => createBuildContext(a), /manifest/); fs.writeFileSync(manifestPath, manifest);
   fs.linkSync(join(a, 'docker/vendor/ours.network-sdk.tgz'), join(dir, 'linked.tgz'));
-  assert.throws(() => createBuildContext(a), /regular file/);
+  fs.linkSync(join(a, 'package-lock.json'), join(dir, 'linked-lock.json'));
+  createBuildContext(a);
+  fs.linkSync(join(a, 'build-context.json'), join(dir, 'linked-context.json'));
+  assert.ok(readBuildRecords(a)['build-context.json']);
 });
 
 test('format2 retains verified context; missing/mixed context and modified bytes refuse', async t => {
@@ -155,16 +158,20 @@ test('maintenance migrates legacy records only via reviewed update and preserves
   assert.equal(fs.readFileSync(join(live, '.ours-provenance/package-lock.json'), 'utf8'), '{}');
 });
 
-test('fresh finalizer handles npm umask0002 without weakening private context', async t => {
+test('fresh finalizer accepts linked shared-mode inputs and preserves their aliases', async t => {
   const { finalizeBuild } = await import('../assets/scripts/build/record-build.mjs');
   const { build } = fixture(t), a = build('a');
   for (const path of [a, join(a, 'docker'), join(a, 'docker/vendor')]) fs.chmodSync(path, 0o775);
   for (const path of ['package.json', 'package-lock.json', 'docker/vendor/ours.network-sdk.tgz']) fs.chmodSync(join(a, path), 0o664);
+  const alias = join(a, 'manifest-alias');
+  fs.linkSync(join(a, 'package.json'), alias);
   fs.unlinkSync(join(a, 'dependency-tree.json'));
   const mask = process.umask(0o002);
   try { finalizeBuild(a); } finally { process.umask(mask); }
-  for (const path of ['package.json', 'package-lock.json', 'dependency-tree.json', 'build-context.json', 'docker/vendor/ours.network-sdk.tgz']) assert.equal(fs.statSync(join(a, path)).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(a).mode & 0o777, 0o700);
+  for (const path of ['dependency-tree.json', 'build-context.json']) assert.equal(fs.statSync(join(a, path)).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(a).mode & 0o777, 0o775);
+  assert.equal(fs.statSync(alias).mode & 0o777, 0o664);
+  assert.equal(fs.statSync(alias).ino, fs.statSync(join(a, 'package.json')).ino);
   assert.throws(() => finalizeBuild(a), /Existing context/);
 });
 

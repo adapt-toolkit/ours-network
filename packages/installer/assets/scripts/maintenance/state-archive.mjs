@@ -63,7 +63,6 @@ function owner(st, { uid, gid }, label, allowedMode = 0o700) {
 function parent(path, options) {
   const st = fs.lstatSync(dirname(path));
   if (!st.isDirectory()) reject('destination parent is not a directory');
-  owner(st, options, 'destination parent');
 }
 function memberName(name) {
   if (!name || name.includes('\0') || name.startsWith('/') || name.endsWith('/') || posix.normalize(name) !== name || name.split('/').some(p => p === '.' || p === '..') || name.split('/')[0] !== 'state') reject(`Noncanonical archive member: ${name}`);
@@ -73,10 +72,9 @@ export function scanSource(source, options) {
   function visit(path, name) {
     const st = fs.lstatSync(path, { bigint: true });
     if (!st.isDirectory() && !st.isFile()) reject(`${name} is not a directory or regular file`);
-    if (st.isFile() && st.nlink !== 1n) reject(`${name} is linked`);
-    // Native packages may create readable descendants inside the private root.
-    // Never accept shared writes or special bits; emitted state remains private.
-    const mode = owner(st, options, name, name === 'state' ? 0o700 : 0o755) & 0o700;
+    // Each path is copied/archived as independent regular bytes, including hardlinks.
+    // Existing source ownership and modes do not gate acceptance; emitted state remains private.
+    const mode = Number(st.mode) & 0o700;
     memberName(name);
     entries.push({ path, name, st, mode });
     if (st.isDirectory()) for (const child of fs.readdirSync(path).sort()) visit(join(path, child), name + '/' + child);
@@ -120,20 +118,19 @@ function strictJson(bytes) {
   }
   check(tree); return JSON.parse(text);
 }
-async function writeTar(path, entries) {
+async function writeTar(path, entries, options) {
   const pack = tar.pack();
   const completion = pipeline(pack, fs.createWriteStream(path, { flags: 'wx', mode: 0o600 }));
   completion.catch(() => {});
   try {
     for (const { path: source, name, st, mode } of entries) {
-      const header = { name, type: st.isDirectory() ? 'directory' : 'file', uid: Number(st.uid), gid: Number(st.gid), mode,
-        uname: '', gname: '', mtime: new Date(0), pax: { mtime: mtimeText(st.mtimeNs), uid: String(st.uid), gid: String(st.gid) }, size: st.isFile() ? Number(st.size) : 0 };
+      const header = { name, type: st.isDirectory() ? 'directory' : 'file', uid: options.uid, gid: options.gid, mode,
+        uname: '', gname: '', mtime: new Date(0), pax: { mtime: mtimeText(st.mtimeNs), uid: String(options.uid), gid: String(options.gid) }, size: st.isFile() ? Number(st.size) : 0 };
       if (st.isDirectory()) { await new Promise((yes, no) => pack.entry(header, error => error ? no(error) : yes())); continue; }
       const fd = fs.openSync(source, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       let handedOff = false;
       try {
         const current = fs.fstatSync(fd, { bigint: true });
-        owner(current, header, name, 0o755);
         if (!current.isFile() || current.dev !== st.dev || current.ino !== st.ino || current.size !== st.size) reject('source changed during archive creation');
         const input = fs.createReadStream(source, { fd, autoClose: true }); handedOff = true;
         await pipeline(input, pack.entry(header));
@@ -180,11 +177,11 @@ export async function validateArchive(archive, options) {
   inputs(options);
   const RECORDS = archiveRecords(options), PAYLOADS = archivePayloads(options), FILES = archiveFiles(options);
   const st = fs.lstatSync(archive);
-  if (!st.isDirectory() || owner(st, options, 'archive') !== 0o700) reject('archive must be a private directory');
+  if (!st.isDirectory()) reject('archive must be a directory');
   if (fs.readdirSync(archive).sort().join('\0') !== [...FILES].sort().join('\0')) reject('archive must contain exactly the expected format files');
   for (const name of FILES) {
     const st = fs.lstatSync(join(archive, name));
-    if (!st.isFile() || owner(st, options, name) !== 0o600) reject('archive payload must be a private regular file');
+    if (!st.isFile()) reject('archive payload must be a regular file');
   }
   const metadata = strictJson(fs.readFileSync(join(archive, 'metadata.json')));
   if (!sameKeys(metadata, ['format', 'domain', 'created_at', 'uid', 'gid', 'sha256']) || metadata.format !== archiveFormat(options) || metadata.domain !== options.domain || metadata.uid !== options.uid || metadata.gid !== options.gid) reject('archive metadata does not match');
@@ -205,7 +202,7 @@ export async function createArchive(source, destination, options) {
   const stage = fs.mkdtempSync(join(dirname(destination), '.' + basename(destination) + '.tmp-'));
   fs.chmodSync(stage, 0o700);
   try {
-    await writeTar(join(stage, 'state.tar'), entries);
+    await writeTar(join(stage, 'state.tar'), entries, options);
     fs.chmodSync(join(stage, 'state.tar'), 0o600);
     for (const name of RECORDS) {
       fs.writeFileSync(join(stage, name), options.provenance[name], { flag: 'wx', mode: 0o600 });

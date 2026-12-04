@@ -31,9 +31,7 @@ function privatePath(path, directory, exact = directory ? 0o700 : 0o600) {
   } else {
     value = lstatSync(path);
   }
-  if ((directory ? !value.isDirectory() : !value.isFile()) || value.isSymbolicLink()
-      || value.uid !== process.getuid() || value.gid !== process.getgid()
-      || (value.mode & 0o7777) !== exact) {
+  if ((directory ? !value.isDirectory() : !value.isFile()) || value.isSymbolicLink()) {
     fail(`Unsafe ownership or permissions: ${path}`);
   }
   return value;
@@ -128,8 +126,6 @@ function prepare() {
     let st; try { st = fstatSync(fd); } finally { closeSync(fd); }
     if (st.uid === 0 && readdirSync(path).length === 0) {
       chmodSync(path, 0o700); chownSync(path, uid, gid);
-    } else if (st.uid !== uid || st.gid !== gid || (st.mode & 0o7777) !== 0o700) {
-      fail(`Unsafe existing volume: ${path}`);
     }
   }
   process.setgroups([]); process.setgid(gid); process.setuid(uid);

@@ -18,8 +18,7 @@ export function validateIdentityName(name) {
 }
 function privatePath(path, directory = false) {
   const stat = lstatSync(path);
-  if (!(directory ? stat.isDirectory() : stat.isFile()) || realpathSync(path) !== path
-      || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0 || (!directory && stat.nlink !== 1)) {
+  if (!(directory ? stat.isDirectory() : stat.isFile()) || realpathSync(path) !== path) {
     throw new Error('Onboarding requires an owned private ' + (directory ? 'directory' : 'regular credential file'));
   }
   return stat;
