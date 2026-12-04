@@ -8,13 +8,13 @@
       "name": "ours-release-set-verification",
       "version": "0.0.0",
       "dependencies": {
-        "@ours.network/claude-code": "2.0.7",
+        "@ours.network/claude-code": "2.0.8",
         "@ours.network/cli": "5.1.0",
-        "@ours.network/codex": "2.0.7",
+        "@ours.network/codex": "2.0.8",
         "@ours.network/cowork": "2.0.4",
         "@ours.network/daemon": "6.1.0",
-        "@ours.network/fleet": "2.5.2",
-        "@ours.network/mcp": "2.0.7",
+        "@ours.network/fleet": "2.5.4",
+        "@ours.network/mcp": "2.0.8",
         "@ours.network/messenger-server": "2.1.1",
         "@ours.network/notifications": "1.1.0",
         "@ours.network/sdk": "6.1.0",
@@ -988,13 +988,13 @@
       }
     },
     "node_modules/@ours.network/claude-code": {
-      "version": "2.0.7",
-      "resolved": "https://registry.npmjs.org/@ours.network/claude-code/-/claude-code-2.0.7.tgz",
-      "integrity": "sha512-x2Bd3m2WDRXqqkEmXhRIDQTbA9SITh8Gbp73RCbV1bFYXqgdsWbG+TOqlFlyDoaXcCMkTjxW2LpY2wzuJi5lig==",
+      "version": "2.0.8",
+      "resolved": "https://registry.npmjs.org/@ours.network/claude-code/-/claude-code-2.0.8.tgz",
+      "integrity": "sha512-MY7nIU9FJeTE9piwWedpU/5irgRU1F6eYI9fwNXTZvSKylYmb4fZsFpOHQR5ACiPy+7hAYMjs/PQnZ2j+Bawzw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
-        "@ours.network/mcp": "2.0.7",
+        "@ours.network/mcp": "2.0.8",
         "@ours.network/sdk": "6.1.0",
         "ws": "^8.21.0",
         "zod": "^3.25.76"
@@ -1019,13 +1019,13 @@
       }
     },
     "node_modules/@ours.network/codex": {
-      "version": "2.0.7",
-      "resolved": "https://registry.npmjs.org/@ours.network/codex/-/codex-2.0.7.tgz",
-      "integrity": "sha512-q99E1JtpbK9l6ywhwjt+OrnLa5oca2FUz3aHIwLE7dAiSxTK0AwqZhNihMbRTX2vWRSG5UUAiiW5G5zNFb42lQ==",
+      "version": "2.0.8",
+      "resolved": "https://registry.npmjs.org/@ours.network/codex/-/codex-2.0.8.tgz",
+      "integrity": "sha512-5w2n1l0xerjsPgQ0A8RbGk1OwvAL2W6UPNvo1Kry8RxEx4tFp1AWpgdxIuNf90AVQUGRPfLdFRQnYD28joBoQQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
-        "@ours.network/mcp": "2.0.7",
+        "@ours.network/mcp": "2.0.8",
         "@ours.network/sdk": "6.1.0",
         "ws": "^8.21.0",
         "zod": "^3.25.76"
@@ -1082,15 +1082,15 @@
       }
     },
     "node_modules/@ours.network/fleet": {
-      "version": "2.5.2",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-2.5.2.tgz",
-      "integrity": "sha512-UHYQjekBM9AoE0yOXEvnZx1zLrvBbjqCp8Ws7lNjegxYOy95mhZgPcO4xfWXrhleiPeUXU0wNa/l/Cjggexv6A==",
+      "version": "2.5.4",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-2.5.4.tgz",
+      "integrity": "sha512-DZWHABmwwxMWGQNHZvv+UJvmGhJv3GfFys49J1UC6e3hU0b5/xSQnIfbGG8SS11QvM9fbTpbA7fPdJrRf5oVhQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.3.0",
         "@fastify/websocket": "^11.2.0",
         "@ours.network/cli": "5.1.0",
-        "@ours.network/mcp": "2.0.7",
+        "@ours.network/mcp": "2.0.8",
         "@ours.network/sdk": "6.1.0",
         "commander": "^12.1.0",
         "fastify": "^5.5.0",
@@ -1121,9 +1121,9 @@
       }
     },
     "node_modules/@ours.network/mcp": {
-      "version": "2.0.7",
-      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-2.0.7.tgz",
-      "integrity": "sha512-aEKP+REYXMqr8hIjb6GoIetCgjSZ6LksKFjYsbq8Y4llICTtavp9QdTLfUCOBfBhEjYkgKU8rMC2gMn68a+1Xg==",
+      "version": "2.0.8",
+      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-2.0.8.tgz",
+      "integrity": "sha512-tZ0fP87MvI9/EkzoyR+q5K9zpBPBBCcyMGX5t89jWuTkejVOFnu1cKNnmBcSOMAOYiOwXA7AYnSkqH8v+2/b6Q==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
