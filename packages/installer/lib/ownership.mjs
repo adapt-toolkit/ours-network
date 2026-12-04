@@ -12,7 +12,7 @@ export const OWNED_IMAGES_FILE = 'owned-images.json';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const IMAGE_ID = /^sha256:[0-9a-f]{64}$/;
-const IMAGE_TAG = /^ours-[a-z0-9]+:[a-z-]+$/;
+const IMAGE_TAG = /^ours-[a-z0-9]+(?:-[0-9]+)?:[a-z-]+$/;
 
 /** A generation's owner record: absent, invalid (damaged or unknown format) or the owner IDs. */
 export function readOwners(effects, generation) {

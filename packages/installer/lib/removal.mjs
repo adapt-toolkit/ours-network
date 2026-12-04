@@ -1,3 +1,4 @@
+import { ownsProjectResource } from './project-names.mjs';
 // Complete removal of Ours from this computer — discovery, confirmation,
 // execution and verification. Decisions live in lib/removal-plan.mjs.
 //
@@ -18,7 +19,7 @@ import { stripManagedBlock, YAML_BLOCK, MD_BLOCK } from './uninstall.mjs';
 import { readOwners } from './ownership.mjs';
 import {
   JOURNAL, CONFIRMATION, IMAGE_TARGETS, CLAUDE_PLUGIN, CLAUDE_MARKETPLACE, CODEX_PLUGIN, CODEX_MARKETPLACE, FLEET_UNITS,
-  within, unsafeTreeReason, journalInstallation, validateJournal, removeTomlTables, parseBuildCache, isOursCacheRecord, ownedContainer, isOursCodexTable, projectForRoot, tombstoneFor, otherOursProjects,
+  within, unsafeTreeReason, journalInstallation, validateJournal, removeTomlTables, parseBuildCache, isOursCacheRecord, ownedContainer, isOursCodexTable, projectForRoot, validProjectIdentity, tombstoneFor, otherOursProjects,
   planRemoval, describePlan,
 } from './removal-plan.mjs';
 import { ok, info, warn, heading, progress } from './ui.mjs';
@@ -580,7 +581,7 @@ async function executeStep(step, effects, context) {
       const names = (await runContainer(effects, step.installation, [kind, 'ls', '-q', '--filter', `label=com.docker.compose.project=${step.project}`])).stdout.split(/\s+/).filter(Boolean);
       for (const name of names) {
         const [value] = JSON.parse((await runContainer(effects, step.installation, [kind, 'inspect', name])).stdout);
-        if (value?.Labels?.['com.docker.compose.project'] !== step.project) throw new Error(`${name} changed ownership while being removed`);
+        if (value?.Labels?.['com.docker.compose.project'] !== step.project || (step.installation.projectNaming === 1 && step.project === step.installation.project && !ownsProjectResource(value, step.installation))) throw new Error(`${name} changed ownership while being removed`);
         await runContainer(effects, step.installation, [kind, 'rm', name]);
       }
       return;
@@ -738,7 +739,7 @@ export async function runRemoval(argv, effects) {
   // Retry record before the first change: only identities, never paths to delete.
   const record = {
     schema: 1, startedAt: journal?.startedAt ?? new Date(effects.now?.() ?? Date.now()).toISOString(),
-    installations: found.installations.filter(item => item.project === projectForRoot(item.root)).map(({ record: _record, ownedImages: _owned, engine, images: retained, tombstone: _tombstone, ...item }) => {
+    installations: found.installations.filter(item => validProjectIdentity(item)).map(({ record: _record, ownedImages: _owned, engine, images: retained, tombstone: _tombstone, ...item }) => {
       const images = { ...(retained ?? {}), ...Object.assign({}, ...Object.values(engine ?? {}).map(e => e.images ?? {})) };
       return { ...item, ...(Object.keys(images).length ? { images } : {}) };
     }).concat((journal?.installations ?? []).filter(retained => !found.installations.some(item => item.root === retained.root))),

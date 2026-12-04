@@ -12,7 +12,7 @@ function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), 'gateway-transition-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, 'installation'); mkdirSync(root, { mode: 0o700 });
-  const record = realEffects({ home, env: {} }).newInstallation(root, 'docker');
+  const record = realEffects({ home, env: {} }).newInstallation(root, 'docker', { optionalComponents: ['telegram'] });
   delete record.gateway; record.services = record.services.filter(name => name !== 'gateway');
   mkdirSync(record.workDir, { mode: 0o700 });
   mkdirSync(join(home, '.ours-client'), { mode: 0o700 });

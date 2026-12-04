@@ -19,6 +19,13 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
     Uses npx --yes @ours.network/install@<tag>; without npx, npm i -g installs that
     tag and its ours-install starts. Either way the new installer opens its normal setup.
 
+  Change optional components of an existing workspace (versions and data are retained):
+    ours-install configure [--state-dir PATH]
+    ours-install configure --enable telegram [--state-dir PATH]
+    ours-install configure --disable telegram [--state-dir PATH]
+    ours-install configure --optional-components none [--dry-run] [--state-dir PATH]
+    Disabling removes its container/service, not its stored data or credentials.
+
   Remove Ours completely (lists everything first; asks you to type "remove ours"):
     ours-install remove [--state-dir PATH] [--dry-run]
 
@@ -52,6 +59,7 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
   --hostname NAME           optional host/workspace name; defaults to this machine
   --disable-fleet-agents-setup  install Fleet CLI without its roles/model wizard
   --identity-name NAME      desired Human name for a fresh server; existing root is retained
+  --optional-components LIST  telegram or none; fresh installs default to none, updates retain selection
   --integrations LIST       codex,claude-code,fleet; use none to skip clients explicitly
   --fleet-settings PATH     JSON settings for Fleet; required unless Fleet agents setup is disabled
   --fleet-task-workflow A[,B]  let these Fleet agents run Fleet task commands outside their command sandbox

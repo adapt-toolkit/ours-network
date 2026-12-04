@@ -864,3 +864,57 @@ The published no-policy core delivery is a verified recovery omission that
 reproduces the reported symptom. The original incident cause remains unconfirmed:
 actual host Engine availability, installed policies and pre-reboot stopped state
 still require Owner confirmation.
+
+### Image names and component versions
+
+Published images are fetched and verified by digest. After runtime/maintenance
+pair verification, the installer creates local versioned tags such as
+`ours-runtime:2.3.1-server` and `ours-maintenance:2.3.1-server` (or `-daemon`
+for the plugin-only variant). Compose and maintenance use these names directly,
+so the Containers image column and Images list show the same release. The version
+identifies the release set, not every bundled npm package.
+
+After successful service readiness, an old `ours-<installation-id>:runtime` or
+`:maintenance` alias is removed only if it resolves to the same image as the
+surviving versioned name. Container names, Compose project, volumes, identities
+and credentials are preserved. Local source builds and legacy installations
+without a retained published descriptor keep their installation-scoped tags.
+
+Versioned tags are shared between installations and are not deleted when one
+installation or staging candidate is removed. Acquisition, repair and rollback
+select the retained exact source policy and verified registry digests. A source
+build records its local-image mode in the runtime directory so later operations
+do not accidentally select a previously downloaded release with the same policy.
+
+New published images expose direct Ours package versions as OCI labels, for
+example `network.ours.package.cowork.version=2.0.4`, alongside
+`org.opencontainers.image.version` for the overall release. Adding labels to
+already-published image bytes requires a new release; local retagging preserves
+the verified image bytes.
+
+Compose names remain stable across upgrades: `ours-<installation-id>-cowork-1`.
+The installation ID is derived from its root directory, not an image revision.
+
+Fresh container installations use the Compose project `ours-workspace` (`ours-tools`
+for the plugin-only product). If an unrelated container, volume or network occupies
+that namespace, the installer selects `-2`, `-3`, and so on. Stopped containers and
+unused volumes/networks also count. Ownership is bound to the installation root
+and daemon instance UUID using resource labels; the name alone is not ownership.
+The selected project is retained in `installation.json`, so subsequent install,
+start, update and repair commands use the same project. An index is not an implicit
+request to create a second installation. Existing recorded projects are unchanged;
+there is no automatic project-name migration.
+
+
+Fresh workspace setup asks which optional components to enable, starting with the
+Telegram bridge (unselected by default). For unattended setup use
+`--optional-components telegram` or `--optional-components none`. Existing
+installations keep their selected services on update and repair.
+
+Run `ours-install configure` to change optional components later, or use
+`ours-install configure --enable telegram` / `ours-install configure --disable telegram`.
+Add `--state-dir PATH` when needed and `--dry-run` to preview. Disabling removes the
+service, retaining its data and credentials; enabling reuses them. Published
+images remain shared, so this does not remove Telegram package bytes from the image.
+If configuration is interrupted, repeat configure to finish before updating.
+See [component analysis and validation](../../docs/validation/optional-components.md).

@@ -1,3 +1,4 @@
+import { installedImage } from './image-acquisition.mjs';
 import { engineName, runContainer } from './container-engine.mjs';
 /** Qualify cached images before reuse; repair only the known root-owned 0600 policy. */
 import { existsSync, readdirSync, lstatSync, readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync, openSync, closeSync, fstatSync, constants } from 'node:fs';
@@ -83,7 +84,7 @@ export async function qualifyDockerRuntime(record, effects) {
   if (!/^ours-[a-z0-9-]+$/.test(record.project ?? '')) fail('unexpected installation project');
   const uid = record.uid ?? 1000, gid = record.gid ?? 1000;
   if (![uid, gid].every(n => Number.isInteger(n) && n > 0)) fail('non-root runtime UID/GID required');
-  const tag = `${record.project}:runtime`;
+  const tag = installedImage(record, 'runtime');
   const inspect = async target => {
     const { stdout } = await runContainer(effects, record, ['image', 'inspect', target], { timeout: 60000 });
     const [value] = JSON.parse(stdout);

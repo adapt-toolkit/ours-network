@@ -50,7 +50,7 @@ for (const prefix of ['', '/nested/ours']) test(`gateway ${prefix || '/'} routes
     cpSync(join(root,'base.yaml'),join(root,'docker-compose.yaml'));
     cpSync(join(root,'gateway.yaml'),join(root,'docker-compose.gateway.yaml'));
     const effects=realEffects({out:()=>{}});
-    const retained={...record,schema:2,mode:'docker',containerEngine:'docker',root,workDir:root,services:['daemon','gateway']};
+    const retained={...record,schema:2,mode:'docker',containerEngine:'docker',root,workDir:root,services:['daemon','telegram','gateway']};
     await assert.rejects(effects.verifyGateway(retained),/Gateway readiness failed \((selection|unauthenticated-management|credential|authenticated-daemon|authenticated-management), /);
     await effects.serverLifecycle(retained,'start',['gateway']);
     await effects.verifyGateway(retained);
@@ -85,4 +85,13 @@ for (const prefix of ['', '/nested/ours']) test(`gateway ${prefix || '/'} routes
     try {client();failure=null;break;} catch(error){failure=error;await new Promise(resolve=>setTimeout(resolve,1000));}
   }
   if(failure)throw failure;
+  if(engine==='docker') {
+    // Explicitly disabling Telegram must remove its route and discovery entry,
+    // even though the fixture still exposes its backend through the daemon.
+    const disabled={...record,schema:2,mode:'docker',containerEngine:'docker',root,workDir:root,services:['daemon','gateway']};
+    writeFileSync(join(root,'docker-compose.gateway.yaml'),gatewayCompose(disabled));
+    await realEffects({out:()=>{}}).serverLifecycle(disabled,'start',['gateway']);
+    const disabledClient=`const assert=require('assert/strict');(async()=>{const base='http://gateway:8080${prefix}';const discovery=await fetch(base+'/.well-known/ours').then(r=>r.json());assert.equal(discovery.services.telegram,undefined);for(const headers of [{},{'x-ours-api-token':'test-token'}])assert.equal((await fetch(base+'/tg-connector/status',{headers})).status,404);const daemon=await fetch(base+'/daemon/hello').then(r=>r.json());assert.equal(daemon.port,3050);})().catch(e=>{console.error(e);process.exit(1)});`;
+    docker(['run','--rm','--network',`${project}_ours`,'node:24','-e',disabledClient]);
+  }
 });

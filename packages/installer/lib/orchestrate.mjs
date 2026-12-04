@@ -1,3 +1,4 @@
+import { retainOptionalComponents } from './optional-components.mjs';
 import { assertSecureNodeVersion } from './security-versions.mjs';
 import { validateGatewayClientProfile } from './target.mjs';
 import { enableGateway } from './gateway-transition.mjs';
@@ -1568,6 +1569,7 @@ async function executeServerCommand(args, effects) {
   const existing = record !== null;
   if (existing) {
     record = validateInstallation(refuseOldLayout(record, args.stateDir, effects.readJson), args.stateDir);
+    retainOptionalComponents(args, record);
     if (args.containerEngine && args.containerEngine !== (record.containerEngine ?? 'docker')) throw new Error('Conflicting container engine; explicit migration is required');
     if (args.mode && args.mode !== record.mode) throw new Error('Conflicting runtime mode; retained installation was not changed');
     if (args.product && args.product !== productOf(record)) throw new Error(`This installation is ${PRODUCT_LABELS[productOf(record)].toLowerCase()}; it is kept as it is. Use a separate empty directory for the other kind of installation.`);

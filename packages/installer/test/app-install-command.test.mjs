@@ -49,7 +49,7 @@ test('fresh App command: one recommended choice installs the complete local setu
   const t = terminal();
   const { code, text } = await plan(t);
   assert.equal(code, 0, text);
-  assert.deepEqual(t.asked, ['How would you like to continue?'], 'no topology, folder, runtime, profile or confirmation questions');
+  assert.deepEqual(t.asked, ['How would you like to continue?', 'Which optional components should be enabled?'], 'no topology, folder, runtime, profile or confirmation questions');
   assert.match(text, /Install Ours on this computer/);
   assert.match(text, /Scope: all; mode: docker; directory: \/home\/fixture\/\.ours-install/);
   assert.match(text, /Client integrations: codex, fleet/);
@@ -62,7 +62,7 @@ test('Customize exposes the existing questions but never topology, and Fleet sta
   const { code, text } = await plan(t);
   assert.equal(code, 0, text);
   assert.deepEqual(t.asked, ['How would you like to continue?', 'Where should server programs and data be stored?', 'How should the server run?',
-    'Which integrations should be configured?', 'Installation settings', 'Continue with this setup?']);
+    'Which integrations should be configured?', 'Installation settings', 'Which optional components should be enabled?', 'Continue with this setup?']);
   assert.doesNotMatch(text, /client-only|What would you like to set up/);
   assert.match(text, /Client integrations: codex, fleet/);
 });
@@ -71,7 +71,7 @@ test('invalid supplied profile values are asked again; valid ones are not', asyn
   const t = terminal({ lines: { 'Local username: ': ['Not Valid', 'alex2'] } });
   const code = await runSetup(['--scope', 'all', '--username', 'Alex', '--name', 'Alex', '--surname', 'Taylor', '--hostname', 'home', '--disable-fleet-agents-setup', '--dry-run'], t.effects);
   assert.equal(code, 0, t.transcript());
-  assert.deepEqual(t.asked, ['How would you like to continue?', 'Local username: ', 'Local username: ']);
+  assert.deepEqual(t.asked, ['How would you like to continue?', 'Local username: ', 'Local username: ', 'Which optional components should be enabled?']);
   assert.match(t.transcript(), /Not valid: Local username/);
   assert.match(t.transcript(), /Use 1–30 lowercase letters/);
 });
@@ -81,7 +81,7 @@ test('Name and Surname are repaired under the joined-name rule; the valid userna
     const t = terminal({ lines: answers });
     const code = await runSetup(['--scope', 'all', '--username', 'alex', '--name', name, '--surname', surname, '--hostname', 'home', '--disable-fleet-agents-setup', '--dry-run'], t.effects);
     assert.equal(code, 0, t.transcript());
-    assert.deepEqual(t.asked, ['How would you like to continue?', ...Object.keys(answers)]);
+    assert.deepEqual(t.asked, ['How would you like to continue?', ...Object.keys(answers), 'Which optional components should be enabled?']);
     assert.match(t.transcript(), /Not valid: Name/);
   }
 });

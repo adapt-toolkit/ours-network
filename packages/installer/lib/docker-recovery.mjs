@@ -1,3 +1,5 @@
+import { telegramEnabled } from './optional-components.mjs';
+import { projectLabels } from './project-names.mjs';
 import { readFileSync, lstatSync, realpathSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { atomicWriteConfig } from './config.mjs';
@@ -38,7 +40,9 @@ export function refreshDockerRecovery(record) {
 
 /** An overlay also applies to retained Compose files, with one-shot jobs untouched. */
 export function recoveryCompose(record) {
-  return { services: Object.fromEntries(record.services.map(name => [name, { restart: 'unless-stopped' }])) };
+  const labels = record.projectNaming === 1 ? projectLabels(record) : undefined;
+  return { services: { ...Object.fromEntries(record.services.map(name => [name, { restart: 'unless-stopped', ...(labels ? { labels } : {}) }])), ...(!isPluginOnly(record) && !telegramEnabled(record) ? { telegram: { profiles: ['optional-telegram'] } } : {}) },
+    ...(labels ? { volumes: { 'server-storage': { labels }, 'owner-locks': { labels } }, networks: { ours: { labels } } } : {}) };
 }
 
 /** Change only exact project-owned long-running containers; never start/recreate. */

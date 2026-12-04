@@ -1,3 +1,6 @@
+import { outsideRoot } from './installation-discovery.mjs';
+import { retainOptionalComponents } from './optional-components.mjs';
+import { runConfigure } from './configure.mjs';
 import { validateGatewayClientProfile } from './target.mjs';
 import { gatewayAddress } from './gateway.mjs';
 import { dirname, join } from 'node:path';
@@ -55,6 +58,7 @@ export async function prepareSetupPlan(options, effects) {
       if (options.product !== undefined && options.product !== productOf(plan.existing))
         throw new InstallUsageError(`This folder contains ${PRODUCT_LABELS[productOf(plan.existing)].toLowerCase()}. It is kept as it is; nothing was changed. Use a separate empty folder for the other kind of installation, or remove this one first.`);
       plan.product = productOf(plan.existing);
+      plan.optionalComponents = retainOptionalComponents(options, plan.existing);
       if (options.containerEngine && options.containerEngine !== (plan.existing.containerEngine ?? 'docker')) throw new InstallUsageError('Container engine conflicts with retained installation');
       if (options.mode !== plan.existing.mode) throw new InstallUsageError('The selected mode conflicts with the retained installation; choose its existing mode or a separate empty directory');
       for (const key of ['port', 'coworkPort', 'messengerPort']) {
@@ -113,6 +117,7 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   if (!plan.interactive) effects.out(banner());
   effects.out(heading(`${plan.operation === 'update' ? 'Update' : 'Install'} ours.network`));
   effects.out(info(`Scope: ${plan.scope}; ${plan.scope === 'client' ? `profile: ${plan.config}` : `mode: ${plan.mode === 'packages' ? 'native' : 'docker'}; directory: ${plan.stateDir}`}`));
+  if (plan.scope !== 'client' && !isPluginOnly(plan.product)) effects.out(info(`Optional components: ${(plan.optionalComponents ?? []).join(', ') || 'none'}`));
   if (plan.scope !== 'server') effects.out(info(`Client integrations: ${plan.integrations.join(', ') || 'none'}`));
   if (plan.dryRun) {
     effects.out(info('Preview only. No packages, identities, credentials or services will be changed.'));
@@ -198,36 +203,6 @@ async function retainedRoot(presets, effects) {
  * An installation in a folder outside ~/.ours*, found from what it runs: Compose labels name its
  * runtime folder (<root>/runtime), and every native installation uses the same daemon service name.
  */
-async function outsideRoot(effects) {
-  const daemon = installationPaths({ root: effects.home }).daemon;
-  const service = effects.platform?.platform === 'darwin'
-    ? join(effects.home, 'Library/LaunchAgents', `${launchdLabelForStateDir(daemon).label}.plist`)
-    : join(effects.home, '.config/systemd/user', unitNameForStateDir(daemon).unit);
-  if (effects.exists?.(service)) throw new InstallUsageError(`An Ours service from another folder is set up for your user (${service}). Re-run with --state-dir <its folder> to update it; nothing was changed.`);
-  const roots = new Set(), unknown = new Set();
-  for (const engine of ['docker', 'podman']) {
-    let listed;
-    try { listed = await effects.run(engine, ['ps', '-a', '--format', '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}']); }
-    catch (error) {
-      if (error?.code === 'ENOENT') continue;
-      // An installed engine that cannot be inspected could hide an installation: never assume there is none.
-      throw new InstallUsageError(`Could not check ${engine === 'docker' ? 'Docker' : 'Podman'} for an existing Ours installation. Start it (or fix access for your user) and retry, or re-run with --state-dir <folder>; nothing was changed.`);
-    }
-    for (const line of listed.stdout.split('\n')) {
-      const [project = '', workDir = ''] = line.trim().split('\t');
-      // Only Compose-created containers name a project folder; images inherit the project label alone.
-      if (!/^ours-/.test(project) || !workDir) continue;
-      const root = dirname(workDir);
-      let record = null;
-      try { record = validateInstallation(effects.readJson(join(root, 'installation.json')), root); } catch { record = null; }
-      if (record?.project === project && record.workDir === workDir) roots.add(root);
-      else unknown.add(project);
-    }
-  }
-  if (unknown.size) throw new InstallUsageError(`Ours containers without a readable installation are on this computer (${[...unknown].join(', ')}). Re-run with --state-dir <its folder> to update it; nothing was changed.`);
-  if (roots.size > 1) throw new InstallUsageError(`Several Ours installations are on this computer (${[...roots].join(', ')}). Choose one with --state-dir; nothing was changed.`);
-  return roots.size ? { stateDir: [...roots][0] } : {};
-}
 
 /** The sole executable entry: manual answers and CLI presets share one plan/executor. */
 export async function runSetup(argv, effects) {
@@ -235,6 +210,7 @@ export async function runSetup(argv, effects) {
     if (argv.includes('--help') || argv.includes('-h')) { effects.out(USAGE); return 0; }
     if (argv.length === 1 && ['--version', '-V'].includes(argv[0])) { effects.out(effects.version ?? 'unknown'); return 0; }
     if (argv[0] === 'server' && maintenance.has(argv[1])) return await runServerCommand(parseNetworkArgs(argv), effects);
+    if (argv[0] === 'configure') return await runConfigure(argv.slice(1), effects);
     if (argv[0] === 'remove' || argv[0] === 'uninstall') return await runRemoval(argv.slice(1), effects);
     if (!argv.length && effects.env?.OURS_ASSUME_YES) throw new InstallUsageError('OURS_ASSUME_YES cannot fill an interactive setup plan. Supply complete CLI presets for unattended installation.');
     let options;
@@ -244,6 +220,7 @@ export async function runSetup(argv, effects) {
       effects.out(banner());
       const choice = await collectWelcome(effects, { update: argv[0] === 'update' });
       if (choice.action === 'cancel') { effects.out(info('Nothing was changed.')); return 0; }
+      if (choice.action === 'configure') return await runConfigure(['--state-dir', choice.stateDir], effects);
       if (choice.action === 'remove') return await runRemoval([], effects);
       if (choice.action === 'setup') { options = choice.options; extra = { customHarness: choice.customHarness, retainFleetConfiguration: choice.retainFleetConfiguration }; }
       else options = await collectSetupOptions(effects, { ...choice.presets });
