@@ -95,31 +95,29 @@ jobs:
       - run: npm ci
       - run: node scripts/prepare-installer.mjs
       - run: node scripts/release-images.mjs plan --commit "${{ github.event.pull_request.head.sha }}" --kind release --out "$RUNNER_TEMP/image-plan.json"
-      - run: echo "BAKE=$(node scripts/release-images.mjs stage --plan "$RUNNER_TEMP/image-plan.json" --out "$RUNNER_TEMP/image-contexts")" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@v3
-        with:
-          driver: docker
-      - run: cd "$(dirname "$BAKE")" && docker buildx bake --file docker-bake.json --progress plain
+      - name: Install OCI inspection tool
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
+      - name: Build retained OCI candidates (no publication)
+        run: |
+          bake="$(node scripts/release-images.mjs stage --plan "$RUNNER_TEMP/image-plan.json" --out "$RUNNER_TEMP/image-contexts" --oci-dir "$RUNNER_TEMP/image-oci")"
+          (cd "$(dirname "$bake")" && docker buildx bake --allow=fs.write="$RUNNER_TEMP/image-oci" --file docker-bake.json --progress plain)
+      - run: node scripts/image-security-release.mjs load "$RUNNER_TEMP/image-plan.json" "$RUNNER_TEMP/image-oci" "$RUNNER_TEMP/image-security"
       - run: node scripts/release-images.mjs qualify-local --plan "$RUNNER_TEMP/image-plan.json"
       - name: Verify isolated services and maintenance backup/restore
         run: node scripts/verify-local-service-regression.mjs
-      - name: Scan PR candidates (no publication)
+      - name: Scan and bind every PR candidate to its retained OCI archive
         env:
           GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          failed=0
-          for role in server daemon; do
-            for target in runtime maintenance; do
-              python3 tools/image_security/gate.py scan --producer "$target-$role" --image "ours-ci-$role:$target" --platform linux/amd64 --out "$RUNNER_TEMP/security-$target-$role" || failed=1
-            done
-          done
-          exit "$failed"
+        run: node scripts/image-security-release.mjs scan "$RUNNER_TEMP/image-plan.json" "$RUNNER_TEMP/image-oci" "$RUNNER_TEMP/image-security"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pr-image-security
-          path: ${{ runner.temp }}/security-*/reports/**
+          path: |
+            ${{ runner.temp }}/image-security/**/reports/**
+            ${{ runner.temp }}/image-security/**/oci.json
           if-no-files-found: warn
 
   version-bump:
@@ -245,7 +243,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: image-security
-          path: ${{ runner.temp }}/image-security/**/reports/**
+          path: |
+            ${{ runner.temp }}/image-security/**/reports/**
+            ${{ runner.temp }}/image-security/**/oci.json
           if-no-files-found: warn
       - name: Promote scanned OCI archives without rebuilding
         if: steps.existing.outputs.mode == 'build'
