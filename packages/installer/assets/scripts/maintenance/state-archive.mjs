@@ -24,7 +24,18 @@ export function copyPrivateTree(source, destination, ownership) {
     if (error.code !== 'ENOENT') throw error;
   }
   if (destinationExists) throw new Error('Copy destination already exists');
-  fs.cpSync(source, destination, { recursive: true });
+  // Node's recursive C++ copy path fails on Docker Desktop VirtioFS binds
+  // (nodejs/node#65497). Copy the validated inventory using libuv-backed file
+  // copies instead, with exclusive destinations and private traversal modes.
+  for (const entry of entries) {
+    const path = entry.name === 'state' ? destination : join(destination, entry.name.slice(6));
+    if (entry.st.isDirectory()) {
+      fs.mkdirSync(path, { mode: 0o700 });
+      fs.chmodSync(path, 0o700); // A restrictive caller umask must not block children.
+    } else {
+      fs.copyFileSync(entry.path, path, fs.constants.COPYFILE_EXCL);
+    }
+  }
   for (const entry of entries.reverse()) {
     const path = entry.name === 'state'
       ? destination

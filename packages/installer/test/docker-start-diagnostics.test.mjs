@@ -8,7 +8,7 @@ import { realEffects } from '../lib/effects.mjs';
 const record = { schema: 2, mode: 'docker', instanceId: '12345678-1234-1234-1234-123456789abc', root: '/private/ours', workDir: '/private/ours/runtime', project: 'ours-fixture', services: ['daemon', 'cowork', 'messenger'] };
 
 function fixture(failures, logOutput = 'Fatal: native addon could not load') {
-  const effects = realEffects({ env: {}, out: () => {} });
+  const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, out: () => {} });
   const calls = [];
   effects.run = async (command, args, options) => {
     calls.push({ command, args, options });
@@ -69,7 +69,7 @@ test('Docker image build streams progress while credential operations remain cap
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const sourcesPath = join(root, 'sources.json');
   writeFileSync(sourcesPath, JSON.stringify({ packages: {} }));
-  const effects = realEffects({ env: {}, out: () => {} });
+  const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, out: () => {} });
   const calls = [];
   effects.run = async (command, args, options) => {
     calls.push({ command, args, options });
@@ -92,7 +92,7 @@ for (const supported of [false,true]) test(`gateway preparation gates exact Cowo
   const root=mkdtempSync(join(tmpdir(),'ours-gateway-build-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const sourcesPath=join(root,'sources.json');writeFileSync(sourcesPath,JSON.stringify({packages:{}}));
-  const effects=realEffects({env:{},out:()=>{}}), calls=[];
+  const effects=realEffects({env:{OURS_BUILD_LOCALLY:'1'},out:()=>{}}), calls=[];
   effects.run=async(command,args,options)=>{
     calls.push({command,args,options});
     return {code:args.includes('inspect')?1:0,stdout:args.includes('capabilities')?JSON.stringify({ok:true,result:{capabilities:supported?['cowork.http-management-v1','messenger.gateway-prefix-v1','telegram.gateway-listener-v1']:[]}}):''};

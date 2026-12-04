@@ -1,0 +1,20 @@
+{
+  "failure_reproduced_on_baseline_and_original_candidate": true,
+  "failure": "EACCES in recursive fs.cpSync on macOS Docker bind mount",
+  "minimal_mode_probe": {
+    "0200": "EACCES",
+    "0600": "pass"
+  },
+  "fix": "Copy validated inventory using private mkdir and exclusive copyFileSync; preserve modes/timestamps",
+  "source_sha256": "9400fc473d6f2d5c2ffefedde1a756aa2050435b2a9b2def2ba56908069d6c49",
+  "fixed_source_verified_in_both_maintenance_images": true,
+  "consecutive_fixed_source_runs": 3,
+  "rebuilt_image_recovery_test": "pass",
+  "test_log_sha256": {
+    "ours-bind-fixed-repeat-1.log": "b6a19523d31d3c65aad56ca132523561ca63e91f0c13e1b6c9babebd65501a40",
+    "ours-bind-fixed-repeat-2.log": "05a6a14e27fe6c86d0200e45397fd686f14340ceb1422cf18e9f68b1ff0ba4c0",
+    "ours-bind-fixed-repeat-3.log": "6108cd2d650a62ffc34875b10aeab6ebfb49d47dc09af64f065233523da6e39c",
+    "ours-bind-fixed-final-recovery.log": "41cd338952f4d4fd6141db3931053ffa911a00fb7985e969ddde568f3f1b0808"
+  },
+  "upstream_reference": "https://github.com/nodejs/node/issues/65497"
+}

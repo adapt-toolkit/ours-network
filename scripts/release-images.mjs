@@ -57,8 +57,10 @@ const labels = (plan, role) => ({
 });
 
 /** Stage each role's context with the host's own helper and describe one bake build. */
-export function stageImages(plan, out, { push }) {
+export function stageImages(plan, out, { push, ociDir }) {
   mkdirSync(out, { recursive: true });
+  if (ociDir) mkdirSync(ociDir, { recursive: true });
+  if (push) throw new Error('Direct publication is disabled; scan and promote retained OCI candidates');
   const targets = {};
   for (const role of IMAGE_ROLES) {
     const context = join(out, role);
@@ -67,9 +69,9 @@ export function stageImages(plan, out, { push }) {
       targets[`${target}-${role}`] = {
         // Relative to the bake file: run bake from that directory (buildx filesystem entitlements).
         context: role, dockerfile: 'Dockerfile', target, platforms: [IMAGE_PLATFORM], labels: labels(plan, role),
-        // Pushed untagged; immutable tags are written only after anonymous qualification.
-        ...(push ? { attest: ['type=provenance,mode=max', 'type=sbom'], output: [`type=image,name=${IMAGE_REPOSITORIES[target]},push-by-digest=true,name-canonical=true,push=true`] }
-          : { tags: [`ours-ci-${role}:${target}`], output: ['type=docker'] }),
+        tags: [`ours-ci-${role}:${target}`],
+        output: ociDir ? [`type=oci,dest=${join(ociDir, `${target}-${role}.tar`)}`] : ['type=docker'],
+        ...(ociDir ? { attest: ['type=provenance,mode=max', 'type=sbom'] } : {}),
       };
     }
   }
@@ -166,7 +168,7 @@ async function main([command, ...argv]) {
     writeFileSync(option('out'), JSON.stringify(plan, null, 2) + '\n');
     console.error(`Planned ${plan.kind} images ${Object.values(plan.tags).join(', ')} for ${plan.channel} ${plan.installerVersion} at ${plan.commit}`);
   } else if (command === 'stage') {
-    console.log(stageImages(readPlan(option('plan')), resolve(option('out')), { push: argv.includes('--push') }));
+    console.log(stageImages(readPlan(option('plan')), resolve(option('out')), { push: argv.includes('--push'), ociDir: option('oci-dir') }));
   } else if (command === 'existing') {
     // Writes reused index digests when a retried run finds its complete published pair.
     const plan = readPlan(option('plan'));

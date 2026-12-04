@@ -1,7 +1,6 @@
 name: Installer
-# Required secrets: NPM_TOKEN, VERSION_BUMP_APP_ID, VERSION_BUMP_APP_PRIVATE_KEY,
-# DOCKERHUB_ADAPTFRAMEWORK (Docker Hub access token, Read & Write on adaptframework/ours-runtime and
-# adaptframework/ours-maintenance). Optional variable DOCKERHUB_USERNAME (default: adaptframework).
+# Required secrets: NPM_TOKEN, VERSION_BUMP_APP_ID, VERSION_BUMP_APP_PRIVATE_KEY.
+# Public GHCR packages must grant this repository Actions write access.
 on:
   pull_request:
     branches: [main, prerelease]
@@ -21,6 +20,8 @@ jobs:
           node-version: '22.23.4'
           cache: npm
       - run: npm ci
+      - name: Test image security policy and rejection cases
+        run: python3 -m unittest discover -s tools/image_security -p 'test_*.py'
       - run: npm run test:release
       - run: npm test
       - name: Run the App install command against real Docker and published images
@@ -85,6 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.4'
@@ -98,6 +101,26 @@ jobs:
           driver: docker
       - run: cd "$(dirname "$BAKE")" && docker buildx bake --file docker-bake.json --progress plain
       - run: node scripts/release-images.mjs qualify-local --plan "$RUNNER_TEMP/image-plan.json"
+      - name: Verify isolated services and maintenance backup/restore
+        run: node scripts/verify-local-service-regression.mjs
+      - name: Scan PR candidates (no publication)
+        env:
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          failed=0
+          for role in server daemon; do
+            for target in runtime maintenance; do
+              python3 tools/image_security/gate.py scan --producer "$target-$role" --image "ours-ci-$role:$target" --platform linux/amd64 --out "$RUNNER_TEMP/security-$target-$role" || failed=1
+            done
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr-image-security
+          path: ${{ runner.temp }}/security-*/reports/**
+          if-no-files-found: warn
 
   version-bump:
     needs: test
@@ -163,7 +186,10 @@ jobs:
       ((github.ref == 'refs/heads/main' && needs.version-bump.result == 'success') ||
        (github.ref == 'refs/heads/prerelease' && needs.nightly-version.result == 'success'))
     runs-on: ubuntu-latest
-    name: Build, qualify and tag images
+    name: Build, scan, qualify and tag images
+    permissions:
+      contents: read
+      packages: write
     timeout-minutes: 60
     env:
       RELEASE_SHA: ${{ github.ref == 'refs/heads/main' && needs.version-bump.outputs.new-sha || github.sha }}
@@ -184,27 +210,48 @@ jobs:
       - run: npm ci
       - run: node scripts/prepare-installer.mjs
       - run: node scripts/release-images.mjs plan --commit "$RELEASE_SHA" --kind "$IMAGE_KIND" --out image-plan.json
-      - name: Require the Docker Hub publication credential
-        env:
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_ADAPTFRAMEWORK }}
-        run: |
-          if [ -z "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::missing DOCKERHUB_ADAPTFRAMEWORK: add a Docker Hub access token (Read & Write on adaptframework/ours-runtime and adaptframework/ours-maintenance) as a repository secret. No image or installer is published."
-            exit 1
-          fi
       - uses: docker/setup-buildx-action@v3
+      - name: Install OCI promotion tool
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
       - uses: docker/login-action@v3
         with:
-          username: ${{ vars.DOCKERHUB_USERNAME || 'adaptframework' }}
-          password: ${{ secrets.DOCKERHUB_ADAPTFRAMEWORK }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Reuse a complete published pair from an earlier attempt, if any
         id: existing
         run: echo "mode=$(node scripts/release-images.mjs existing --plan image-plan.json --out image-reuse.json)" >> "$GITHUB_OUTPUT"
-      - name: Build both roles from materialized contexts and push by digest
+      - name: Build local candidates and retain OCI attestations (no push)
         if: steps.existing.outputs.mode == 'build'
         run: |
-          bake="$(node scripts/release-images.mjs stage --plan image-plan.json --out "$RUNNER_TEMP/image-contexts" --push)"
-          (cd "$(dirname "$bake")" && docker buildx bake --file docker-bake.json --metadata-file "$GITHUB_WORKSPACE/image-metadata.json" --progress plain)
+          bake="$(node scripts/release-images.mjs stage --plan image-plan.json --out "$RUNNER_TEMP/image-contexts" --oci-dir "$RUNNER_TEMP/image-oci")"
+          (cd "$(dirname "$bake")" && docker buildx bake --allow=fs.write="$RUNNER_TEMP/image-oci" --file docker-bake.json --progress plain)
+      - name: Load runnable children from retained OCI candidates
+        if: steps.existing.outputs.mode == 'build'
+        run: node scripts/image-security-release.mjs load image-plan.json "$RUNNER_TEMP/image-oci" "$RUNNER_TEMP/image-security"
+      - name: Restore previously published candidates for fresh qualification
+        if: steps.existing.outputs.mode == 'reuse'
+        run: node scripts/image-security-release.mjs restore image-plan.json "$RUNNER_TEMP/image-oci" "$RUNNER_TEMP/image-security" image-reuse.json
+      - run: node scripts/release-images.mjs qualify-local --plan image-plan.json
+      - name: Verify isolated services and maintenance backup/restore
+        run: node scripts/verify-local-service-regression.mjs
+      - name: Scan every exact candidate before publication
+        env:
+          GITHUB_SHA: ${{ env.RELEASE_SHA }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/image-security-release.mjs scan image-plan.json "$RUNNER_TEMP/image-oci" "$RUNNER_TEMP/image-security"
+      - name: Retain scan reports even when blocked
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-security
+          path: ${{ runner.temp }}/image-security/**/reports/**
+          if-no-files-found: warn
+      - name: Promote scanned OCI archives without rebuilding
+        if: steps.existing.outputs.mode == 'build'
+        env:
+          GITHUB_SHA: ${{ env.RELEASE_SHA }}
+        run: node scripts/image-security-release.mjs publish image-plan.json "$RUNNER_TEMP/image-oci" "$RUNNER_TEMP/image-security" image-metadata.json
       - run: node scripts/release-images.mjs describe --plan image-plan.json --metadata image-metadata.json --reuse image-reuse.json --out images.json
       - name: Qualify anonymously (fresh Docker config, pull by digest, pair and runtime checks)
         run: node scripts/release-images.mjs qualify --plan image-plan.json --images images.json

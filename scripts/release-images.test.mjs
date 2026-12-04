@@ -38,14 +38,14 @@ test('staged contexts match the host build context byte for byte, and bake build
   const plan = await planImages({ commit, kind: 'release' });
   const out = mkdtempSync(join(tmpdir(), 'ours-stage-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
-  const bake = JSON.parse(readFileSync(stageImages(plan, out, { push: true }), 'utf8'));
+  const bake = JSON.parse(readFileSync(stageImages(plan, out, { push: false, ociDir: join(out, 'oci') }), 'utf8'));
   assert.deepEqual(Object.keys(bake.target).sort(), ['maintenance-daemon', 'maintenance-server', 'runtime-daemon', 'runtime-server']);
   for (const [name, target] of Object.entries(bake.target)) {
     const [kind, role] = name.split('-');
     assert.equal(target.context, role);
     assert.equal(target.target, kind);
     assert.deepEqual(target.platforms, ['linux/amd64']);
-    assert.equal(target.output[0], `type=image,name=${IMAGE_REPOSITORIES[kind]},push-by-digest=true,name-canonical=true,push=true`);
+    assert.match(target.output[0], /^type=oci,dest=/);
     assert.equal(target.labels['network.ours.policy-sha256'], policyHash(Buffer.from(plan.policies[role])));
     assert.equal(readFileSync(join(out, target.context, 'sources.json'), 'utf8'), plan.policies[role]);
   }
@@ -96,7 +96,10 @@ test('workflow: images are qualified before tags, and npm publication needs the 
     assert.ok(workflow.includes(step), step);
   const order = ['release-images.mjs describe', 'release-images.mjs qualify ', 'release-images.mjs tag'].map(step => workflow.indexOf(step));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
-  assert.match(workflow, /DOCKERHUB_ADAPTFRAMEWORK/);
+  assert.match(workflow, /registry: ghcr.io/);
+  assert.match(workflow, /image-security-release.mjs scan/);
+  assert.match(workflow, /image-security-release.mjs publish/);
+  assert.doesNotMatch(workflow, /--push/);
   assert.doesNotMatch(workflow, /docker\/build-push-action/);
 });
 
@@ -109,7 +112,7 @@ test('reused or pulled images must carry exactly this plan\'s publication labels
   const plan = await planImages({ commit, kind: 'release' });
   const out = mkdtempSync(join(tmpdir(), 'ours-labels-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
-  const bake = JSON.parse(readFileSync(stageImages(plan, out, { push: true }), 'utf8'));
+  const bake = JSON.parse(readFileSync(stageImages(plan, out, { push: false, ociDir: join(out, 'oci') }), 'utf8'));
   const own = bake.target['runtime-server'].labels;
   checkLabels(own, plan, 'server', 'runtime-server');
   for (const [key, value] of [['org.opencontainers.image.revision', 'f'.repeat(40)], ['network.ours.role', 'daemon'], ['network.ours.policy-sha256', '0'.repeat(64)], ['network.ours.installer-version', '0.0.1']])
@@ -126,7 +129,7 @@ test('a failed nightly followed by a different commit with the same version cann
   // …but qualification compares their labels with the later plan and refuses them.
   const out = mkdtempSync(join(tmpdir(), 'ours-reuse-'));
   try {
-    const stale = JSON.parse(readFileSync(stageImages(earlier, out, { push: true }), 'utf8')).target['runtime-server'].labels;
+    const stale = JSON.parse(readFileSync(stageImages(earlier, out, { push: false, ociDir: join(out, 'oci') }), 'utf8')).target['runtime-server'].labels;
     assert.throws(() => checkLabels(stale, later, 'server', 'runtime-server'), /org\.opencontainers\.image\.revision.*publish a new version/);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });

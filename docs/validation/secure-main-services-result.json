@@ -1,0 +1,28 @@
+{
+  "services": [
+    {
+      "service": "cowork",
+      "state": "running",
+      "health": "healthy"
+    },
+    {
+      "service": "daemon",
+      "state": "running",
+      "health": "healthy"
+    },
+    {
+      "service": "messenger",
+      "state": "running",
+      "health": "healthy"
+    },
+    {
+      "service": "telegram",
+      "state": "running",
+      "health": "healthy"
+    }
+  ],
+  "restarted": true,
+  "backupRestore": true,
+  "network": "internal, no published ports",
+  "passed": true
+}

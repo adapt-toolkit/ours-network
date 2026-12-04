@@ -1,0 +1,140 @@
+{
+  "maintenance-daemon": {
+    "status": "incomplete",
+    "candidate": {
+      "id": "sha256:945ce88fe267d59261bf52276c72ac06bb59e47f86d490f181302f3de390a374",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:44a87794b739d471ec360bec56cc0ceac640d06bbf579ee7d9061a0b88d09818",
+        "sha256:23f2aab4f776183294beee7beb650a9359824a3ed980d76afce5e09860af7cee",
+        "sha256:3785b052b3c9f4092084fecd6631da41eaf96a84b856c7f47088d631f26aa2d3",
+        "sha256:70afe7f321fea522177500b2fef4cfc55551ef8714a9256067f3b0dc7ffcd34a",
+        "sha256:96c88215b08ea33ee67c605f7d7ec659cbe961da44a7a1f7115ac0c1ca66edd3",
+        "sha256:af18c88cad2b8185a142831cf38013102f98ccea5c6abc6b9fa7c3c17d66b5b3",
+        "sha256:14500544085a3e98604b2e108a18dee923edbb2c888c6e38a4726c728ca3f87c",
+        "sha256:3ddf675ed09dd97bce394a01ff05dae9325f3c3de6c17a71d89e569a3b192272",
+        "sha256:2fcd9866eefc012828d5b06b269f3678580365f3489b0438560576c4d3b1bcad",
+        "sha256:7678976776e07531829a63eb7eeaa925c3d799cddd466d01c8cc87a6dd9db2c3",
+        "sha256:4ebe3885358c8ef38fa05c04f7eb8d4b19814267b83b8222f365a03626162398"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.1.9",
+      "revision": "8263b0913dc3496efd957d553386f4134f9c83e7"
+    },
+    "scanner": "0.76.2",
+    "findings": 304,
+    "blocking_reasons": {
+      "HIGH with fix": 33,
+      "CRITICAL": 1
+    },
+    "errors": [],
+    "advisory_error_count": 56,
+    "advisory_error_examples": [
+      "bulletin cannot establish vulnerability identity: DLA-4867-1",
+      "github lookup GHSA-25mm-r35j-6hgm skipped after rate limit: seccomp/libseccomp/security-advisories/GHSA-4q85-33p6-j5g6: HTTP 403, reset/retry 1796290888",
+      "github lookup GHSA-2m5v-pch6-74hx skipped after rate limit: seccomp/libseccomp/security-advisories/GHSA-4q85-33p6-j5g6: HTTP 403, reset/retry 1796290888"
+    ]
+  },
+  "maintenance-server": {
+    "status": "incomplete",
+    "candidate": {
+      "id": "sha256:6436cc96e9484023f97e225af5bb572395da6d83a903d49c4027266c96098198",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:44a87794b739d471ec360bec56cc0ceac640d06bbf579ee7d9061a0b88d09818",
+        "sha256:23f2aab4f776183294beee7beb650a9359824a3ed980d76afce5e09860af7cee",
+        "sha256:3785b052b3c9f4092084fecd6631da41eaf96a84b856c7f47088d631f26aa2d3",
+        "sha256:70afe7f321fea522177500b2fef4cfc55551ef8714a9256067f3b0dc7ffcd34a",
+        "sha256:96c88215b08ea33ee67c605f7d7ec659cbe961da44a7a1f7115ac0c1ca66edd3",
+        "sha256:af18c88cad2b8185a142831cf38013102f98ccea5c6abc6b9fa7c3c17d66b5b3",
+        "sha256:14500544085a3e98604b2e108a18dee923edbb2c888c6e38a4726c728ca3f87c",
+        "sha256:0795407c8d296eeef211171af32ce4ebe0dd6f1badbd3eb813130891cf218a2d",
+        "sha256:81d8d6f31079b0e8932492679a27acbd3adb412bc368f46a7636ee5391c67712",
+        "sha256:dd2e46a501eb4ea9891d592f44309be164aaa7d1e00307518a8fc1bc6cac5abf",
+        "sha256:9226d65178f819ecdc90c0f64ceac1ffc6fe321c07495cbd92a589d563ccd650"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.1.9",
+      "revision": "8263b0913dc3496efd957d553386f4134f9c83e7"
+    },
+    "scanner": "0.76.2",
+    "findings": 305,
+    "blocking_reasons": {
+      "HIGH with fix": 34,
+      "CRITICAL": 1
+    },
+    "errors": [],
+    "advisory_error_count": 33,
+    "advisory_error_examples": [
+      "bulletin cannot establish vulnerability identity: DLA-4867-1",
+      "github lookup GHSA-25mm-r35j-6hgm skipped after rate limit: GHSA-g3hv-75wg-m249: HTTP 403, reset/retry 1796290888",
+      "github lookup GHSA-2m5v-pch6-74hx skipped after rate limit: GHSA-g3hv-75wg-m249: HTTP 403, reset/retry 1796290888"
+    ]
+  },
+  "runtime-daemon": {
+    "status": "incomplete",
+    "candidate": {
+      "id": "sha256:7591bfe80d10bb59352ac00f33d51fcf4af4b429deddcb2809ebdd8c126b90b2",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:44a87794b739d471ec360bec56cc0ceac640d06bbf579ee7d9061a0b88d09818",
+        "sha256:23f2aab4f776183294beee7beb650a9359824a3ed980d76afce5e09860af7cee",
+        "sha256:3785b052b3c9f4092084fecd6631da41eaf96a84b856c7f47088d631f26aa2d3",
+        "sha256:70afe7f321fea522177500b2fef4cfc55551ef8714a9256067f3b0dc7ffcd34a",
+        "sha256:96c88215b08ea33ee67c605f7d7ec659cbe961da44a7a1f7115ac0c1ca66edd3",
+        "sha256:af18c88cad2b8185a142831cf38013102f98ccea5c6abc6b9fa7c3c17d66b5b3",
+        "sha256:14500544085a3e98604b2e108a18dee923edbb2c888c6e38a4726c728ca3f87c",
+        "sha256:3ddf675ed09dd97bce394a01ff05dae9325f3c3de6c17a71d89e569a3b192272"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.1.9",
+      "revision": "8263b0913dc3496efd957d553386f4134f9c83e7"
+    },
+    "scanner": "0.76.2",
+    "findings": 304,
+    "blocking_reasons": {
+      "HIGH with fix": 33,
+      "CRITICAL": 1
+    },
+    "errors": [],
+    "advisory_error_count": 56,
+    "advisory_error_examples": [
+      "bulletin cannot establish vulnerability identity: DLA-4867-1",
+      "github lookup GHSA-25mm-r35j-6hgm skipped after rate limit: seccomp/libseccomp/security-advisories/GHSA-4q85-33p6-j5g6: HTTP 403, reset/retry 1796290888",
+      "github lookup GHSA-2m5v-pch6-74hx skipped after rate limit: seccomp/libseccomp/security-advisories/GHSA-4q85-33p6-j5g6: HTTP 403, reset/retry 1796290888"
+    ]
+  },
+  "runtime-server": {
+    "status": "incomplete",
+    "candidate": {
+      "id": "sha256:677537ab12e0702d0b4fdbbd1567f534295dd8f558d21e1c6e3f734bcf9f6e8f",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:44a87794b739d471ec360bec56cc0ceac640d06bbf579ee7d9061a0b88d09818",
+        "sha256:23f2aab4f776183294beee7beb650a9359824a3ed980d76afce5e09860af7cee",
+        "sha256:3785b052b3c9f4092084fecd6631da41eaf96a84b856c7f47088d631f26aa2d3",
+        "sha256:70afe7f321fea522177500b2fef4cfc55551ef8714a9256067f3b0dc7ffcd34a",
+        "sha256:96c88215b08ea33ee67c605f7d7ec659cbe961da44a7a1f7115ac0c1ca66edd3",
+        "sha256:af18c88cad2b8185a142831cf38013102f98ccea5c6abc6b9fa7c3c17d66b5b3",
+        "sha256:14500544085a3e98604b2e108a18dee923edbb2c888c6e38a4726c728ca3f87c",
+        "sha256:0795407c8d296eeef211171af32ce4ebe0dd6f1badbd3eb813130891cf218a2d"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.1.9",
+      "revision": "8263b0913dc3496efd957d553386f4134f9c83e7"
+    },
+    "scanner": "0.76.2",
+    "findings": 305,
+    "blocking_reasons": {
+      "HIGH with fix": 34,
+      "CRITICAL": 1
+    },
+    "errors": [],
+    "advisory_error_count": 57,
+    "advisory_error_examples": [
+      "bulletin cannot establish vulnerability identity: DLA-4867-1",
+      "github lookup GHSA-25mm-r35j-6hgm skipped after rate limit: seccomp/libseccomp/security-advisories/GHSA-4q85-33p6-j5g6: HTTP 403, reset/retry 1796290732",
+      "github lookup GHSA-2m5v-pch6-74hx skipped after rate limit: seccomp/libseccomp/security-advisories/GHSA-4q85-33p6-j5g6: HTTP 403, reset/retry 1796290732"
+    ]
+  }
+}

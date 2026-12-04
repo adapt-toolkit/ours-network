@@ -1,0 +1,150 @@
+{
+  "platform": "linux/amd64",
+  "sizeMetric": "docker inspect Size (unpacked bytes, not transfer size)",
+  "reports": [
+    {
+      "role": "server",
+      "target": "runtime",
+      "baseline": {
+        "id": "sha256:5c85bf48f6a0b9d9f9aaadb9fd9158abe4e4411dbd3873e68fbf77be1ed9126a",
+        "bytes": 1238763334
+      },
+      "candidate": {
+        "id": "sha256:fdfe86e24c81f8cca359d7345883b53925c6353e38f2874b6fa4253434aba405",
+        "bytes": 341750977
+      },
+      "savedBytes": 897012357,
+      "reductionPercent": 72.41192343847659,
+      "checks": {
+        "metadata": {
+          "package.json": "16e30886ea5dbc2b3ec6447b7a602d06a9111b16ed7fd83f208969c82603752b",
+          "package-lock.json": "df86998824a7ffabc9e76172abc88a11462b3b55f642abc8f13575f1937e5360",
+          "dependency-tree.json": "21d2b85a76a3176b2d321a5be5a9c58e0c6193c595f0d463544632d14791d881",
+          "build-context.json": "820827230c207361dd9b056f5642fb1f1c1235c5287bc73392f60017189387a0",
+          "sources.json": "ad6fbe88a5369b72f61d5abb4dd72ebfe506540efb1d03aabf8a7f7f0f7990a0"
+        },
+        "sqlite": true,
+        "adaptNative": true,
+        "tools": {
+          "flock": true,
+          "git": false,
+          "gcc": false,
+          "g++": false,
+          "make": false,
+          "python3": false,
+          "trivy": false
+        },
+        "node": "v24.22.1",
+        "uid": 12345
+      }
+    },
+    {
+      "role": "server",
+      "target": "maintenance",
+      "baseline": {
+        "id": "sha256:d784be7bcf48f16e01e76eddf5c9c1ecca586119f9a4a207becbb06568769528",
+        "bytes": 1244844482
+      },
+      "candidate": {
+        "id": "sha256:e36350a6b5500a8fafe02dd1b266506644a79f1ddb7cd0670da938280ae85265",
+        "bytes": 347832125
+      },
+      "savedBytes": 897012357,
+      "reductionPercent": 72.05818638154994,
+      "checks": {
+        "metadata": {
+          "package.json": "16e30886ea5dbc2b3ec6447b7a602d06a9111b16ed7fd83f208969c82603752b",
+          "package-lock.json": "df86998824a7ffabc9e76172abc88a11462b3b55f642abc8f13575f1937e5360",
+          "dependency-tree.json": "21d2b85a76a3176b2d321a5be5a9c58e0c6193c595f0d463544632d14791d881",
+          "build-context.json": "820827230c207361dd9b056f5642fb1f1c1235c5287bc73392f60017189387a0",
+          "sources.json": "ad6fbe88a5369b72f61d5abb4dd72ebfe506540efb1d03aabf8a7f7f0f7990a0"
+        },
+        "sqlite": true,
+        "adaptNative": true,
+        "tools": {
+          "flock": true,
+          "git": false,
+          "gcc": false,
+          "g++": false,
+          "make": false,
+          "python3": false,
+          "trivy": false
+        },
+        "node": "v24.22.1",
+        "uid": 12345
+      }
+    },
+    {
+      "role": "daemon",
+      "target": "runtime",
+      "baseline": {
+        "id": "sha256:c38214559ab209158284a175217ae8ed46a5cb1971d837da06f8ea9e048d62a6",
+        "bytes": 1222441527
+      },
+      "candidate": {
+        "id": "sha256:e3dc69ca22b72a925d69d09624822997f68539e484347a45d3853ee5fb37968b",
+        "bytes": 325429170
+      },
+      "savedBytes": 897012357,
+      "reductionPercent": 73.37875368168837,
+      "checks": {
+        "metadata": {
+          "package.json": "2cdc6bfb0c1d8f9476ee4537db9e67aa8293eba3803c335b7a30ba6adefd1c96",
+          "package-lock.json": "97b27fe11c5772de10463074861c1b19409de7c98109717551dcbc443d4b8f65",
+          "dependency-tree.json": "4f87ea16cf9cc7ee2b10f4b04cf49d5b633005cd2f5e82b5076d1461fb67cd92",
+          "build-context.json": "0fc9cb1f64a29fb7c8755d39136392161814f712032c73deaeef70676dda8480",
+          "sources.json": "fd6c2eafe76062cbe902678540219054becbed5dfd925d07225859663950aeb5"
+        },
+        "sqlite": true,
+        "adaptNative": true,
+        "tools": {
+          "flock": true,
+          "git": false,
+          "gcc": false,
+          "g++": false,
+          "make": false,
+          "python3": false,
+          "trivy": false
+        },
+        "node": "v24.22.1",
+        "uid": 12345
+      }
+    },
+    {
+      "role": "daemon",
+      "target": "maintenance",
+      "baseline": {
+        "id": "sha256:543e858f0476812d36b91bca27e84de07bdaec5df5f0171cb23551aca6d7adc1",
+        "bytes": 1228522675
+      },
+      "candidate": {
+        "id": "sha256:0c3623b0ffc5fa367c5dea96244ea9f1867ac4e72e96d4ebf34dfdfe59f39788",
+        "bytes": 331510302
+      },
+      "savedBytes": 897012373,
+      "reductionPercent": 73.01553249719221,
+      "checks": {
+        "metadata": {
+          "package.json": "2cdc6bfb0c1d8f9476ee4537db9e67aa8293eba3803c335b7a30ba6adefd1c96",
+          "package-lock.json": "97b27fe11c5772de10463074861c1b19409de7c98109717551dcbc443d4b8f65",
+          "dependency-tree.json": "4f87ea16cf9cc7ee2b10f4b04cf49d5b633005cd2f5e82b5076d1461fb67cd92",
+          "build-context.json": "0fc9cb1f64a29fb7c8755d39136392161814f712032c73deaeef70676dda8480",
+          "sources.json": "fd6c2eafe76062cbe902678540219054becbed5dfd925d07225859663950aeb5"
+        },
+        "sqlite": true,
+        "adaptNative": true,
+        "tools": {
+          "flock": true,
+          "git": false,
+          "gcc": false,
+          "g++": false,
+          "make": false,
+          "python3": false,
+          "trivy": false
+        },
+        "node": "v24.22.1",
+        "uid": 12345
+      }
+    }
+  ]
+}

@@ -1,0 +1,318 @@
+{
+  "runtime-server": {
+    "status": "pass",
+    "candidate": {
+      "id": "sha256:b31346daeb3aa558d64a28e5a83b6b09e1b21a4f0c656122939933be5d5f0c4a",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:a5d6d345f6afa08d7c31272055746d60a838b290bfcc82c0a23e8e984d61a933",
+        "sha256:3d4081163293c8f31d966aba466a61c5a2152070c793b307de0456a94ed5f76c",
+        "sha256:8dc147b66c945ba25e7ea0fd064e94726a77d10f439ae5f6d01b7ec63bb4786f",
+        "sha256:cf423c91e704870bb8dc2dd8825ec19d7c71eb59b05f12d6cad8aca3fe66a91f",
+        "sha256:b8f30da5e7f1757c2dc4a99d191c77877f47a54c893d74d9f9bf81762ee7d105",
+        "sha256:8d8ad66e7c8537c1d8b6766f919493b28211867e68a6ba07d425745b6717c084",
+        "sha256:85acf29da95e72b36a7d4e3c66b2428ad18a9fee2a0b35455196c2d06f9d4850",
+        "sha256:307c4c3218a84f93b082da9d0f2330de11f2f9dde6b2f2611af14734b82e4113",
+        "sha256:29340d51f30002d7844b9eff319dcff0cb49b03e25d2fbe7b2290038f10433c5"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.2.3",
+      "revision": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "scanner": "0.76.2",
+    "started_at": "2026-12-03T13:09:55.358447+00:00",
+    "findings": 227,
+    "blocking_findings": 0,
+    "kev_matches": 0,
+    "errors": [],
+    "alias_errors": 0,
+    "oci": {
+      "sha256": "f58fda7c5bf9848c67eb3c5d2e8e486e93572686c587468caa7c50ab3733233e",
+      "digest": "sha256:84270a2c79a907acdfe9fe43e49b461d2668cce715bd5b5acca0a292687fbefd",
+      "config": "sha256:b31346daeb3aa558d64a28e5a83b6b09e1b21a4f0c656122939933be5d5f0c4a",
+      "commit": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "severity_counts": {
+      "LOW": 86,
+      "HIGH": 52,
+      "MEDIUM": 80,
+      "UNKNOWN": 9
+    },
+    "selected_package_inventory": [
+      {
+        "Name": "apt",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libapt-pkg7.0",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libpam-modules",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libpam0g",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libzstd1",
+        "Version": "1.5.7+dfsg"
+      },
+      {
+        "Name": "tar",
+        "Version": "1.35+dfsg"
+      },
+      {
+        "Name": "zlib1g",
+        "Version": "1.3.dfsg+really1.3.1"
+      },
+      {
+        "Name": "undici",
+        "Version": "7.30.3",
+        "FilePath": "opt/ours/node_modules/undici/package.json"
+      },
+      {
+        "Name": "ws",
+        "Version": "8.23.1",
+        "FilePath": "opt/ours/node_modules/ws/package.json"
+      }
+    ]
+  },
+  "maintenance-server": {
+    "status": "pass",
+    "candidate": {
+      "id": "sha256:ac25a83a35fe61af2b3d8255fc69887b95bc9495c27b5683f09635ab137598b5",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:a5d6d345f6afa08d7c31272055746d60a838b290bfcc82c0a23e8e984d61a933",
+        "sha256:3d4081163293c8f31d966aba466a61c5a2152070c793b307de0456a94ed5f76c",
+        "sha256:8dc147b66c945ba25e7ea0fd064e94726a77d10f439ae5f6d01b7ec63bb4786f",
+        "sha256:cf423c91e704870bb8dc2dd8825ec19d7c71eb59b05f12d6cad8aca3fe66a91f",
+        "sha256:b8f30da5e7f1757c2dc4a99d191c77877f47a54c893d74d9f9bf81762ee7d105",
+        "sha256:8d8ad66e7c8537c1d8b6766f919493b28211867e68a6ba07d425745b6717c084",
+        "sha256:85acf29da95e72b36a7d4e3c66b2428ad18a9fee2a0b35455196c2d06f9d4850",
+        "sha256:307c4c3218a84f93b082da9d0f2330de11f2f9dde6b2f2611af14734b82e4113",
+        "sha256:431012f8d5d1fa711fb7f9747880352d413a0ad50acb16a1804257b4fee113c5",
+        "sha256:b48ab0e83fc0ab4cdb0e72862b334c58e03a394caf0e0971924960a78c9b5c85",
+        "sha256:a50bf52194bd8305adf3bf1ce1fee97fe2e7a860d76320f5f2296c85aeedfc85",
+        "sha256:c9ae0fd2442397b4b1623a583c98f19ca9963d66edb2df62ddb27feef9cd642a"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.2.3",
+      "revision": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "scanner": "0.76.2",
+    "started_at": "2026-12-03T13:10:50.821337+00:00",
+    "findings": 227,
+    "blocking_findings": 0,
+    "kev_matches": 0,
+    "errors": [],
+    "alias_errors": 0,
+    "oci": {
+      "sha256": "e6b3fedd36af5d639ca05b1015ab47a11d5d58f5093a6926c97103bfd9061c4d",
+      "digest": "sha256:ec8431255cf1dcd51ce3af5c38f01a2cd589e5bdc74983d74ec2bf15f2233ed4",
+      "config": "sha256:ac25a83a35fe61af2b3d8255fc69887b95bc9495c27b5683f09635ab137598b5",
+      "commit": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "severity_counts": {
+      "LOW": 86,
+      "HIGH": 52,
+      "MEDIUM": 80,
+      "UNKNOWN": 9
+    },
+    "selected_package_inventory": [
+      {
+        "Name": "apt",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libapt-pkg7.0",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libpam-modules",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libpam0g",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libzstd1",
+        "Version": "1.5.7+dfsg"
+      },
+      {
+        "Name": "tar",
+        "Version": "1.35+dfsg"
+      },
+      {
+        "Name": "zlib1g",
+        "Version": "1.3.dfsg+really1.3.1"
+      },
+      {
+        "Name": "undici",
+        "Version": "7.30.3",
+        "FilePath": "opt/ours/node_modules/undici/package.json"
+      },
+      {
+        "Name": "ws",
+        "Version": "8.23.1",
+        "FilePath": "opt/ours/node_modules/ws/package.json"
+      }
+    ]
+  },
+  "runtime-daemon": {
+    "status": "pass",
+    "candidate": {
+      "id": "sha256:4ed35f4ad71ecd3295ac6f3e077b307fa7a93c492d0649f42cb718e5ab00d0a4",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:a5d6d345f6afa08d7c31272055746d60a838b290bfcc82c0a23e8e984d61a933",
+        "sha256:3d4081163293c8f31d966aba466a61c5a2152070c793b307de0456a94ed5f76c",
+        "sha256:8dc147b66c945ba25e7ea0fd064e94726a77d10f439ae5f6d01b7ec63bb4786f",
+        "sha256:cf423c91e704870bb8dc2dd8825ec19d7c71eb59b05f12d6cad8aca3fe66a91f",
+        "sha256:b8f30da5e7f1757c2dc4a99d191c77877f47a54c893d74d9f9bf81762ee7d105",
+        "sha256:8d8ad66e7c8537c1d8b6766f919493b28211867e68a6ba07d425745b6717c084",
+        "sha256:85acf29da95e72b36a7d4e3c66b2428ad18a9fee2a0b35455196c2d06f9d4850",
+        "sha256:2435bcfde8a1dd0b3931de0dc8ac72806d8eb604327f31cab08c7e2352703a06",
+        "sha256:3b443422309c577fc19308bc370b3c7588513d53a1b01b4fa623957a95e14e7d"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.2.3",
+      "revision": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "scanner": "0.76.2",
+    "started_at": "2026-12-03T13:11:35.709940+00:00",
+    "findings": 227,
+    "blocking_findings": 0,
+    "kev_matches": 0,
+    "errors": [],
+    "alias_errors": 0,
+    "oci": {
+      "sha256": "83015266bbbb51e0cbac4d837b9e7e011a3496b09b615c34d87a7dca70e8104f",
+      "digest": "sha256:c760f47f94a048f5f7dd31e5b032018659a138d84799f61fdc0b65417eab9529",
+      "config": "sha256:4ed35f4ad71ecd3295ac6f3e077b307fa7a93c492d0649f42cb718e5ab00d0a4",
+      "commit": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "severity_counts": {
+      "LOW": 86,
+      "HIGH": 52,
+      "MEDIUM": 80,
+      "UNKNOWN": 9
+    },
+    "selected_package_inventory": [
+      {
+        "Name": "apt",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libapt-pkg7.0",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libpam-modules",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libpam0g",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libzstd1",
+        "Version": "1.5.7+dfsg"
+      },
+      {
+        "Name": "tar",
+        "Version": "1.35+dfsg"
+      },
+      {
+        "Name": "zlib1g",
+        "Version": "1.3.dfsg+really1.3.1"
+      },
+      {
+        "Name": "ws",
+        "Version": "8.23.1",
+        "FilePath": "opt/ours/node_modules/ws/package.json"
+      }
+    ]
+  },
+  "maintenance-daemon": {
+    "status": "pass",
+    "candidate": {
+      "id": "sha256:7ba0e59c188db423b28b5630e42d3a1e7e46ced4d28d84affcad33c7848a29a3",
+      "platform": "linux/amd64",
+      "diff_ids": [
+        "sha256:a5d6d345f6afa08d7c31272055746d60a838b290bfcc82c0a23e8e984d61a933",
+        "sha256:3d4081163293c8f31d966aba466a61c5a2152070c793b307de0456a94ed5f76c",
+        "sha256:8dc147b66c945ba25e7ea0fd064e94726a77d10f439ae5f6d01b7ec63bb4786f",
+        "sha256:cf423c91e704870bb8dc2dd8825ec19d7c71eb59b05f12d6cad8aca3fe66a91f",
+        "sha256:b8f30da5e7f1757c2dc4a99d191c77877f47a54c893d74d9f9bf81762ee7d105",
+        "sha256:8d8ad66e7c8537c1d8b6766f919493b28211867e68a6ba07d425745b6717c084",
+        "sha256:85acf29da95e72b36a7d4e3c66b2428ad18a9fee2a0b35455196c2d06f9d4850",
+        "sha256:2435bcfde8a1dd0b3931de0dc8ac72806d8eb604327f31cab08c7e2352703a06",
+        "sha256:047a6cf5e07dd672576f57c8ffb142f35de5cb090f1a2d96f2ee3a00fad98567",
+        "sha256:c777d7319ebef9ded1b787da850496fbf7c56dc545511776f5d396d40ce87a59",
+        "sha256:e363ebcc649d3c88b9b8eec868e9c3002867d75c659382df66c471d145375e8a",
+        "sha256:bc6274721d9d2f281d792abd8d2c4ac6ac4e339180669dca8c5c7dd7cd32aa8b"
+      ],
+      "source": "https://github.com/adapt-toolkit/ours-network",
+      "version": "2.2.3",
+      "revision": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "scanner": "0.76.2",
+    "started_at": "2026-12-03T13:12:14.467291+00:00",
+    "findings": 227,
+    "blocking_findings": 0,
+    "kev_matches": 0,
+    "errors": [],
+    "alias_errors": 0,
+    "oci": {
+      "sha256": "ea037382a733fa2a8753d250a2bc30d54424182667aeaa0e0244a8f818870f44",
+      "digest": "sha256:6c92713253892a9c4d32038bd680a52629c840cedd24e27cd82f3c65958ecdb8",
+      "config": "sha256:7ba0e59c188db423b28b5630e42d3a1e7e46ced4d28d84affcad33c7848a29a3",
+      "commit": "f5188251fe945d7940b7c573f5f36f1332c83462"
+    },
+    "severity_counts": {
+      "LOW": 86,
+      "HIGH": 52,
+      "MEDIUM": 80,
+      "UNKNOWN": 9
+    },
+    "selected_package_inventory": [
+      {
+        "Name": "apt",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libapt-pkg7.0",
+        "Version": "3.0.4"
+      },
+      {
+        "Name": "libpam-modules",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libpam0g",
+        "Version": "1.7.0"
+      },
+      {
+        "Name": "libzstd1",
+        "Version": "1.5.7+dfsg"
+      },
+      {
+        "Name": "tar",
+        "Version": "1.35+dfsg"
+      },
+      {
+        "Name": "zlib1g",
+        "Version": "1.3.dfsg+really1.3.1"
+      },
+      {
+        "Name": "ws",
+        "Version": "8.23.1",
+        "FilePath": "opt/ours/node_modules/ws/package.json"
+      }
+    ]
+  }
+}
