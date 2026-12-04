@@ -6,12 +6,20 @@ import {join,resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {candidateManifest} from './oci-candidate.mjs';
 import {skopeoDaemonArgs} from './docker-daemon.mjs';
+import {securityEnvironment} from './security-revision.mjs';
 import {readPlan} from './release-images.mjs';
 import {IMAGE_ROLES,IMAGE_TARGETS,IMAGE_REPOSITORIES} from '../packages/installer/lib/image-acquisition.mjs';
 const [command,planPath,ociPath,evidencePath,metadataPath]=process.argv.slice(2);
 if(!['scan','publish','restore','load','inspect'].includes(command)||!planPath||!ociPath||!evidencePath)throw Error('Usage: image-security-release.mjs scan|publish|restore|load|inspect plan oci-dir evidence-dir [metadata-out]');
 const plan=readPlan(planPath), oci=resolve(ociPath), evidence=resolve(evidencePath);
-const run=(bin,args)=>execFileSync(bin,args,{stdio:'inherit'});
+const securityEnv=['scan','publish'].includes(command)
+ ? securityEnvironment(plan.commit,execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim())
+ : process.env;
+if(['scan','publish'].includes(command)){
+ const eventRevision=/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA??'')?process.env.GITHUB_SHA:'<unset or invalid>';
+ console.log(`Security plan and checkout revision verified: ${plan.commit}; inherited event revision: ${eventRevision}`);
+}
+const run=(bin,args)=>execFileSync(bin,args,{stdio:'inherit',env:securityEnv});
 const output=(bin,args)=>execFileSync(bin,args,{encoding:'utf8'});
 const hash=async path=>{const h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return h.digest('hex');};
 const ids=IMAGE_ROLES.flatMap(role=>IMAGE_TARGETS.map(target=>({role,target,name:`${target}-${role}`,image:`ours-ci-${role}:${target}`})));
