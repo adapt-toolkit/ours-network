@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync } from 'node:fs';
@@ -171,4 +172,25 @@ test('checkout policy matches the published release binding and resolves server/
   assert.ok(client.packages['@ours.network/fleet']);
   assert.ok(client.packages['@ours.network/mcp']);
   assert.equal(client.packages['@ours.network/daemon'], undefined);
+});
+
+test('selected local archives override obsolete transitive exact pins without weakening graph verification', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'ours-selected-archive-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dependencies = {}, selected = {};
+  for (const [name, version, deps] of [['sdk', '6.2.1', {}], ['cli', '5.2.1', { '@ours.network/sdk': '6.1.0' }]]) {
+    const source = join(root, name); mkdirSync(source);
+    const full = '@ours.network/' + name;
+    writeFileSync(join(source, 'package.json'), JSON.stringify({ name: full, version, dependencies: deps }));
+    const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', root], { cwd: source, encoding: 'utf8' }));
+    dependencies[full] = 'file:' + filename;
+    selected[full] = { version, integrity: 'sha512-' + createHash('sha512').update(readFileSync(join(root, filename))).digest('base64') };
+  }
+  const { selectedDependencyOverrides } = await import('../assets/scripts/maintenance/release-graph.mjs');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'selected-archives', private: true, dependencies, overrides: selectedDependencyOverrides?.(dependencies) ?? {} }));
+  execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: root, stdio: 'pipe' });
+  const policy = { release: { schema: 1, channel: 'stable', installerVersion: '2.3.4', scope: 'host-cli', packages: selected }, packages: Object.fromEntries(Object.entries(selected).map(([name, p]) => [name, { type: 'npm', version: p.version }])) };
+  assert.equal(verifyReleaseGraph(root, policy).verified, true);
+  const entries = JSON.parse(readFileSync(join(root, 'package-lock.json'))).packages;
+  assert.deepEqual(Object.entries(entries).filter(([path]) => path.endsWith('node_modules/@ours.network/sdk')).map(([, p]) => p.version), ['6.2.1']);
 });

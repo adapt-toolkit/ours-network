@@ -7,6 +7,10 @@ const names = ['sdk', 'cli', 'tg-connector', 'cowork', 'messenger-server', 'flee
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const nightly = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-nightly\.(0|[1-9]\d*)(?:\.[0-9a-f]{7,40})?$/;
 const fail = message => { throw new Error(`Release graph refused: ${message}`); };
+/** Resolve transitive ours dependencies to the same immutable direct selection. */
+export const selectedDependencyOverrides = dependencies => Object.fromEntries(
+  Object.keys(dependencies).filter(name => name.startsWith('@ours.network/')).map(name => [name, '$' + name]),
+);
 function file(path) {
   if (!lstatSync(path).isFile() || realpathSync(path) !== path) fail(`non-regular or linked file: ${path}`);
   return readFileSync(path);
