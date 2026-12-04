@@ -103,3 +103,56 @@ test('bound profile discovers its Docker workspace even when unrelated Podman is
  f.effects.readManagedClientProfile=()=>({expectedInstanceId:'22222222-2222-2222-2222-222222222222'});
  await assert.rejects(runConfigure(['--disable=telegram','--dry-run'],f.effects),/Could not check/);
 });
+
+test('configure uses real generated overlays and lifecycle without changing retained credentials or unrelated services', async t => {
+ const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+ const { tmpdir } = await import('node:os');
+ const { join } = await import('node:path');
+ const home = mkdtempSync(join(tmpdir(), 'ours-configure-real-'));
+ t.after(() => rmSync(home, { recursive:true, force:true }));
+ const effects = realEffects({home, env:{}, out:()=>{}});
+ const root = join(home, 'installation');
+ const record = effects.newInstallation(root, 'docker', {optionalComponents:['telegram']});
+ mkdirSync(root, {mode:0o700});
+ writeFileSync(record.sourcesPath, JSON.stringify({packages:{}}), {mode:0o600});
+ writeFileSync(join(root,'installation.json'), JSON.stringify(record), {mode:0o600});
+ const { installationPaths } = await import('../lib/plan.mjs');
+ const { dirname } = await import('node:path');
+ const credentials = Object.values(installationPaths(record).credentials);
+ for (const credential of credentials) {
+  mkdirSync(dirname(credential), {recursive:true,mode:0o700});
+  writeFileSync(credential, 'retained-secret', {mode:0o600});
+ }
+ const calls=[]; let running=[...record.services];
+ effects.run=async(engine,args)=>{
+  assert.equal(engine,'docker');calls.push(args);
+  if(args[0]==='compose') {
+   const command=args.slice(args.indexOf('--project-name')+2);
+   if(command[0]==='ps') return {code:0,stdout:command.includes('-aq')?'':JSON.stringify(running.filter(s=>command.includes(s)).map(Service=>({Service,State:'running'})))};
+   if(command[0]==='stop') running=running.filter(s=>!command.slice(1).includes(s));
+   if(command[0]==='up') running=[...new Set([...running,command.at(-1)])];
+  }
+  return {code:0,stdout:''};
+ };
+ // Engine acquisition/qualification and host preflight are separate contracts;
+ // exercise production preparation, Compose command generation and lifecycle here.
+ effects.serverPreflight=async()=>{};effects.acquireServerImages=async()=>{};
+ effects.qualifyDockerRuntime=async()=>{};effects.qualifyGatewayRuntime=async()=>{};
+ effects.imageIds=async()=>({});effects.recordOwnedImages=async()=>{};effects.verifyGateway=async()=>{};
+ for(const enable of [false,true]) {
+  calls.length=0;
+  await runConfigure(['--state-dir',root, enable?'--enable=telegram':'--disable=telegram'],effects);
+  const saved=JSON.parse(readFileSync(join(root,'installation.json')));
+  assert.equal(saved.services.includes('telegram'),enable);
+  assert.deepEqual({...saved,services:record.services},record);
+  for (const credential of credentials) assert.equal(readFileSync(credential,'utf8'),'retained-secret');
+  assert.deepEqual(JSON.parse(readFileSync(record.sourcesPath)),{packages:{}});
+  const overlay=JSON.parse(readFileSync(join(record.workDir,'compose.recovery.json')));
+  assert.deepEqual(overlay.services.telegram.profiles,enable?undefined:['optional-telegram']);
+  assert.equal(readFileSync(join(record.workDir,'nginx.conf'),'utf8').includes('http://telegram'),enable);
+  const compose=calls.filter(a=>a[0]==='compose').map(a=>a.slice(a.indexOf('--project-name')+2));
+  assert.deepEqual(compose.filter(a=>a[0]==='up').map(a=>a.at(-1)),enable?['telegram','gateway']:['gateway']);
+  assert.equal(compose.filter(a=>a[0]==='run'&&a.includes('prepare')).length,1);
+  assert(!compose.some(a=>['stop','rm'].includes(a[0])&&a.some(v=>['daemon','cowork','messenger'].includes(v))));
+ }
+});

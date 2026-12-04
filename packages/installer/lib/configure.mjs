@@ -74,7 +74,6 @@ export async function runConfigure(argv, effects) {
       await effects.prepareInstallation(next);
       // Workspace installation already provisions all consumer credentials. Reuse them;
       // access-issue would replace credentials of unrelated running services.
-      if (added.length) await effects.prepareServerVolumes(next);
       if (running.includes('daemon') && added.length) await effects.serverLifecycle(next, 'start', added);
       if (next.gateway && running.includes('gateway')) {
         await effects.serverLifecycle(next, 'start', ['gateway']);
@@ -84,7 +83,7 @@ export async function runConfigure(argv, effects) {
       effects.out('Optional components configured. Versions, identities and stored data were kept.');
       return 0;
     } catch (error) {
-      effects.out(`Configuration did not finish. Data and credentials are retained; the saved component selection was not changed.`);
+      effects.out(`Configuration did not finish. Data and credentials are retained; the saved component selection was not changed. Runtime files or services may have changed; check server status before continuing.`);
       throw error;
     }
   });

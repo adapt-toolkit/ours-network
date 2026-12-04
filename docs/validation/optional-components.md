@@ -77,6 +77,8 @@ Configure uses the existing installation lock and retained selection. It refuses
 an unfinished runtime/gateway update. It applies the selected service changes and
 saves the component selection after they succeed. A failed operation reports the
 error and leaves the saved selection unchanged; data and credentials are retained.
+Runtime files or services may have partially changed; inspect server status before
+continuing with the desired configuration.
 No component recovery journal, automatic retry, identity or source-version rotation
 is introduced. Preview and already-selected operations do not mutate.
 
