@@ -5,6 +5,37 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 
+test('private copy preserves contents and timestamps under restrictive umask without accepting links or overwriting', async () => {
+  const { copyPrivateTree } = await import('../assets/scripts/maintenance/state-archive.mjs');
+  const { setMtimeNs } = await import('../assets/scripts/maintenance/state-native.mjs');
+  const root = fs.mkdtempSync(join(tmpdir(), 'ours-private-copy-'));
+  const source = join(root, 'source'), destination = join(root, 'copy');
+  const ownership = { uid: process.getuid(), gid: process.getgid() };
+  try {
+    fs.mkdirSync(source, { mode: 0o700 });
+    fs.mkdirSync(join(source, 'nested'), { mode: 0o700 });
+    fs.mkdirSync(join(source, 'empty'), { mode: 0o700 });
+    const file = join(source, 'nested', 'data');
+    fs.writeFileSync(file, 'retained state', { mode: 0o600 });
+    fs.chmodSync(file, 0o644);
+    setMtimeNs(file, 1712345678123456789n);
+    const original = fs.statSync(file, { bigint: true });
+    const mask = process.umask(0o200);
+    try { copyPrivateTree(source, destination, ownership); }
+    finally { process.umask(mask); }
+    assert.equal(fs.readFileSync(join(destination, 'nested/data'), 'utf8'), 'retained state');
+    assert.equal(fs.statSync(join(destination, 'nested/data')).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(join(destination, 'nested/data'), { bigint: true }).mtimeNs, original.mtimeNs);
+    assert.equal(fs.statSync(join(destination, 'empty')).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o644);
+    assert.equal(fs.statSync(file, { bigint: true }).mtimeNs, original.mtimeNs);
+    assert.throws(() => copyPrivateTree(source, destination, ownership), /already exists/);
+    fs.symlinkSync(file, join(source, 'link'));
+    assert.throws(() => copyPrivateTree(source, join(root, 'bad'), ownership), /not a directory or regular file/);
+    assert.equal(fs.existsSync(join(root, 'bad')), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('state archive restores bytes, private modes and nanosecond timestamps and refuses corruption', async () => {
   const { createArchive, extractArchive, validateArchive } = await import('../assets/scripts/maintenance/state-archive.mjs');
   const { setMtimeNs } = await import('../assets/scripts/maintenance/state-native.mjs');

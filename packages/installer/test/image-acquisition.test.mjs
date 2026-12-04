@@ -47,14 +47,14 @@ test('selection: retained generation, then packaged release, else explicit build
   // Released selection, but the descriptor lacks it: never a silent build.
   assert.throws(() => selectServerImages({ root, sourcesPath, role: 'server', packaged: manifest(), releasedHash: hash }), /published image descriptor does not match/);
   // Custom or earlier selection with a published installer, and a development installer: explicit build.
-  assert.match(selectServerImages({ root, sourcesPath, role: 'server', packaged: manifest(), releasedHash: h('f') }).reason, /differ from this installer release/);
-  assert.match(selectServerImages({ root, sourcesPath, role: 'server', packaged: null, releasedHash: hash, published: false }).reason, /development checkout/);
+  assert.throws(() => selectServerImages({ root, sourcesPath, role: 'server', packaged: manifest(), releasedHash: h('f') }), /OURS_BUILD_LOCALLY=1/);
+  assert.throws(() => selectServerImages({ root, sourcesPath, role: 'server', packaged: null, releasedHash: hash, published: false }), /OURS_BUILD_LOCALLY=1/);
   // A published package that lost its descriptor refuses its own release selection.
   assert.throws(() => selectServerImages({ root, sourcesPath, role: 'server', packaged: null, releasedHash: hash, published: true }), /lacks its published image descriptor/);
-  assert.equal(selectServerImages({ root, sourcesPath, role: 'server', packaged: null, releasedHash: h('f'), published: true }).kind, 'build');
+  assert.throws(() => selectServerImages({ root, sourcesPath, role: 'server', packaged: null, releasedHash: h('f'), published: true }), /OURS_BUILD_LOCALLY=1/);
   assert.equal(selectServerImages({ root, sourcesPath, role: 'server', packaged, releasedHash: hash, buildLocally: true }).kind, 'build');
   // A plugin-only selection never takes the workspace variant.
-  assert.equal(selectServerImages({ root, sourcesPath, role: 'daemon', packaged: manifest(), releasedHash: h('f') }).kind, 'build');
+  assert.throws(() => selectServerImages({ root, sourcesPath, role: 'daemon', packaged: manifest(), releasedHash: h('f') }), /OURS_BUILD_LOCALLY=1/);
 });
 
 test('repair uses the retained generation even when the current installer publishes a newer one', t => {
@@ -107,7 +107,7 @@ const engine = (overrides = {}) => {
     calls.push(args);
     if (args[0] === 'image' && args[1] === 'inspect') {
       const ref = args[2], entry = generationEntry(manifest(), 'server'), name = ref.includes('maintenance') ? 'maintenance' : 'runtime';
-      const value = overrides.inspect?.(ref) ?? { Id: entry[name].config, RepoDigests: [`adaptframework/ours-${name}@${entry[name].index}`], Config: { Labels: { 'network.ours.build-context': '1' } } };
+      const value = overrides.inspect?.(ref) ?? { Id: entry[name].config, RepoDigests: [`ghcr.io/adapt-toolkit/ours-${name}@${entry[name].index}`], Config: { Labels: { 'network.ours.build-context': '1' } } };
       return { code: 0, stdout: JSON.stringify([value]) };
     }
     if (args[0] === 'run') return { code: 0, stdout: overrides.pair?.(args) ?? '{"package-lock.json":"x"}' };
@@ -149,7 +149,7 @@ test('a containerd image store naming the image by its index digest is accepted;
   const entry = generationEntry(manifest(), 'server');
   const { effects } = engine({ inspect: ref => {
     const name = ref.includes('maintenance') ? 'maintenance' : 'runtime';
-    return { Id: entry[name].index, RepoDigests: [`docker.io/adaptframework/ours-${name}@${entry[name].index}`], Config: { Labels: { 'network.ours.build-context': '1' } } };
+    return { Id: entry[name].index, RepoDigests: [`ghcr.io/adapt-toolkit/ours-${name}@${entry[name].index}`], Config: { Labels: { 'network.ours.build-context': '1' } } };
   } });
   await pullServerImages(effects, record, entry);
 });
@@ -157,11 +157,21 @@ test('a containerd image store naming the image by its index digest is accepted;
 test('registry failure names docker login and the explicit local-build opt-in', async () => {
   const entry = generationEntry(manifest(), 'server');
   const effects = { out() {}, env: {}, run: async (command, args) => { if (args[0] === 'pull') { const e = new Error('toomanyrequests'); e.code = 1; throw e; } return { code: 0, stdout: '' }; } };
-  await assert.rejects(pullServerImages(effects, record, entry), /docker login.*OURS_BUILD_LOCALLY=1/s);
+  await assert.rejects(pullServerImages(effects, record, entry), /registry.*OURS_BUILD_LOCALLY=1/s);
 });
 
 test('retained policy bytes match the installer serializer', () => {
   const policy = { packages: { '@ours.network/sdk': { type: 'npm', version: '5.2.0' } } };
   assert.equal(policyBytes(policy).toString(), JSON.stringify(policy, null, 2) + '\n');
   assert.equal(readFileSync(new URL('../lib/image-acquisition.mjs', import.meta.url), 'utf8').includes('--build-locally'), false);
+});
+
+test('GHCR is the publication default; exact legacy repositories remain valid for rollback', () => {
+  assert.equal(IMAGE_REPOSITORIES.runtime, 'ghcr.io/adapt-toolkit/ours-runtime');
+  const old = manifest();
+  for (const role of ['server','daemon']) for (const target of ['runtime','maintenance'])
+    old.variants[role][target].repository = `docker.io/adaptframework/ours-${target}`;
+  assert.equal(validateImagesManifest(old, release), old);
+  old.variants.server.runtime.repository = 'ghcr.io/untrusted/ours-runtime';
+  assert.throws(() => validateImagesManifest(old, release), /Invalid image descriptor/);
 });

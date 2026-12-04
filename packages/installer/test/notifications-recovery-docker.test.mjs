@@ -42,7 +42,8 @@ test('Docker recovery helper runs under the shipped read-only state-operation co
   const shipped = fs.readFileSync(join(assets, 'docker-compose.yaml'), 'utf8').match(/\n  state-operation:\n(?:    .*\n)+/)[0];
   for (const line of ['read_only: true', 'network_mode: none', 'cap_drop: [ALL]', 'security_opt: [no-new-privileges:true]', 'user: "${OURS_UID:-1000}:${OURS_GID:-1000}"']) assert.ok(shipped.includes(`    ${line}\n`), line);
   assert.doesNotMatch(shipped, /tmpfs/);
-  const image = fs.readFileSync(join(assets, 'Dockerfile'), 'utf8').match(/^FROM (\S+) AS maintenance$/m)[1];
+  const image = process.env.OURS_TEST_MAINTENANCE_IMAGE
+    ?? fs.readFileSync(join(assets, 'Dockerfile'), 'utf8').match(/^FROM (\S+) AS toolchain$/m)[1];
 
   const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'ours-notification-recovery-docker-')));
   fs.chmodSync(root, 0o700);
@@ -62,7 +63,10 @@ test('Docker recovery helper runs under the shipped read-only state-operation co
     image, user: '${OURS_UID}:${OURS_GID}', network_mode: 'none', read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges:true'],
     environment: { OURS_STATE_DOMAIN: '${OURS_STATE_DOMAIN}', OURS_STATE_ROOT: '/storage', OURS_LIVE_ROOT: '${OURS_LIVE_ROOT}', OURS_BUILD_ROOT: target, OURS_COWORK_CLI_PATH: '/usr/bin/true', OURS_COWORK_CONFIG: '/storage/state/cowork/config.json' },
     // Fixture records embed their build root, so it keeps the same path inside the container.
-    volumes: [bind(storage, '/storage', false), bind(target, target), bind(join(assets, 'scripts/maintenance'), '/opt/ours/docker'), bind(modules, '/opt/ours/node_modules')],
+    volumes: [bind(storage, '/storage', false), bind(target, target),
+      ...(process.env.OURS_TEST_MAINTENANCE_IMAGE
+        ? fs.readdirSync(join(assets, 'scripts/maintenance'), { withFileTypes: true }).filter(e => e.isFile()).map(e => bind(join(assets, 'scripts/maintenance', e.name), '/opt/ours/docker/' + e.name))
+        : [bind(join(assets, 'scripts/maintenance'), '/opt/ours/docker'), bind(modules, '/opt/ours/node_modules')])],
   } } }), { mode: 0o600 });
   const project = 'ours-recovery-test-' + process.pid;
   const record = { schema: 2, mode: 'docker', root, workDir: target, sourcesPath: join(root, 'sources.json'), configPath: join(live, 'daemon/config.json'), project, instanceId: '12345678-1234-1234-1234-123456789abc', services: cores, uid: process.getuid(), gid: process.getgid() };

@@ -252,16 +252,16 @@ Package mode requires a patched Node.js release, npm and a working systemd user 
 Linux/WSL or a launchd GUI user domain on macOS. Source builds also require Git,
 Python 3, a C/C++ toolchain, make, and the selected repositories' own prerequisites.
 Docker mode requires a working Docker engine and Compose 2.35+. A published installer
-downloads prebuilt images instead of building them: `adaptframework/ours-runtime` and
-`adaptframework/ours-maintenance` (linux/amd64; a `server` variant for the full workspace
+downloads prebuilt images instead of building them: `ghcr.io/adapt-toolkit/ours-runtime` and
+`ghcr.io/adapt-toolkit/ours-maintenance` (linux/amd64; a `server` variant for the full workspace
 and a `daemon` variant for plugin-only), pulled by the exact digests packed in
 `assets/images.json` and checked against the installation's selected packages. The
 gateway runs the digest-pinned upstream nginx image with its generated configuration
-carried in Compose, so nothing is built for it. Images are built locally only for an
-explicit custom/Git selection, an installation created by an earlier installer (until
-`ours-install update`), a development checkout, or when `OURS_BUILD_LOCALLY=1` is set;
-a download failure is reported (for Docker Hub's anonymous pull limit, run
-`docker login`) rather than silently switching to a build. The build image contains
+carried in Compose, so nothing is built for it. Local source builds require `OURS_BUILD_LOCALLY=1`, including custom selections,
+legacy selections without a retained descriptor and development checkouts. A
+missing prebuilt match or download failure is reported rather than silently
+switching to a build. Retained Docker Hub descriptors remain supported for
+repair and rollback; new releases publish to GHCR. The build image contains
 the source-build prerequisites. No bind or Docker socket mounts are used.
 Docker is recommended for macOS and Windows. Install and start Docker Desktop
 on those hosts; on Linux, install Docker Engine and the Compose plugin. If Docker

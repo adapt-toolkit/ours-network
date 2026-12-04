@@ -7,7 +7,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { atomicWriteConfig } from './config.mjs';
 import { runContainer } from './container-engine.mjs';
 
-export const IMAGE_REPOSITORIES = Object.freeze({ runtime: 'docker.io/adaptframework/ours-runtime', maintenance: 'docker.io/adaptframework/ours-maintenance' });
+export const IMAGE_REPOSITORIES = Object.freeze({ runtime: 'ghcr.io/adapt-toolkit/ours-runtime', maintenance: 'ghcr.io/adapt-toolkit/ours-maintenance' });
+// Retained Docker Hub generations remain valid for repair and rollback.
+const LEGACY_REPOSITORIES = { runtime: 'docker.io/adaptframework/ours-runtime', maintenance: 'docker.io/adaptframework/ours-maintenance' };
 export const IMAGE_TARGETS = Object.freeze(Object.keys(IMAGE_REPOSITORIES));
 export const IMAGE_ROLES = Object.freeze(['server', 'daemon']);
 export const IMAGE_PLATFORM = 'linux/amd64';
@@ -28,7 +30,7 @@ function exactKeys(value, keys, what) {
 }
 function validateTarget(target, value) {
   exactKeys(value, ['repository', 'index', 'manifest', 'config'], target);
-  if (value.repository !== IMAGE_REPOSITORIES[target] || ![value.index, value.manifest, value.config].every(digest => DIGEST.test(digest))) {
+  if (![IMAGE_REPOSITORIES[target], LEGACY_REPOSITORIES[target]].includes(value.repository) || ![value.index, value.manifest, value.config].every(digest => DIGEST.test(digest))) {
     throw new Error(`Invalid image descriptor: ${target}`);
   }
 }
@@ -121,7 +123,7 @@ export function selectServerImages({ root, sourcesPath, role, packaged, released
   if (packaged?.variants[role].policySha256 === hash) return { kind: 'pull', hash, entry: generationEntry(packaged, role), remember: true };
   if ((packaged || published) && releasedHash === hash) throw new Error(packaged ? 'The published image descriptor does not match this release selection; reinstall the installer package'
     : 'This installer package lacks its published image descriptor; reinstall the installer package');
-  return { kind: 'build', reason: packaged ? 'the selected packages differ from this installer release (custom sources or an earlier installation)' : 'this installer has no published images (development checkout)' };
+  throw new Error('No verified prebuilt images match this selection. Select a published release or explicitly request a source build with OURS_BUILD_LOCALLY=1.');
 }
 
 const pairScript = `
@@ -150,7 +152,7 @@ export async function pullServerImages(effects, record, entry, { project = recor
     effects.out?.(`Downloading the published ${target} image (${published.repository.replace(/^docker\.io\//, '')})…`);
     try { await runContainer(effects, record, ['pull', '--platform', entry.platform, ref], { stream: true, timeout: 1800000 }); }
     catch (error) {
-      throw new Error(`Could not download the published ${target} image ${ref}. Check the network connection; if Docker Hub's anonymous pull limit was reached, run "docker login" and retry. To build from source instead, rerun with OURS_BUILD_LOCALLY=1.`, { cause: error });
+      throw new Error(`Could not download the published ${target} image ${ref}. Check the network connection; verify the selected registry is reachable and the image is public, then retry. To build from source instead, rerun with OURS_BUILD_LOCALLY=1.`, { cause: error });
     }
     const [value] = JSON.parse((await runContainer(effects, record, ['image', 'inspect', ref])).stdout);
     // Engines name a pulled image by its config, platform manifest or index digest.

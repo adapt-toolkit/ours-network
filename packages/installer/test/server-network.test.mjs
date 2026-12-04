@@ -88,7 +88,7 @@ test('update and rebuild prepare isolated runtimes without replacing the active 
   fs.writeFileSync(join(record.workDir, 'active'), 'retained');
   try {
     for (const mode of ['packages', 'docker']) for (const operation of ['update', 'rebuild']) {
-      const effects = realEffects({ env: {}, home: root });
+      const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root });
       let candidate, qualified = false;
       effects.qualifyDockerRuntime = async selected => {
         assert.equal(selected.workDir, candidate);
@@ -166,7 +166,7 @@ test('server build activation retains its candidate after readiness failure and 
   fs.writeFileSync(candidate.sourcesPath, newSources, { mode: 0o600 });
   const input = join(root, 'replacement.json');
   fs.writeFileSync(input, '{"packages":{"@ours.network/sdk":{"type":"npm","version":"^2.0.1"}}}\n', { mode: 0o600 });
-  const effects = realEffects({ env: {}, home: root, out: () => {} });
+  const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root, out: () => {} });
   const events = [];
   effects.prepareServerBuild = async () => { events.push('build'); return candidate; };
   effects.checkServerBuild = async () => { events.push('compatibility'); };
@@ -247,7 +247,7 @@ test('same-source rebuild requires equivalent dependency records and changed sou
       fs.writeFileSync(item.sourcesPath, '{"selection":"retained"}');
       for (const name of ['package-lock.json', 'dependency-tree.json']) fs.writeFileSync(join(item.workDir, name), JSON.stringify({ build: item.workDir }), { mode: 0o600 });
     }
-    const effects = realEffects({ env: {}, home: root });
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root });
     for (const compatible of [false, true]) await assert.rejects(effects.checkServerBuild(record, candidate, compatible, 'rebuild'), /build|dependenc|compatibility/i);
     for (const name of ['package-lock.json', 'dependency-tree.json']) fs.copyFileSync(join(record.workDir, name), join(candidate.workDir, name));
     await effects.checkServerBuild(record, candidate, false, 'rebuild');
@@ -364,7 +364,7 @@ test('real new server selection never invents a Messenger identity', async () =>
   const { join } = await import('node:path');
   const root = mkdtempSync(join(tmpdir(), 'ours-selection-'));
   try {
-    const effects = realEffects({ env: {}, home: root });
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root });
     assert.equal(effects.newInstallation(root, 'docker').messengerIdentity, null);
     assert.equal(effects.newInstallation(root, 'packages').messengerIdentity, null);
     const record = effects.newInstallation(root, 'docker');
@@ -427,7 +427,7 @@ test('real native stop unloads the owning daemon service and refuses a still-loa
   const root = mkdtempSync(join(tmpdir(), 'ours-stop-review-'));
   const record = { root, workDir: join(root, 'runtime'), configPath: join(root, 'config.json'), mode: 'packages', project: 'ours-fixture', services: ['daemon'] };
   try {
-    const effects = realEffects({ env: {}, home: root }); effects.platform = { platform: 'darwin' };
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root }); effects.platform = { platform: 'darwin' };
     const calls = [];
     effects.run = async (command, args) => { calls.push([command, ...args]); return { code: args.includes('status') ? 3 : 0, stdout: '' }; };
     await assert.rejects(() => effects.serverLifecycle(record, 'stop'), /service.*loaded|job.*loaded/i);
@@ -465,7 +465,7 @@ test('real native start reactivates a retained daemon definition through its own
       const definition = fixture.definition(root);
       mkdirSync(join(definition, '..'), { recursive: true });
       writeFileSync(definition, 'retained definition bytes\n');
-      const effects = realEffects({ env: {}, home: root }); effects.platform = { platform: fixture.platform };
+      const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root }); effects.platform = { platform: fixture.platform };
       const calls = [];
       effects.run = async (command, args) => {
         calls.push([command, ...args]);
@@ -493,7 +493,7 @@ test('native start waits for a slow daemon before starting consumers and still b
   for (const readyAfter of [58, Infinity]) {
     const root = mkdtempSync(join(tmpdir(), 'ours-slow-start-'));
     try {
-      const effects = realEffects({ env: {}, home: root });
+      const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root });
       effects.platform = { platform: 'linux' };
       let elapsed = 0;
       let consumerStartedAt;
@@ -532,7 +532,7 @@ test('real native effects reject a consumer state prefix collision before manage
   const { join } = await import('node:path');
   const root = mkdtempSync(join(tmpdir(), 'ours-owner-review-'));
   try {
-    const effects = realEffects({ env: {}, home: root }); effects.platform = { platform: 'linux' };
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root }); effects.platform = { platform: 'linux' };
     const directory = join(root, '.config/systemd/user'); mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, 'ours-cowork.service'), `[Service]\nEnvironment="OURS_COWORK_STATE_DIR=${root}/cowork-old"\n# ${root}/cowork\n`);
     const calls = []; effects.run = async (...args) => { calls.push(args); return { code: 0, stdout: '' }; };
@@ -609,7 +609,7 @@ test('acquired native commands are published before setup and retried without re
     writeFileSync(sourcesPath, JSON.stringify({ packages: Object.fromEntries(
       ['sdk', 'cli', 'mcp', 'fleet', 'codex', 'claude-code'].map(name => [`@ours.network/${name}`, { type: 'npm', version: '1.2.3' }]),
     ) }));
-    const effects = realEffects({ env: {}, home });
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home });
     const calls = [];
     let refuse = true;
     effects.run = async (cmd, args, options) => {
@@ -699,7 +699,7 @@ test('domain maintenance stops only its selected writers in either installation 
   for (const mode of ['docker', 'packages']) {
     const root = mkdtempSync(join(tmpdir(), 'ours-selected-stop-'));
     try {
-      const effects = realEffects({ env: {}, home: root });
+      const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root });
       effects.platform = { platform: 'linux' };
       const record = effects.newInstallation(join(root, 'server'), mode);
       const calls = [];
@@ -746,7 +746,7 @@ test('shared layout is accepted only with its own config selection', () => {
 test('shared layout sends owner commands to component paths', async () => {
   const { realEffects } = await import('../lib/effects.mjs');
   const calls = [];
-  const effects = realEffects({ env: {}, home: '/tmp' });
+  const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: '/tmp' });
   effects.platform = { platform: 'linux' };
   effects.run = async (command, args, options) => { calls.push({ command, args, env: options?.env }); return { code: 3, stdout: '' }; };
   const root = '/tmp/ours-layout-fixture';
@@ -787,7 +787,7 @@ test('package preparation keeps MCP and consumer state outside daemon scanning',
     const root = join(home, 'server');
     const source = join(home, 'sources.json');
     writeFileSync(source, JSON.stringify({ packages: Object.fromEntries(['sdk', 'cli', 'daemon', 'mcp', 'tg-connector', 'cowork', 'messenger-server'].map(name => [`@ours.network/${name}`, { type: 'npm', version: '1.2.3' }])) }));
-    const effects = realEffects({ env: {}, home });
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home });
     const record = { schema: 2, root, mode: 'packages', workDir: join(root, 'runtime'), sourcesPath: join(root, 'sources.json'), configPath: join(root, 'storage/state/daemon/config.json'), instanceId: '12345678-1234-1234-1234-123456789abc', port: 3050, coworkPort: 3052 };
     await effects.initializeSelection(record, source);
     mkdirSync(record.workDir, { mode: 0o700 });
@@ -819,7 +819,7 @@ test('full-server and paired daemon maintenance select all writers and pass the 
   assert.throws(() => target.parseNetworkArgs(['server', 'reset', 'server', '--confirm', '--state-dir', '/srv/ours']));
   for (const [domain, operation] of [['server', 'restore'], ['daemon', 'restore'], ['daemon', 'reset']]) for (const mode of ['packages', 'docker']) {
     const record = { schema: 2, root: '/srv/ours', mode, workDir: '/srv/ours/runtime', configPath: '/srv/ours/storage/state/daemon/config.json', project: 'ours-fixture', services: ['daemon', 'telegram', 'cowork', 'messenger'] };
-    const effects = realEffects({ env: {}, home: '/tmp' });
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: '/tmp' });
     const events = [];
     effects.serverLifecycle = async (_record, operation, selected) => { events.push([operation, selected]); return ['daemon', 'cowork']; };
     effects.run = async (command, args, options) => { events.push(['run', command, args, options]); return { code: 0, stdout: '' }; };
@@ -861,7 +861,7 @@ test('package setup records the installed build before allowing state maintenanc
     mkdirSync(record.workDir, { mode: 0o700 });
     writeFileSync(join(record.workDir, 'package-lock.json'), '{"name":"selected-build"}\n', { mode: 0o600 });
     for (const name of ['daemon', 'telegram', 'cowork', 'messenger']) mkdirSync(join(root, 'storage/state', name), { recursive: true, mode: 0o700 });
-    const effects = realEffects({ env: {}, home: root });
+    const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: root });
     effects.run = async (cmd, args, options) => {
       assert.equal(cmd, 'npm'); assert.deepEqual(args, ['ls', '--omit=dev', '--all', '--json']);
       assert.equal(options.cwd, record.workDir); return { code: 0, stdout: '{"dependencies":{}}\n' };
@@ -878,7 +878,7 @@ test('package setup records the installed build before allowing state maintenanc
 
 test('Docker maintenance refuses unclean source containers before archive or removal', async () => {
   const { realEffects } = await import('../lib/effects.mjs');
-  const effects = realEffects({ env: {}, home: '/tmp' });
+  const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: '/tmp' });
   const calls = [];
   effects.serverLifecycle = async () => ['daemon'];
   effects.run = async (command, args) => {
@@ -895,7 +895,7 @@ test('Docker maintenance refuses unclean source containers before archive or rem
 test('addressed consumer restore excludes unrelated writers and uses its own subtree', async () => {
   const { realEffects } = await import('../lib/effects.mjs');
   const record = { schema: 2, root: '/srv/ours', mode: 'packages', workDir: '/srv/ours/runtime', services: ['daemon', 'telegram', 'cowork', 'messenger'] };
-  const effects = realEffects({ env: {}, home: '/tmp' });
+  const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: '/tmp' });
   const events = [];
   effects.serverLifecycle = async (_record, operation, selected) => { events.push([operation, selected]); return ['cowork']; };
   effects.run = async (command, args, options) => { events.push(['run', options.env]); return { code: 0, stdout: '' }; };
