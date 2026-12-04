@@ -12,36 +12,36 @@
       "integrity": "sha512-/aSPKF+DAjUFfe/xEZl5V4T1R8UomhF4+RiKmEkNYjU/NwyOSiI8cb7//7Sxs7ijx+sIRFGRMDTJm2UwpX6YUQ=="
     },
     "@ours.network/tg-connector": {
-      "version": "2.1.2",
-      "integrity": "sha512-vup4qunSkbvvagQTZi5m3QfOkUTBCPUIba9hXr3FgISCcquTxDW/WrgVPJZeFI9FnGTd4TSJoHwfZNVva+oqww=="
+      "version": "2.1.3",
+      "integrity": "sha512-t4K7d2C3Sg2xRasREquoQVyU056ITAHNN7OlZ9cpSVsWrLIWhesgJFWbWLuGFU7C0EsRIehMmxyxzn4LIDFlxg=="
     },
     "@ours.network/cowork": {
-      "version": "2.0.5",
-      "integrity": "sha512-jDfCa8ySfj+cRCw95rK54SoeHnMRutQal4Jd5fQ7jzjA3jncPfZ/OpG4jY1lq9RdSHz2JPIiBl0/KyRQYp5jYQ=="
+      "version": "2.0.6",
+      "integrity": "sha512-EUS0YJNuCgDCIT9mn+v9WNtLkU0p/hPpfiJJdblv62VMtokXIwcgLTKyKcaGZk9NhKdFDtmQlq3ktJtS44PD2A=="
     },
     "@ours.network/messenger-server": {
-      "version": "2.1.1",
-      "integrity": "sha512-k8hUE+5Oc1QrrF01QQNZrjhs2AVIE7sZUu8UQjFqQlEw3+lVNmN14kkTG528pin7rtFwE2CEmB0uOTR8RrHAhQ=="
+      "version": "2.1.2",
+      "integrity": "sha512-k0qYvnH9NPr9AeZhSKF5DXfGGoNUtKiMG/LORX7kSrOKRCUeg58dYzgwIo9YcxIoaeiZD4EjpaRDpvAT0eSDQQ=="
     },
     "@ours.network/notifications": {
       "version": "1.1.0",
       "integrity": "sha512-vBfvMB8ttFzIeDZv9fVj7agtXIdg8b2m6ngTxYOXxl6R23+HIGybCzcLphirY+ITBAZ25jKOR5Z3DKCzwfa2OQ=="
     },
     "@ours.network/fleet": {
-      "version": "2.5.7",
-      "integrity": "sha512-bbaZCGOT8oy7PtFu5o13t7+VaSjCpwv52OGYBzvAaSNPB1wIZSBArxyUUFLPOGZxhwmva7rTVGP5daJ3Ut/lTA=="
+      "version": "2.5.8",
+      "integrity": "sha512-nmD0v5l4VqRheUTLhcdC9STx/EgOMLxxynlIgAcRvFz0yaSDqG5IzGc0NKIr35pfmmvLjbYrUFAKZSx8SXoAmg=="
     },
     "@ours.network/mcp": {
-      "version": "2.0.8",
-      "integrity": "sha512-tZ0fP87MvI9/EkzoyR+q5K9zpBPBBCcyMGX5t89jWuTkejVOFnu1cKNnmBcSOMAOYiOwXA7AYnSkqH8v+2/b6Q=="
+      "version": "2.0.9",
+      "integrity": "sha512-NoIMW0r8IKWdIxLuppFTupk1RaMPPm8uSowwhJTDobKiCBVxgwRRiXUv5GereHIxZlKy6EnN3Nv3wcQNDdzE5w=="
     },
     "@ours.network/codex": {
-      "version": "2.0.8",
-      "integrity": "sha512-5w2n1l0xerjsPgQ0A8RbGk1OwvAL2W6UPNvo1Kry8RxEx4tFp1AWpgdxIuNf90AVQUGRPfLdFRQnYD28joBoQQ=="
+      "version": "2.0.9",
+      "integrity": "sha512-eZut74tl948LVhjYStm6JWCfF7OPNWkQuiBSdFLr3DNKXO/sJN6+zmH0OBCmcolP1GOIZ8VFsSst3Q3mJLSs/w=="
     },
     "@ours.network/claude-code": {
-      "version": "2.0.8",
-      "integrity": "sha512-MY7nIU9FJeTE9piwWedpU/5irgRU1F6eYI9fwNXTZvSKylYmb4fZsFpOHQR5ACiPy+7hAYMjs/PQnZ2j+Bawzw=="
+      "version": "2.0.9",
+      "integrity": "sha512-KHOt3fuFxEzQ1yuftRX+/Ot6oplJy8jHQq0Xwa8UCea/T9+DzsU1MsBcOv3cfnQn3nNnrdys8/aGKRS7EewPgw=="
     },
     "@ours.network/daemon": {
       "version": "6.2.1",
