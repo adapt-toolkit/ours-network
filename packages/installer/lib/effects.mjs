@@ -1462,7 +1462,7 @@ export function networkEffects(effects) {
             await effects.run(process.execPath, [join(INSTALLER_ASSETS, 'scripts/build/build.mjs')], { stream: true, cwd: root, env: { OURS_BUILD_ROOT: root, OURS_SOURCE_ROOT: sourceRoot, OURS_BUILD_PACKAGES: selected.join(',') } });
           } finally { rmSync(sourceRoot, { recursive: true, force: true }); }
         } else {
-          writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: selectedDependencyOverrides(packages), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
+          writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: selectedDependencyOverrides(packages, manifest.release?.channel), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
         }
         await effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
         verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });

@@ -174,11 +174,11 @@ test('checkout policy matches the published release binding and resolves server/
   assert.equal(client.packages['@ours.network/daemon'], undefined);
 });
 
-test('selected local archives override obsolete transitive exact pins without weakening graph verification', async t => {
+test('consistent stable local archives resolve without ours dependency overrides', async t => {
   const root = mkdtempSync(join(tmpdir(), 'ours-selected-archive-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dependencies = {}, selected = {};
-  for (const [name, version, deps] of [['sdk', '6.2.1', {}], ['cli', '5.2.1', { '@ours.network/sdk': '6.1.0' }]]) {
+  for (const [name, version, deps] of [['sdk', '6.2.1', {}], ['cli', '5.2.1', { '@ours.network/sdk': '6.2.1' }]]) {
     const source = join(root, name); mkdirSync(source);
     const full = '@ours.network/' + name;
     writeFileSync(join(source, 'package.json'), JSON.stringify({ name: full, version, dependencies: deps }));
@@ -187,6 +187,8 @@ test('selected local archives override obsolete transitive exact pins without we
     selected[full] = { version, integrity: 'sha512-' + createHash('sha512').update(readFileSync(join(root, filename))).digest('base64') };
   }
   const { selectedDependencyOverrides } = await import('../assets/scripts/maintenance/release-graph.mjs');
+  assert.deepEqual(selectedDependencyOverrides(dependencies, 'stable'), {});
+  assert.deepEqual(selectedDependencyOverrides(dependencies, 'nightly'), { '@ours.network/sdk': '$@ours.network/sdk', '@ours.network/cli': '$@ours.network/cli' });
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'selected-archives', private: true, dependencies, overrides: selectedDependencyOverrides?.(dependencies) ?? {} }));
   execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: root, stdio: 'pipe' });
   const policy = { release: { schema: 1, channel: 'stable', installerVersion: '2.3.4', scope: 'host-cli', packages: selected }, packages: Object.fromEntries(Object.entries(selected).map(([name, p]) => [name, { type: 'npm', version: p.version }])) };
