@@ -166,6 +166,46 @@ class GateTest(unittest.TestCase):
                     self.assertTrue(any(edge["to"] == GHSA and edge.get("sha256") == digest
                                         for edge in result["aliases"]["edges"]))
 
+    def test_debian_xz_supplier_notes_preserve_alias_and_policy_requirements(self):
+        rows = [
+            ("GHSA-vhhh-g38j-pr8q", "ghsa_vhhh_g38j_pr8q_lzma2_encoder_data_corruption"),
+            ("GHSA-6237-3fq8-r2hg", "x86_filter_deadlock_and_data_corruption"),
+            ("GHSA-jvh7-x64f-69mg", "threaded_encoder_reinit_bugs"),
+        ]
+        for ghsa, anchor in rows:
+            supplier = "https://tukaani.org/xz/#_" + anchor
+            web = "https://github.com/tukaani-project/xz/security/advisories/" + ghsa
+            api = "https://api.github.com/repos/tukaani-project/xz/security-advisories/" + ghsa
+            osv = "https://api.osv.dev/v1/vulns/" + ghsa
+            bare = lambda url: f'<a href="{url}">{url}</a><br/>'
+            notes = bare(supplier) + bare(web)
+            repo = {"ghsa_id": ghsa, "state": "published", "html_url": web, "url": api,
+                    "cve_id": None, "identifiers": [{"type": "GHSA", "value": ghsa}]}
+            for severity, upstream, expected in [
+                ("UNKNOWN", repo, "pass"), ("CRITICAL", repo, "blocked"),
+                ("UNKNOWN", dict(repo, cve_id=KEV), "blocked"),
+                ("UNKNOWN", 403, "incomplete"), ("UNKNOWN", 404, "incomplete"),
+                ("UNKNOWN", dict(repo, state="draft"), "incomplete"),
+            ]:
+                with self.subTest(ghsa=ghsa, severity=severity, expected=expected):
+                    result, receipts, _ = self.debian_temp(
+                        ghsa + ": example", notes, fields={"Severity": severity},
+                        responses={api: upstream, osv: 404})
+                    self.assertEqual(gate.outcome([result], [])[0], expected)
+                    self.assertFalse(any(r["url"].startswith("https://tukaani.org/") for r in receipts))
+            for bad_notes, description in [
+                (bare(supplier), ghsa + ": example"),  # missing authoritative GHSA
+                (notes + bare(web), ghsa + ": example"),  # ambiguous duplicate
+                (notes.replace("tukaani.org/xz/", "tukaani.org.attacker.invalid/xz/"), ghsa + ": example"),
+                (notes.replace(supplier, supplier + "?alias=" + KEV), ghsa + ": example"),
+                (notes.replace("tukaani-project/xz/", "other/project/"), ghsa + ": example"),
+                (notes.replace(bare(supplier), "Alias: " + bare(supplier)), ghsa + ": example"),
+                (notes, "local issue"),
+            ]:
+                with self.subTest(ghsa=ghsa, bad_notes=bad_notes):
+                    result, _, _ = self.debian_temp(description, bad_notes, responses={api: repo, osv: 404})
+                    self.assertEqual(gate.outcome([result], [])[0], "incomplete")
+
     def test_debian_temp_requires_exact_source_and_unambiguous_identity(self):
         web = "https://github.com/seccomp/libseccomp/security/advisories/" + GHSA
         link = f'<a href="{web}">{web}</a><br/>'

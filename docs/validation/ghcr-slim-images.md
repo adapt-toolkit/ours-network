@@ -122,3 +122,10 @@ on the same daemon; skopeo requires explicit `--src-daemon-host` and
 source export and destination import against the same saved config identity. Production host configuration
 is unchanged. The retained OCI archive and original strict scan/promotion checks
 remain authoritative; the runner preflight does not replace them.
+
+Debian's generated temporary XZ issues also carry bare explanatory links to
+`tukaani.org/xz/#_...` beside the authoritative repository GHSA. These links
+supply no aliases and receive no policy exemption. They are recognized only
+with a leading GHSA and its unique matching `tukaani-project/xz` advisory;
+upstream identity, OSV/alias, KEV and severity checks still apply. Unknown,
+conflicting or malformed references keep the gate incomplete.

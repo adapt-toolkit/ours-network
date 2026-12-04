@@ -77,7 +77,8 @@ try {
   const beforeContainer = JSON.parse(execFileSync('docker', ['inspect', failedContainer], { encoding: 'utf8' }))[0];
   assert.equal(beforeContainer.State.ExitCode, 1);
   const record = { schema: 2, mode: 'docker', services: [...SERVER_SERVICES], root: retained, workDir, sourcesPath, project, instanceId: randomUUID(), port: 3050, coworkPort: 3052, messengerPort: 3053, uid: 12345, gid: 12345 };
-  const effects = realEffects({ env: process.env, out: console.log });
+  // This scenario deliberately rebuilds an unpublished fixture selection.
+  const effects = realEffects({ env: { ...process.env, OURS_BUILD_LOCALLY: '1' }, out: console.log });
   await effects.prepareInstallation(record, { runtimeOnly: true });
   assert.equal(fs.statSync(join(workDir, 'Dockerfile')).mode & 0o777, 0o600);
   const repaired = metadata(retainedTag);

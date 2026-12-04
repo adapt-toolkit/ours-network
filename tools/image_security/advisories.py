@@ -124,6 +124,7 @@ def debian_issue(raw, identifier):
         line += child.tail or ""
     lines.append((line.strip(), links))
     upstream = []
+    supplier_notes = False
     for line, links in lines:
         demand(not STRUCTURED_ID.match(line), "unrecognized Debian notes identifier")
         for link, label in links:
@@ -131,10 +132,19 @@ def debian_issue(raw, identifier):
             if match and line == label == link and len(links) == 1 and leading and match["ghsa"] == leading[1]:
                 upstream.append(match["repo"] + "/security-advisories/" + match["ghsa"])
             else:
-                demand(re.fullmatch(r"https://github\.com/" + REPO + r"/commit/[0-9a-f]{40}", link) or
+                # Debian also links the supplier's explanatory page alongside the
+                # required matching GHSA. It supplies no alias or policy exemption.
+                supplier_note = (leading and line == label == link and len(links) == 1 and
+                                 re.fullmatch(r"https://tukaani\.org/xz/#_[a-z0-9_]+", link))
+                supplier_notes = supplier_notes or bool(supplier_note)
+                demand(supplier_note or
+                       re.fullmatch(r"https://github\.com/" + REPO + r"/commit/[0-9a-f]{40}", link) or
                        re.fullmatch(r"https://lists\.gnu\.org/archive/html/[^/]+/[0-9-]+/msg[0-9]+\.html", link),
                        "unrecognized or ambiguous Debian issue reference")
     demand(len(upstream) == (1 if leading else 0), "Debian description lacks a matching unique advisory link")
+    if supplier_notes:
+        demand(upstream == ["tukaani-project/xz/security-advisories/" + leading[1]],
+               "supplier note does not match the upstream repository")
     return {"name": identifier, "description": description, "repository_advisory": upstream[0] if upstream else None}
 
 
