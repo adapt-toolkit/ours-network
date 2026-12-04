@@ -46,13 +46,19 @@ def main():
             run(['docker', 'image', 'save', '-o', str(root / 'anonymous.tar'), tag], env=env)
             gate.check_archive(root / 'anonymous.tar', candidate)
             # skopeo ignores Docker CLI contexts; prove its daemon transport shares this host.
-            run(['skopeo', 'copy', 'docker-daemon:' + tag, 'docker-archive:' + str(root / 'skopeo.tar')])
+            run(['skopeo', 'copy', '--src-daemon-host', os.environ['DOCKER_HOST'],
+                 'docker-daemon:' + tag, 'docker-archive:' + str(root / 'skopeo.tar')])
             gate.check_archive(root / 'skopeo.tar', candidate)
+            run(['skopeo', 'copy', '--dest-daemon-host', os.environ['DOCKER_HOST'],
+                 'docker-archive:' + str(root / 'skopeo.tar'), 'docker-daemon:' + tag + '-import'])
+            imported = gate.export_candidate(tag + '-import', 'linux/amd64', root)
+            gate.demand(imported == candidate, 'skopeo destination selected another config or daemon')
+            gate.check_archive(root / 'candidate.tar', imported)
             print(json.dumps({'driver': info['Driver'], 'config_id': candidate['id'],
                               'config_id_export_verified': True, 'fresh_config_same_daemon': True,
                               'skopeo_same_daemon': True}))
         finally:
-            subprocess.run(['docker', 'image', 'rm', tag], check=False, capture_output=True, timeout=60)
+            subprocess.run(['docker', 'image', 'rm', tag, tag + '-import'], check=False, capture_output=True, timeout=60)
 
 
 if __name__ == '__main__':

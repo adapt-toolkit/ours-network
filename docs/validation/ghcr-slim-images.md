@@ -116,7 +116,9 @@ an isolated, pinned Docker 29.8.1 classic overlay2 daemon. Before product builds
 `tools/image_security/check_store.py` builds a disposable scratch probe and
 verifies its exported config hash, platform, labels and ordered layer DiffIDs.
 It repeats archive verification under a fresh Docker config and through skopeo's
-Docker daemon transport. An explicit Unix DOCKER_HOST keeps every tool, including
-anonymous digest qualification, on the same daemon. Production host configuration
+Docker daemon transport. An explicit Unix DOCKER_HOST keeps Docker CLI and anonymous digest qualification
+on the same daemon; skopeo requires explicit `--src-daemon-host` and
+`--dest-daemon-host` flags for its daemon transports. The preflight checks both
+source export and destination import against the same saved config identity. Production host configuration
 is unchanged. The retained OCI archive and original strict scan/promotion checks
 remain authoritative; the runner preflight does not replace them.

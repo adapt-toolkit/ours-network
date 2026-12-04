@@ -5,6 +5,7 @@ import {createReadStream,readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {candidateManifest} from './oci-candidate.mjs';
+import {skopeoDaemonArgs} from './docker-daemon.mjs';
 import {readPlan} from './release-images.mjs';
 import {IMAGE_ROLES,IMAGE_TARGETS,IMAGE_REPOSITORIES} from '../packages/installer/lib/image-acquisition.mjs';
 const [command,planPath,ociPath,evidencePath,metadataPath]=process.argv.slice(2);
@@ -48,7 +49,7 @@ if(command==='inspect'){
  for(const row of ids)result[row.name]=await inspectArchive(row);
  console.log(JSON.stringify(result,null,2));
 }else if(command==='load'){
- for(const row of ids)run('skopeo',['copy','--override-os','linux','--override-arch','amd64',`oci-archive:${join(oci,row.name+'.tar')}`,`docker-daemon:${row.image}`]);
+ for(const row of ids)run('skopeo',['copy',...skopeoDaemonArgs('dest'),'--override-os','linux','--override-arch','amd64',`oci-archive:${join(oci,row.name+'.tar')}`,`docker-daemon:${row.image}`]);
 }else if(command==='restore'){
  const indexes=JSON.parse(readFileSync(metadataPath));
  mkdirSync(oci,{recursive:true});
@@ -57,7 +58,7 @@ if(command==='inspect'){
   if(!/^sha256:[a-f0-9]{64}$/.test(digest??''))throw Error('Invalid reused digest');
   const archive=`oci-archive:${join(oci,row.name+'.tar')}`;
   run('skopeo',['copy','--all','--preserve-digests',`docker://${IMAGE_REPOSITORIES[row.target]}@${digest}`,archive]);
-  run('skopeo',['copy','--override-os','linux','--override-arch','amd64',archive,`docker-daemon:${row.image}`]);
+  run('skopeo',['copy',...skopeoDaemonArgs('dest'),'--override-os','linux','--override-arch','amd64',archive,`docker-daemon:${row.image}`]);
  }
 }else if(command==='scan'){
  let failed=false;
