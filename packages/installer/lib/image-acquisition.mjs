@@ -145,8 +145,49 @@ export async function verifyImagePair(effects, record, refs) {
   if (!isDeepStrictEqual(reports[0], reports[1])) throw new Error('Published runtime and maintenance images do not share one build');
 }
 
+/** Display aliases are local conveniences; acquisition and verification always use digests. */
+export function readableImageTag(entry, target) {
+  validateEntry(entry);
+  if (!IMAGE_TARGETS.includes(target) || !/^\d+\.\d+\.\d+(?:-nightly\.\d+)?$/.test(entry.installerVersion))
+    throw new Error('Invalid image display version or target');
+  return `ours-${target}:${entry.installerVersion}-${entry.role}`;
+}
+
+/** Resolve published execution references from the retained exact source selection.
+ * Local builds and legacy installations keep their installation-scoped names.
+ */
+export function installedImage(record, target) {
+  if (!IMAGE_TARGETS.includes(target) || !record.root || !record.sourcesPath || !existsSync(record.sourcesPath))
+    return `${record.project}:${target}`;
+  // During interrupted activation the candidate runtime may already have moved.
+  const runtime = record.workDir && !existsSync(record.workDir) && basename(record.root).startsWith('.build-')
+    ? join(dirname(record.root), 'runtime') : record.workDir;
+  if (runtime && existsSync(join(runtime, '.local-image-build'))) return `${record.project}:${target}`;
+  const entry = readGenerations(record.root)[policyHash(readFileSync(record.sourcesPath))];
+  return entry ? readableImageTag(entry, target) : `${record.project}:${target}`;
+}
+
+/** Retire only old aliases pointing to the verified replacement, without force. */
+export async function retireProjectImageTags(effects, record) {
+  for (const target of IMAGE_TARGETS) {
+    const old = `${record.project}:${target}`, current = installedImage(record, target);
+    if (old === current) continue;
+    const inspect = async ref => {
+      const result = await runContainer(effects, record, ['image', 'inspect', ref], {allowCodes:[1]});
+      return result.code === 0 ? JSON.parse(result.stdout)[0] : null;
+    };
+    const before = await inspect(old);
+    if (!before) continue;
+    const after = await inspect(current);
+    if (!after || after.Id !== before.Id) continue;
+    // Docker will refuse removing the last name of an in-use image; never force.
+    await runContainer(effects, record, ['image', 'rm', old], {allowCodes:[1]});
+  }
+}
+
 /** Pull each image by its published index digest and name it for this installation project. */
 export async function pullServerImages(effects, record, entry, { project = record.project } = {}) {
+  const displayTags = Object.fromEntries(IMAGE_TARGETS.map(target => [target, readableImageTag(entry, target)]));
   for (const target of IMAGE_TARGETS) {
     const published = entry[target], ref = `${published.repository}@${published.index}`;
     effects.out?.(`Downloading the published ${target} image (${published.repository.replace(/^docker\.io\//, '')})…`);
@@ -163,4 +204,8 @@ export async function pullServerImages(effects, record, entry, { project = recor
     await runContainer(effects, record, ['tag', ref, `${project}:${target}`]);
   }
   await verifyImagePair(effects, record, IMAGE_TARGETS.map(target => `${project}:${target}`));
+  // Publish readable aliases only after both exact images pass the pair check.
+  // These shared display aliases are not installation-owned cleanup targets.
+  for (const target of IMAGE_TARGETS)
+    await runContainer(effects, record, ['tag', `${entry[target].repository}@${entry[target].index}`, displayTags[target]]);
 }

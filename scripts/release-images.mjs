@@ -54,6 +54,9 @@ const labels = (plan, role) => ({
   'network.ours.channel': plan.channel,
   'network.ours.role': role,
   'network.ours.policy-sha256': policyHash(Buffer.from(plan.policies[role])),
+  ...Object.fromEntries(Object.entries(JSON.parse(plan.policies[role]).packages)
+    .filter(([name]) => name.startsWith('@ours.network/'))
+    .map(([name, source]) => [`network.ours.package.${name.slice('@ours.network/'.length)}.version`, source.version])),
 });
 
 /** Stage each role's context with the host's own helper and describe one bake build. */

@@ -1,3 +1,4 @@
+import { installedImage } from './image-acquisition.mjs';
 import * as fs from 'node:fs';
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -73,7 +74,7 @@ export async function validateDockerState(record, effects) {
   const definition = {
     services: {
       'state-operation': {
-        image: `${record.project}:maintenance`, platform: 'linux/amd64',
+        image: installedImage(record, 'maintenance'), platform: 'linux/amd64',
         user: `${record.uid ?? 1000}:${record.gid ?? 1000}`,
         network_mode: 'none', read_only: true, cap_drop: ['ALL'],
         security_opt: ['no-new-privileges:true'], tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777'],

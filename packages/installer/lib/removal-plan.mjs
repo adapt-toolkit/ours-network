@@ -1,3 +1,4 @@
+import { readableProject } from './project-names.mjs';
 // Complete removal of Ours from this computer — the pure half.
 //
 // Discovery reads the machine (lib/removal.mjs); everything here decides, from
@@ -34,7 +35,7 @@ export const CODEX_PLUGIN = 'ours@ours-codex-marketplace';
 export const CODEX_MARKETPLACE = 'ours-codex-marketplace';
 export const FLEET_UNITS = ['ours-fleet.service', 'ours-fleet-web.service', 'ours-fleet-watchdogs.service', 'ours-fleet-native-codex.service'];
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const PROJECT = /^ours-[a-z0-9]+$/;
+const PROJECT = /^ours-[a-z0-9]+(?:-[0-9]+)?$/;
 const GENERATION = /^[0-9a-f]{16}$/;
 
 export const GROUPS = {
@@ -77,6 +78,7 @@ export function unsafeTreeReason(path, { home, stat, realpath, uid, privateTree 
 export function journalInstallation(record) {
   return {
     root: record.root, instanceId: record.instanceId, project: record.project, mode: record.mode,
+    ...(record.projectNaming === 1 ? { projectNaming: 1 } : {}),
     ...(record.containerEngine ? { containerEngine: record.containerEngine } : {}),
     ...(record.containerBinding ? { containerBinding: record.containerBinding } : {}),
     ...(record.product ? { product: record.product } : {}),
@@ -100,6 +102,10 @@ export function ownedContainer(value, { root, project }) {
 }
 
 /** The Compose project a managed root was created with; binds a recorded root to its project. */
+export const validProjectIdentity = item => item.projectNaming === 1
+  ? item.mode === 'docker' && readableProject(item.project)
+  : item.projectNaming === undefined && item.project === projectForRoot(item.root);
+
 export const projectForRoot = root => `ours-${createHash('sha256').update(root).digest('hex').slice(0, 16)}`;
 
 /**
@@ -130,14 +136,14 @@ export function validateJournal(value, { home }) {
   if (!Array.isArray(value.installations) || !Array.isArray(value.clientInstanceIds) || !Array.isArray(value.generations)) fail('lists');
   for (const item of value.installations) {
     if (!item || typeof item.root !== 'string' || !isAbsolute(item.root) || resolve(item.root) !== item.root
-      || !UUID.test(item.instanceId ?? '') || !PROJECT.test(item.project ?? '') || item.project !== projectForRoot(item.root) || !['docker', 'packages'].includes(item.mode)
+      || !UUID.test(item.instanceId ?? '') || !PROJECT.test(item.project ?? '') || !validProjectIdentity(item) || !['docker', 'packages'].includes(item.mode)
       || !Array.isArray(item.candidateProjects ?? []) || (item.candidateProjects ?? []).some(p => !/^ours-build[0-9a-f]{32}$/.test(p))) fail('installation identity');
     if (item.images !== undefined) {
       const projects = [item.project, ...(item.candidateProjects ?? [])];
       if (!item.images || typeof item.images !== 'object' || Array.isArray(item.images)
         || Object.entries(item.images).some(([tag, id]) => !projects.some(p => IMAGE_TARGETS.some(t => tag === `${p}:${t}`)) || !IMAGE_ID.test(id))) fail('image identity');
     }
-    if (Object.keys(item).some(key => !['root', 'instanceId', 'project', 'mode', 'containerEngine', 'containerBinding', 'product', 'candidateProjects', 'images'].includes(key))) fail('installation field');
+    if (Object.keys(item).some(key => !['root', 'instanceId', 'project', 'projectNaming', 'mode', 'containerEngine', 'containerBinding', 'product', 'candidateProjects', 'images'].includes(key))) fail('installation field');
     try { validateContainerEngine(item); } catch { fail('container engine'); }
     if (item.product !== undefined && !PRODUCTS.includes(item.product)) fail('product');
   }

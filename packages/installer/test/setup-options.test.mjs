@@ -86,7 +86,7 @@ function interactiveFixture({ existing = null, lines = {}, selections = {}, chos
     multiselect: async (question, choices, fallback) => {
       assert.equal(events.at(-1)?.[0], 'out');
       questions.push([question, fallback, 'multiselect', choices]); events.push(['multiselect', question]);
-      return chosenIntegrations ?? fallback;
+      return question === 'Which optional components should be enabled?' ? fallback : chosenIntegrations ?? fallback;
     },
     askLine: async (question, fallback) => { questions.push([question, fallback, 'text']); events.push(['text', question]); return Object.hasOwn(lines, question) ? lines[question] : question === 'Name: ' ? 'Taylor' : question === 'Surname: ' ? 'Example' : fallback; },
     ask: async (question, fallback) => {
@@ -104,7 +104,7 @@ test('recommended wizard flow uses menus and multiselect, collects local usernam
   assert.equal(options.stateDir, '/home/fixture/.ours-install'); assert.equal(options.identityName, `taylor@${defaultHostname()}`);
   assert.deepEqual(options.integrations, ['codex', 'fleet']); assert.deepEqual(options.explicitPorts, []);
   assert.deepEqual(f.questions.filter(row => row[2] === 'text').map(row => row[0]), ['Local username: ', 'Name: ', 'Surname: ', 'Host / machine name (optional): ']);
-  assert.equal(f.questions.filter(row => row[2] === 'multiselect').length, 1);
+  assert.equal(f.questions.filter(row => row[2] === 'multiselect').length, 2);
   assert.equal(options.fleetSettingsPath, undefined);
   assert(f.output.some(line => line.includes('keeps its programs and data')));
   assert.equal(f.questions.at(-1)[0], 'Continue with this setup?');

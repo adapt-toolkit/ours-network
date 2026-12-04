@@ -1,3 +1,4 @@
+import { collectOptionalComponents, validateOptionalComponents } from './optional-components.mjs';
 import { hostname } from 'node:os';
 import { serverBase } from './gateway.mjs';
 import { join, resolve } from 'node:path';
@@ -9,7 +10,7 @@ import { heading, info, warn } from './ui.mjs';
 const scopes = ['all', 'server', 'client'];
 const integrations = ['codex', 'claude-code', 'fleet'];
 const valueFlags = new Map(Object.entries({
-  '--container-engine': 'containerEngine', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
+  '--optional-components': 'optionalComponents', '--container-engine': 'containerEngine', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
   '--username': 'localUsername', '--name': 'name', '--surname': 'surname', '--hostname': 'hostname',
   '--identity-name': 'identityName', '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
   '--config': 'config', '--sources': 'sources', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
@@ -37,6 +38,10 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
   if (!['install', 'update'].includes(options.operation)) throw new Error('Operation must be install or update');
   const server = options.scope !== 'client';
   const client = options.scope !== 'server';
+  if (options.optionalComponents !== undefined) {
+    options.optionalComponents = validateOptionalComponents(options.optionalComponents);
+    if (!server || options.product === PLUGIN_ONLY) throw new Error('--optional-components requires a workspace server installation');
+  }
   const suppliedHuman = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
   if (suppliedHuman) {
     for (const key of ['localUsername', 'name', 'surname']) if (!nonempty(options[key])) throw new Error(`Missing human profile option: ${key}`);
@@ -162,7 +167,7 @@ export function parseSetupArgs(argv, { home, validate = true } = {}) {
     const value = equal < 0 ? argv[++i] : arg.slice(equal + 1);
     if (!nonempty(value) || value.startsWith('--')) throw new Error(`${flag} requires a value`);
     const key = valueFlags.get(flag);
-    if (key === 'integrations') put(key, value === 'none' ? [] : value.split(',').map(item => item.trim()));
+    if (key === 'integrations' || key === 'optionalComponents') put(key, value === 'none' ? [] : value.split(',').map(item => item.trim()));
     else if (key === 'fleetTaskWorkflowAgents') put(key, value.split(',').map(item => item.trim()));
     else if (Object.hasOwn(defaults, key)) {
       if (!/^[1-9]\d*$/.test(value)) throw new Error(`${flag} requires an integer port`);
@@ -262,6 +267,7 @@ async function recommendedSetup(effects, options, fleetRequired) {
     options.compatible ??= await effects.ask('Update now and keep a recovery backup?', true);
     if (!options.compatible) throw new Error('Update cancelled; nothing was changed');
   }
+  await collectOptionalComponents(effects, options, existing);
   return validateSetupOptions(expandPaths(options, effects.home), { interactive: true });
 }
 
@@ -378,6 +384,7 @@ export async function collectSetupOptions(effects, presets = {}) {
     const sources = await effects.askLine('Source policy override file (optional): ', '');
     if (sources.trim()) options.sources = sources;
   }
+  await collectOptionalComponents(effects, options, existing);
   const validated = validateSetupOptions(expandPaths(options, effects.home), { interactive: true });
   const scopeLabel = scopeChoices.find(choice => choice.value === validated.scope).label;
   effects.out(info(`Setup: ${scopeLabel}; ${validated.operation}${validated.mode ? ` using ${validated.mode === 'packages' ? 'native packages' : validated.containerEngine === 'podman' ? 'Podman' : 'Docker'} in ${validated.stateDir}` : ` from ${validated.config}`}; integrations: ${validated.integrations?.join(', ') || 'none'}. Nothing changes until you continue.`));

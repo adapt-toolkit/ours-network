@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateImagesManifest, readPackagedImages, selectServerImages, generationEntry, readGenerations, rememberGeneration, pruneGenerations,
-  pullServerImages, policyBytes, policyHash, imagesRoot, IMAGE_REPOSITORIES } from '../lib/image-acquisition.mjs';
+  pullServerImages, readableImageTag, installedImage, retireProjectImageTags, policyBytes, policyHash, imagesRoot, IMAGE_REPOSITORIES } from '../lib/image-acquisition.mjs';
 
 const d = c => 'sha256:' + c.repeat(64);
 const h = c => c.repeat(64);
@@ -124,7 +124,8 @@ test('pull is digest-bound, platform-pinned, verified, tagged for the project an
   assert.deepEqual(calls.filter(a => a[0] === 'pull'), [
     ['pull', '--platform', 'linux/amd64', `${IMAGE_REPOSITORIES.runtime}@${entry.runtime.index}`],
     ['pull', '--platform', 'linux/amd64', `${IMAGE_REPOSITORIES.maintenance}@${entry.maintenance.index}`]]);
-  assert.deepEqual(calls.filter(a => a[0] === 'tag').map(a => a.at(-1)), ['ours-abc:runtime', 'ours-abc:maintenance']);
+  assert.deepEqual(calls.filter(a => a[0] === 'tag').map(a => a.at(-1)), ['ours-abc:runtime', 'ours-abc:maintenance', 'ours-runtime:2.2.0-server', 'ours-maintenance:2.2.0-server']);
+  assert.ok(calls.findIndex(a => a[0] === 'tag' && a.at(-1) === 'ours-runtime:2.2.0-server') > calls.findLastIndex(a => a[0] === 'run'));
   const runs = calls.filter(a => a[0] === 'run');
   assert.deepEqual(runs.map(a => a[a.indexOf('--entrypoint') + 2]), ['ours-abc:runtime', 'ours-abc:maintenance']);
   for (const run of runs) for (const flag of ['--read-only', '--cap-drop']) assert.ok(run.includes(flag));
@@ -141,8 +142,9 @@ test('pull refuses a mismatched digest, missing build label or a split runtime/m
     assert.equal(calls.some(a => a[0] === 'tag'), false);
   }
   let n = 0;
-  const { effects } = engine({ pair: () => JSON.stringify({ 'package-lock.json': String(n++) }) });
+  const { effects, calls } = engine({ pair: () => JSON.stringify({ 'package-lock.json': String(n++) }) });
   await assert.rejects(pullServerImages(effects, record, entry), /do not share one build/);
+  assert.ok(!calls.some(a => a[0] === 'tag' && a.at(-1).startsWith('ours-runtime:')));
 });
 
 test('a containerd image store naming the image by its index digest is accepted; Podman names are normalized', async () => {
@@ -174,4 +176,53 @@ test('GHCR is the publication default; exact legacy repositories remain valid fo
   assert.equal(validateImagesManifest(old, release), old);
   old.variants.server.runtime.repository = 'ghcr.io/untrusted/ours-runtime';
   assert.throws(() => validateImagesManifest(old, release), /Invalid image descriptor/);
+});
+
+test('readable local aliases distinguish releases, channels and deployment roles', () => {
+  assert.equal(readableImageTag(generationEntry(manifest(), 'server'), 'runtime'), 'ours-runtime:2.2.0-server');
+  assert.equal(readableImageTag(generationEntry(manifest({channel:'nightly', installerVersion:'2.3.2-nightly.4'}), 'daemon'), 'maintenance'), 'ours-maintenance:2.3.2-nightly.4-daemon');
+  assert.throws(() => readableImageTag(generationEntry(manifest({installerVersion:'../../bad'}), 'server'), 'runtime'));
+  assert.throws(() => readableImageTag(generationEntry(manifest(), 'server'), 'unknown'));
+});
+
+
+test('published execution references follow the retained selection; local and legacy builds keep their tags', t => {
+  const root = fixture(t), sourcesPath = join(root, 'sources.json'), workDir = join(root, 'runtime');
+  mkdirSync(workDir);
+  writeFileSync(sourcesPath, policyBytes({packages:{v:1}}));
+  const record = {root, sourcesPath, workDir, project:'ours-abc'};
+  assert.equal(installedImage(record,'runtime'),'ours-abc:runtime');
+  rememberGeneration(root,policyHash(readFileSync(sourcesPath)),generationEntry(manifest(),'server'));
+  assert.equal(installedImage(record,'runtime'),'ours-runtime:2.2.0-server');
+  assert.equal(installedImage(record,'maintenance'),'ours-maintenance:2.2.0-server');
+  writeFileSync(join(workDir,'.local-image-build'),'local\n');
+  assert.equal(installedImage(record,'runtime'),'ours-abc:runtime');
+  rmSync(join(workDir,'.local-image-build'));
+  writeFileSync(sourcesPath,policyBytes({packages:{v:2}}));
+  rememberGeneration(root,policyHash(readFileSync(sourcesPath)),generationEntry(manifest({installerVersion:'2.3.1'}),'server'));
+  assert.equal(installedImage(record,'runtime'),'ours-runtime:2.3.1-server');
+});
+
+test('retiring old project aliases requires an identical surviving named image and never forces deletion', async t => {
+  const root=fixture(t),sourcesPath=join(root,'sources.json');writeFileSync(sourcesPath,'{}');
+  rememberGeneration(root,policyHash(readFileSync(sourcesPath)),generationEntry(manifest(),'server'));
+  const record={root,sourcesPath,project:'ours-abc'};
+  const calls=[];
+  const effects={env:{},run:async(bin,args)=>{
+    calls.push(args);
+    if(args[1]==='inspect')return {code:0,stdout:JSON.stringify([{Id:args[2]==='ours-abc:maintenance'?d('9'):d('2')}])};
+    return {code:0,stdout:''};
+  }};
+  await retireProjectImageTags(effects,record);
+  assert.deepEqual(calls.filter(a=>a[1]==='rm'),[['image','rm','ours-abc:runtime']]);
+});
+
+
+test('an activated local candidate does not switch back to a published alias during recovery', t => {
+  const root=fixture(t),candidateRoot=join(root,'.build-test'),workDir=join(candidateRoot,'runtime');
+  mkdirSync(candidateRoot);mkdirSync(join(root,'runtime'));
+  const sourcesPath=join(candidateRoot,'sources.json');writeFileSync(sourcesPath,'{}');
+  rememberGeneration(candidateRoot,policyHash(readFileSync(sourcesPath)),generationEntry(manifest(),'server'));
+  writeFileSync(join(root,'runtime','.local-image-build'),'local\n');
+  assert.equal(installedImage({root:candidateRoot,workDir,sourcesPath,project:'ours-buildtest'},'maintenance'),'ours-buildtest:maintenance');
 });

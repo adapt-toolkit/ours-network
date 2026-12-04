@@ -1,3 +1,5 @@
+import { validateOptionalComponents, telegramEnabled } from './optional-components.mjs';
+import { selectProjectName } from './project-names.mjs';
 import { selectServerPorts } from './server-ports.mjs';
 import { qualifyPodman } from './podman-preflight.mjs';
 import { engineName, bindPodman, runContainer, nativeBuildCommands } from './container-engine.mjs';
@@ -38,7 +40,7 @@ import { isPluginOnly, serverRole, pluginOnlyCompose, PLUGIN_ONLY_COMPOSE } from
 import { OWNERS_FILE, OWNED_IMAGES_FILE, addOwner, ownedImagesRecord, changedImages } from './ownership.mjs';
 import { IMAGE_TARGETS } from './removal-plan.mjs';
 import { copyDockerAssets, writeMaintenancePackage } from './docker-context.mjs';
-import { readPackagedImages, selectServerImages, pullServerImages, rememberGeneration, pruneGenerations, policyBytes, policyHash } from './image-acquisition.mjs';
+import { readPackagedImages, selectServerImages, pullServerImages, installedImage, retireProjectImageTags, rememberGeneration, pruneGenerations, policyBytes, policyHash } from './image-acquisition.mjs';
 import { BASE_RECORDS, CONTEXT, readBuildRecords, equalBuildRecords, initializeBuildMarker } from '../assets/scripts/maintenance/build-context.mjs';
 import { selectedDependencyOverrides, hostCliPolicy, releaseBinding, verifyReleaseGraph, verifyRuntimeRelease } from '../assets/scripts/maintenance/release-graph.mjs';
 
@@ -596,8 +598,8 @@ export function networkEffects(effects) {
   };
   const baseEnv = (record) => ({
     OURS_DAEMON_ID: record.instanceId,
-    OURS_IMAGE: `${record.project}:runtime`,
-    OURS_MAINTENANCE_IMAGE: `${record.project}:maintenance`,
+    OURS_IMAGE: installedImage(record, 'runtime'),
+    OURS_MAINTENANCE_IMAGE: installedImage(record, 'maintenance'),
     OURS_UID: String(record.uid ?? 1000), OURS_GID: String(record.gid ?? 1000),
     OURS_HOST_PORT: String(record.port ?? 3050),
     OURS_COWORK_PORT: String(record.coworkPort ?? 3052),
@@ -732,18 +734,18 @@ export function networkEffects(effects) {
         return version;
       });
     },
-    newInstallation(root, mode, { containerEngine, product } = {}) {
+    newInstallation(root, mode, { containerEngine, product, optionalComponents = [] } = {}) {
       if (existsSync(root)) {
         privateDirectory(root);
         if (readdirSync(root).some(name => name !== '.operation.lock')) throw new Error('Installation root is not empty and has no selection record');
       }
       const instanceId = env.OURS_DAEMON_ID || randomUUID();
       if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(instanceId)) throw new Error('OURS_DAEMON_ID must be a lowercase UUID');
-      const project = `ours-${createHash('sha256').update(root).digest('hex').slice(0, 16)}`;
+      const project = mode === 'docker' ? (isPluginOnly(product ?? 'workspace') ? 'ours-tools' : 'ours-workspace') : `ours-${createHash('sha256').update(root).digest('hex').slice(0, 16)}`;
       if (isPluginOnly(product ?? 'workspace') && mode !== 'docker') throw new Error('Collaboration tools for existing agent apps run in Docker or Podman');
-      const services = isPluginOnly(product ?? 'workspace') ? ['daemon'] : [...SERVER_SERVICES, ...(mode === 'docker' ? ['gateway'] : [])];
+      const services = isPluginOnly(product ?? 'workspace') ? ['daemon'] : [...SERVER_SERVICES.filter(name => name !== 'telegram' || validateOptionalComponents(optionalComponents).includes(name)), ...(mode === 'docker' ? ['gateway'] : [])];
       const gateway = mode === 'docker' && !isPluginOnly(product ?? 'workspace');
-      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), instanceId, project, workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
+      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
     },
     async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, identityName, explicitPorts } = {}) {
       if (!existing && operation === 'install' && Number.isInteger(record.port)) selectServerPorts(record, portTakenSync, explicitPorts, effects.out);
@@ -821,6 +823,7 @@ export function networkEffects(effects) {
     async initializeSelection(record, manifest) {
       if (typeof manifest === 'string') manifest = JSON.parse(readFileSync(manifest, 'utf8'));
       selectSourcePackages(manifest, serverRole(record));
+      if (record.mode === 'docker' && record.projectNaming === 1) record.project = await selectProjectName(effects, record);
       const bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
       ensurePrivateDirectory(record.root);
       for (const path of [join(record.root, 'storage'), installationPaths(record).state, installationPaths(record).daemon]) ensurePrivateDirectory(path);
@@ -830,7 +833,7 @@ export function networkEffects(effects) {
     async qualifyDockerRuntime(record) { return qualifyDockerRuntime(record, effects); },
     /** Name this project's runtime and maintenance images: published digests, else an explicit local build. */
     async acquireServerImages(record, { rebuild = false } = {}) {
-      const present = async target => (await container(record, ['image', 'inspect', `${record.project}:${target}`], { allowCodes: [1] })).code === 0;
+      const present = async target => (await container(record, ['image', 'inspect', installedImage(record, target)], { allowCodes: [1] })).code === 0;
       if (!rebuild && await present('runtime') && await present('maintenance')) return;
       const role = serverRole(record), policy = effects.packagedSourcePolicy();
       const packaged = readPackagedImages(releaseBinding(policy));
@@ -840,8 +843,10 @@ export function networkEffects(effects) {
         await pullServerImages(effects, record, plan.entry);
         // Retained before its sources.json is switched in, so repair finds the same generation.
         if (plan.remember) rememberGeneration(record.root, plan.hash, plan.entry);
+        rmSync(join(record.workDir, '.local-image-build'), {force:true});
         return;
       }
+      atomicWriteConfig(join(record.workDir, '.local-image-build'), 'local\n');
       effects.out?.(`Building the server images locally: ${plan.reason}.`);
       const build = { stream: true, env: { BUILDKIT_PROGRESS: 'plain' } };
       if (rebuild || !await present('runtime')) await compose(record, ['build', 'daemon'], build);
@@ -868,7 +873,8 @@ export function networkEffects(effects) {
         ['messenger-server', ['capabilities'], 'messenger.gateway-prefix-v1'],
         ['tg-connector', ['capabilities'], 'telegram.gateway-listener-v1'],
       ]) {
-        const probe = await container(record, ['run', '--rm', '--network', 'none', '--read-only', '--entrypoint', 'node', `${record.project}:runtime`, `/opt/ours/node_modules/@ours.network/${name}/dist/cli.js`, ...args]);
+        if (name === 'tg-connector' && !telegramEnabled(record)) continue;
+        const probe = await container(record, ['run', '--rm', '--network', 'none', '--read-only', '--entrypoint', 'node', installedImage(record, 'runtime'), `/opt/ours/node_modules/@ours.network/${name}/dist/cli.js`, ...args]);
         let value; try { value = JSON.parse(probe.stdout); } catch {}
         const capabilities = value?.result?.capabilities ?? value?.capabilities;
         if (!Array.isArray(capabilities) || !capabilities.includes(capability))
@@ -951,7 +957,7 @@ export function networkEffects(effects) {
       const root = mkdtempSync(join(record.root, '.build-'));
       const candidate = { ...record, root, workDir: join(root, 'runtime'), sourcesPath: join(root, 'sources.json'),
         configPath: installationPaths({ schema: 2, root }).config,
-        project: `ours-build${randomUUID().replaceAll('-', '')}`,
+        project: `ours-build${randomUUID().replaceAll('-', '')}`, projectNaming: undefined,
         sourcePolicyHash: args.sources ? effects.sourcePolicyHash(args.sources) : undefined };
       try {
         writePrivateNew(candidate.sourcesPath, sources);
@@ -980,7 +986,7 @@ export function networkEffects(effects) {
     },
     async copyDockerBuildRecords(record, directory) {
       // Inspect immutable image metadata; never reinterpret a failed context copy as legacy.
-      const label = (await container(record, ['image', 'inspect', '--format', '{{ index .Config.Labels "network.ours.build-context" }}', `${record.project}:runtime`])).stdout.trim();
+      const label = (await container(record, ['image', 'inspect', '--format', '{{ index .Config.Labels "network.ours.build-context" }}', installedImage(record, 'runtime')])).stdout.trim();
       if (!['', '<no value>', '1'].includes(label)) throw new Error('Unsupported image build-context schema');
       const names = [...BASE_RECORDS, ...(label === '1' ? [CONTEXT] : [])];
       const stage = mkdtempSync(join(directory, '.records-'));
@@ -991,12 +997,12 @@ export function networkEffects(effects) {
       const [value] = stale.code === 0 ? (() => { try { return JSON.parse(stale.stdout); } catch { return []; } })() : [];
       if (value) {
         const helper = value?.State?.Running === false && JSON.stringify(value?.Config?.Entrypoint) === JSON.stringify(['/bin/true'])
-          && value?.Config?.Image === `${record.project}:runtime`;
+          && [installedImage(record, 'runtime'), `${record.project}:runtime`].includes(value?.Config?.Image);
         if (!helper) throw new Error(`A container named ${name} exists and is not this installer's stopped build-record helper; remove or rename it, then run the installer again`);
         await container(record, ['rm', name]);
       }
       try {
-        await container(record, ['create', '--name', name, '--entrypoint', '/bin/true', `${record.project}:runtime`]);
+        await container(record, ['create', '--name', name, '--entrypoint', '/bin/true', installedImage(record, 'runtime')]);
         created = true;
         for (const file of names) {
           await container(record, ['cp', `${name}:/opt/ours/${file}`, join(stage, file)]);
@@ -1045,7 +1051,7 @@ export function networkEffects(effects) {
       const command = [operation, 'server', ...(compatible ? ['--compatible'] : [])];
       if (record.mode === 'docker') {
         await compose({ ...record, workDir: candidate.workDir }, ['run', '--rm', '--no-deps', '-T', 'state-operation', ...command], {
-          env: { OURS_MAINTENANCE_IMAGE: `${candidate.project}:maintenance`, OURS_STATE_DOMAIN: 'server', OURS_LIVE_ROOT: '/storage/state' },
+          env: { OURS_MAINTENANCE_IMAGE: installedImage(candidate, 'maintenance'), OURS_STATE_DOMAIN: 'server', OURS_LIVE_ROOT: '/storage/state' },
         });
       } else {
         const paths = installationPaths(record);
@@ -1083,13 +1089,14 @@ export function networkEffects(effects) {
       const helper = readFileSync(join(INSTALLER_ASSETS, 'scripts/maintenance/recover-notifications.mjs'), 'utf8')
         .replace("'./state-operation.mjs'", JSON.stringify(module));
       const result = await compose({ ...record, workDir: active }, ['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'state-operation', '--input-type=module', '-e', helper], {
-        input, env: { OURS_MAINTENANCE_IMAGE: `${candidate.project}:maintenance`, OURS_STATE_DOMAIN: 'server', OURS_LIVE_ROOT: '/storage/state' },
+        input, env: { OURS_MAINTENANCE_IMAGE: installedImage(candidate, 'maintenance'), OURS_STATE_DOMAIN: 'server', OURS_LIVE_ROOT: '/storage/state' },
       });
       const recovered = JSON.parse(result.stdout);
       if (!recovered || Object.keys(recovered).join(',') !== 'stateUpdated' || typeof recovered.stateUpdated !== 'boolean') throw new Error('Invalid Notifications recovery result');
       return recovered.stateUpdated;
     },
     async publishServerBuild(record, candidate) {
+      const candidateImages = Object.fromEntries(['runtime', 'maintenance'].map(target => [target, installedImage(candidate, target)]));
       const previous = join(candidate.root, 'previous-runtime');
       const built = {};
       if (record.mode === 'docker') {
@@ -1099,8 +1106,8 @@ export function networkEffects(effects) {
           const retained = `${candidate.project}:previous-${target}`;
           const found = await container(record, ['image', 'inspect', retained], { allowCodes: [1] });
           if (found.code !== 0) {
-            const current = await container(record, ['image', 'inspect', `${record.project}:${target}`], { allowCodes: [1] });
-            if (current.code === 0) await container(record, ['tag', `${record.project}:${target}`, retained]);
+            const current = await container(record, ['image', 'inspect', installedImage(record, target)], { allowCodes: [1] });
+            if (current.code === 0) await container(record, ['tag', installedImage(record, target), retained]);
           }
           // A retained copy is proven only when the image it copies already was.
           const tag = `${record.project}:${target}`;
@@ -1124,7 +1131,9 @@ export function networkEffects(effects) {
       } else privateDirectory(record.workDir);
       if (record.mode === 'docker') {
         for (const target of ['runtime', 'maintenance']) {
-          await container(candidate, ['tag', `${candidate.project}:${target}`, `${record.project}:${target}`]);
+          // Keep the legacy publication checkpoint retryable; retire this alias
+          // only after the new version is running and readiness has passed.
+          await container(candidate, ['tag', candidateImages[target], `${record.project}:${target}`]);
         }
       }
       const previousPolicy = policyHash(readFileSync(record.sourcesPath));
@@ -1138,7 +1147,7 @@ export function networkEffects(effects) {
       const images = {};
       for (const target of targets) {
         const tag = `${record.project}:${target}`;
-        const found = await container(record, ['image', 'inspect', '--format', '{{.Id}}', tag], { allowCodes: [1] });
+        const found = await container(record, ['image', 'inspect', '--format', '{{.Id}}', installedImage(record, target)], { allowCodes: [1] });
         if (found.code === 0 && /^sha256:[0-9a-f]{64}$/.test(found.stdout.trim())) images[tag] = found.stdout.trim();
       }
       return images;
@@ -1280,6 +1289,13 @@ export function networkEffects(effects) {
       }
       await nativeLifecycle(record, 'retire', record.services, { effects, localEnv, ownerCommand, bin });
     },
+    async serverRemoveServices(record, selected) {
+      if (record.mode === 'docker') {
+        await effects.serverLifecycle(record, 'stop', selected);
+        await requireCleanContainerExit(record, selected);
+        await compose(record, ['rm', '-f', ...selected]);
+      } else await nativeLifecycle(record, 'retire', selected, { effects, localEnv, ownerCommand, bin });
+    },
     async serverLifecycle(record, operation, selected = record.services) {
       record = buildRuntime(record);
       if (record.mode === 'docker') {
@@ -1317,6 +1333,7 @@ export function networkEffects(effects) {
           catch (error) { failures.push({ service, error }); }
         }
         if (!failures.length && record.gateway && ['daemon', 'cowork', 'gateway'].every(service => selected.includes(service))) await effects.verifyGateway(record);
+        if (!failures.length) await retireProjectImageTags(effects, record);
         if (failures.length) throw new Error(`Application readiness failed: ${failures.map(f => f.service).join(', ')}. Check the selected application prerequisites.\n${failures.map(f => f.error.message).join('\n\n')}`);
         return;
       }

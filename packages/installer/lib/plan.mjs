@@ -1,3 +1,4 @@
+import { readableProject } from './project-names.mjs';
 import { validateContainerEngine } from './container-engine.mjs';
 import { gatewayAddress } from './gateway.mjs';
 import { PRODUCTS } from './product.mjs';
@@ -377,7 +378,8 @@ export function validateInstallation(record, root) {
     || record.root !== root || record.configPath !== installationPaths(record).config
     || record.sourcesPath !== join(root, 'sources.json') || record.workDir !== join(root, 'runtime')
     || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(record.instanceId ?? '')
-    || !/^ours-[a-z0-9]+$/.test(record.project ?? '')
+    || !/^ours-[a-z0-9]+(?:-[0-9]+)?$/.test(record.project ?? '')
+    || (record.projectNaming !== undefined && (record.projectNaming !== 1 || record.mode !== 'docker' || !readableProject(record.project)))
     || (record.sourcePolicyHash !== undefined && !/^[0-9a-f]{64}$/.test(record.sourcePolicyHash))
     || !Array.isArray(record.services) || record.services[0] !== 'daemon' || new Set(record.services).size !== record.services.length || record.services.some(s => !SERVER_SERVICES.includes(s) && !(s === 'gateway' && record.gateway?.version === 1))) {
     throw new Error('Invalid or conflicting installation selection');

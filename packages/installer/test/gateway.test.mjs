@@ -28,7 +28,7 @@ test('new Docker selections include gateway while existing and native selections
   const effects=realEffects({home,env:{}});
   const docker=effects.newInstallation(join(home,'docker'),'docker');
   assert.deepEqual(docker.gateway,{version:1});
-  assert.deepEqual(docker.services,['daemon','telegram','cowork','messenger','gateway']);
+  assert.deepEqual(docker.services,['daemon','cowork','messenger','gateway']);
   assert.doesNotThrow(()=>validateInstallation(docker,docker.root));
   const native=effects.newInstallation(join(home,'native'),'packages');
   assert.equal(native.gateway,undefined);

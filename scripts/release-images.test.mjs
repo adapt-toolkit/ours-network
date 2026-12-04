@@ -47,6 +47,10 @@ test('staged contexts match the host build context byte for byte, and bake build
     assert.deepEqual(target.platforms, ['linux/amd64']);
     assert.match(target.output[0], /^type=oci,dest=/);
     assert.equal(target.labels['network.ours.policy-sha256'], policyHash(Buffer.from(plan.policies[role])));
+    const packages = JSON.parse(plan.policies[role]).packages;
+    for (const [pkg, source] of Object.entries(packages))
+      assert.equal(target.labels[`network.ours.package.${pkg.slice('@ours.network/'.length)}.version`], source.version);
+    if (role === 'daemon') assert.equal(target.labels['network.ours.package.cowork.version'], undefined);
     assert.equal(readFileSync(join(out, target.context, 'sources.json'), 'utf8'), plan.policies[role]);
   }
   for (const role of ['server', 'daemon']) {

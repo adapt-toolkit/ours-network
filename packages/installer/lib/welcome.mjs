@@ -144,9 +144,11 @@ async function collectExisting(effects, installations) {
   const action = await effects.select('What would you like to do?', [
     ...(item.pending ? [{ value: item.pending, label: 'Finish the earlier update or setup (recommended)' }]
       : [{ value: 'update', label: 'Update Ours (recommended)' }, { value: 'install', label: 'Repair: run setup again with the same choices' }]),
+    ...(!item.pending && !isPluginOnly(item.record) ? [{ value: 'configure', label: 'Configure optional components' }] : []),
     { value: 'remove', label: 'Remove Ours from this computer' },
     { value: 'cancel', label: 'Cancel' },
   ], item.pending ?? 'update');
+  if (action === 'configure') return { action, stateDir: item.root };
   if (action === 'remove' || action === 'cancel') return { action };
   const record = item.record;
   const product = productOf(record);

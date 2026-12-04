@@ -1,3 +1,4 @@
+import { telegramEnabled } from './optional-components.mjs';
 import { readFileSync } from 'node:fs';
 /** Upstream gateway image; generated config is passed in Compose, so nothing is built locally. */
 export const GATEWAY_IMAGE='nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236';
@@ -15,13 +16,13 @@ export function serverBase(value) {
   return url.origin+url.pathname.replace(/\/+$/,'');
 }
 export function gatewayDiscovery(record) {
-  return {schema:1,instanceId:record.instanceId,services:GATEWAY_SERVICES,capabilities:['ours.gateway-v1','cowork.http-management-v1']};
+  return {schema:1,instanceId:record.instanceId,services:Object.fromEntries(Object.entries(GATEWAY_SERVICES).filter(([key]) => key !== 'telegram' || telegramEnabled(record))),capabilities:['ours.gateway-v1','cowork.http-management-v1']};
 }
 export function validateGatewayDiscovery(url,value,credentialPath) {
   const base=serverBase(url);
   if(value?.schema!==1||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.instanceId??'')
     ||!Array.isArray(value.capabilities)||!value.capabilities.includes('ours.gateway-v1')||!value.capabilities?.includes('cowork.http-management-v1')
-    ||Object.keys(GATEWAY_SERVICES).some(key=>value.services?.[key]!==GATEWAY_SERVICES[key]))throw new Error('Incompatible server gateway discovery');
+    ||Object.keys(GATEWAY_SERVICES).some(key=>(key !== 'telegram' || value.services?.telegram !== undefined) && value.services?.[key]!==GATEWAY_SERVICES[key]))throw new Error('Incompatible server gateway discovery');
   return {serverUrl:base,endpoint:base+'/daemon',expectedInstanceId:value.instanceId,credentialPath};
 }
 export function gatewayAddress(record) {
@@ -112,7 +113,7 @@ http {
     location = / { return 302 ${basePath}/messenger/; }
     location = ${basePath}/daemon { return 308 ${basePath}/daemon/; }
     location = ${basePath}/cowork { return 308 ${basePath}/cowork/; }
-    location = ${basePath}/tg-connector { return 308 ${basePath}/tg-connector/; }
+    ${telegramEnabled(record) ? `location = ${basePath}/tg-connector { return 308 ${basePath}/tg-connector/; }` : ''}
     location = ${basePath}/messenger { return 308 ${basePath}/messenger/; }
     # Never publish the unauthenticated loopback browser RPC. Management has its
     # own application-level credential check and rejects browser-origin requests.
@@ -129,12 +130,12 @@ http {
     ${route('daemon','/daemon')}
     ${route('cowork','/cowork')}
     # Telegram's control API is local-only; no unauthenticated remote proxy.
-    location ${basePath}/tg-connector/ {
+    ${telegramEnabled(record) ? `location ${basePath}/tg-connector/ {
       auth_request /_server_auth;
       set $telegram http://telegram:3051;
       rewrite ^${basePath}/tg-connector/(.*)$ /$1 break;
       proxy_pass $telegram;
-    }
+    }` : ''}
     location = /_server_auth {
       internal;
       set $auth http://daemon:3050/identities;

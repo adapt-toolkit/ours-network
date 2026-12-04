@@ -44,7 +44,7 @@ test('an update prepares stored state for the activated runtime before restoring
   const home = mkdtempSync(join(tmpdir(), 'ours-notifications-update-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const record = realEffects({ home, env: {} }).newInstallation(join(home, 'docker'), 'docker');
-  const candidate = { ...record, root: join(record.root, '.build-abcdef'), project: 'ours-build' + '0'.repeat(32) };
+  const candidate = { ...record, projectNaming: undefined, root: join(record.root, '.build-abcdef'), project: 'ours-build' + '0'.repeat(32) };
   Object.assign(candidate, { workDir: join(candidate.root, 'runtime'), sourcesPath: join(candidate.root, 'sources.json'), configPath: join(candidate.root, 'storage/state/daemon/config.json') });
   const events = [];
   const effects = {
