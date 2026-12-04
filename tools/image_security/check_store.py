@@ -35,7 +35,7 @@ def main():
             'org.opencontainers.image.version="store-probe" '
             f'org.opencontainers.image.revision="{"0" * 40}"\n')
         try:
-            run(['docker', 'build', '--provenance=false', '-t', tag, str(root)])
+            run(['docker', 'build', '--load', '--provenance=false', '-t', tag, str(root)])
             candidate = gate.export_candidate(tag, 'linux/amd64', root)
             gate.check_archive(root / 'candidate.tar', candidate)
             # Anonymous qualification replaces DOCKER_CONFIG; DOCKER_HOST must retain routing.
