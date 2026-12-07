@@ -133,15 +133,18 @@ test('a connection dropped while reading the body is transient and recovers', as
   assert.equal(g.calls['/daemon/identities'], 3);
 });
 
-// The deadline may cut the final attempt short, so its kind is the socket code
-// or TIMEOUT; either way it is transient and never INVALID.
+// Freeze request time, advancing only retry waits: a real total deadline can
+// otherwise expire at the selection stage of the final attempt under load.
+// Separate real-clock tests above qualify deadline/timeouts; this case must
+// prove repeated body socket failures retain their stage and transient kind.
 test('a persistently dropped body fails transiently with the socket code', async t => {
   const g = await gateway(t, { '/daemon/identities': () => 'reset-body' });
-  const result = await run(t, g.base, { deadlineMs: 600 });
+  const result = await probe(retryClock(10_000) + gatewayReadinessScript({
+    base: g.base, instanceId: INSTANCE, tokenPath: tokenFile(t), deadlineMs: 35_000, retryMs: 10_000 }));
   assert.equal(result.code, 1);
-  assert.match(result.stdout, /^gateway-readiness:authenticated-daemon:(UND_ERR_SOCKET|TIMEOUT):\d+:transient$/);
-  assert.match(describeGatewayReadiness(result.stdout), /^authenticated-daemon, (UND_ERR_SOCKET|TIMEOUT); still not ready/);
-  assert(g.calls['/daemon/identities'] >= 2, 'a dropped body must be retried');
+  assert.equal(result.stdout, 'gateway-readiness:authenticated-daemon:UND_ERR_SOCKET:4:transient');
+  assert.match(describeGatewayReadiness(result.stdout), /^authenticated-daemon, UND_ERR_SOCKET; still not ready/);
+  assert.equal(g.calls['/daemon/identities'], 4, 'each dropped body is retried up to the total retry budget');
 });
 
 test('a gateway that is not listening yet is waited for', async t => {
