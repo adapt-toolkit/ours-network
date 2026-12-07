@@ -104,6 +104,17 @@ This permanent command contains no tunnel credentials or enrollment expiry. `--s
 
 After Fleet configuration, and again on update, the installer asks the exact Fleet it installed to run `ours-fleet managed-cli setup`. Fleet owns that policy; this step writes no Codex rule or Claude setting itself, and starts no agent session and no model. It runs only when the installed Fleet declares the `managed-cli.setup-v1` capability; the Fleet release this installer pins does. With an earlier Fleet (a retained or development installation) it is skipped (and `--fleet-task-workflow` reports that it was not applied), and it never fails an installation: an unsupported combination is printed with Fleet's reason and left exactly as sandboxed as before.
 
+The selected Fleet release also supports opening existing absolute filesystem
+links in agent messages from the compatible App. A click reads through the
+original agent's live ACP session or native Codex thread and connected sandbox
+bridge; it does not read the supervisor filesystem or generate a delivery tool
+call. Preview and original-byte download require a Linux backing host, independent
+of the browser's OS. Old hosts, old native rows without source metadata, missing
+files, and disconnected or replaced sessions show an unavailable explanation.
+Deploy the compatible App after updating Fleet. Installing this release is not
+proof that an existing laptop/runtime incident is resolved; test a current source
+session's link, Mermaid preview and original download on the intended host.
+
 ### Terminal sessions
 
 Client/all setup automatically connects terminal sessions when Claude Code and/or Codex are selected, including unattended setup. Fleet is installed as the terminal-session component without requiring its persistent-agent wizard. The installer reads the Human identity from the saved workspace profile; it does not ask for a CID or an extra permission. Terminal sessions provide visible history, browser input and peer-mail wake. A missing or ambiguous Human identity produces an actionable setup error.
