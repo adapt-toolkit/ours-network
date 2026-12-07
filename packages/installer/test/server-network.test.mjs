@@ -817,7 +817,7 @@ test('full-server and paired daemon maintenance select all writers and pass the 
   const { realEffects } = await import('../lib/effects.mjs');
   assert.equal(target.parseNetworkArgs(['server', 'backup', 'server', 'snapshot', '--state-dir', '/srv/ours']).domain, 'server');
   assert.throws(() => target.parseNetworkArgs(['server', 'reset', 'server', '--confirm', '--state-dir', '/srv/ours']));
-  for (const [domain, operation] of [['server', 'restore'], ['daemon', 'restore'], ['daemon', 'reset']]) for (const mode of ['packages', 'docker']) {
+  for (const [domain, operation] of [['server', 'restore'], ['daemon', 'restore']]) for (const mode of ['packages', 'docker']) {
     const record = { schema: 2, root: '/srv/ours', mode, workDir: '/srv/ours/runtime', configPath: '/srv/ours/storage/state/daemon/config.json', project: 'ours-fixture', services: ['daemon', 'telegram', 'cowork', 'messenger'] };
     const effects = realEffects({ env: { OURS_BUILD_LOCALLY: '1' }, home: '/tmp' });
     const events = [];
@@ -848,6 +848,397 @@ test('full-server and paired daemon maintenance select all writers and pass the 
     await assert.rejects(() => effects.serverMaintenance(record, { operation, domain, label: 'snapshot', confirm: true }), /restore refused/);
     assert.equal(events.some(e => e[0] === 'start'), false);
   }
+});
+
+test('daemon reset keeps Messenger stopped after the backed-up exchange and preserves desired services', async t => {
+  const { realEffects } = await import('../lib/effects.mjs');
+  const fs = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'ours-reset-')));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const output = [], starts = [];
+  const effects = realEffects({home:root,env:{OURS_BUILD_LOCALLY:'1'},out:line => output.push(line)});
+  const record = effects.newInstallation(root,'docker');
+  record.messengerIdentity = 'Alex';
+  fs.mkdirSync(record.workDir);
+  fs.writeFileSync(record.sourcesPath,'{}',{mode:0o600});
+  const path = join(root,'installation.json');
+  fs.writeFileSync(path,JSON.stringify(record),{mode:0o600});
+  const running = new Set(record.services);
+  let rows = [{kind:'root',name:'Alex',cid:'original-root'}], exchanges = 0, profileReady = false;
+  effects.serverListIdentities = async () => rows;
+  effects.run = async (_cmd,args) => {
+    const ok = stdout => ({code:0,stdout});
+    if (args.includes('ps') && args.includes('--format')) return ok(JSON.stringify([...running].map(Service=>({Service,State:'running'}))));
+    if (args.includes('stop')) for (const service of args.slice(args.indexOf('stop')+1)) running.delete(service);
+    if (args.includes('room') && args.includes('list')) return ok('{"ok":true,"result":[]}');
+    if (args.includes('--entrypoint') && args.includes('state-operation')) {
+      assert.deepEqual([...running],['gateway']);
+      return ok(JSON.stringify(['cowork']));
+    }
+    if (args.includes('state-operation')) {
+      assert.deepEqual([...running],['gateway']);
+      exchanges++;
+      rows = [];
+      return ok('Validated pre-reset backup: pre-reset-fixture\n');
+    }
+    if (args.at(-1) === 'ensure-mcp-profile') {
+      assert.equal(exchanges, 1);
+      profileReady = true;
+    }
+    if (args.includes('up')) {
+      assert.ok(profileReady);
+      const service = args.at(-1);
+      if (service==='messenger' && !rows.length) throw Error('Messenger has no identity');
+      starts.push(service);
+      running.add(service);
+    }
+    return ok('');
+  };
+  const reset = {operation:'reset',domain:'daemon',confirm:true};
+  await effects.serverMaintenance(record,reset);
+  assert.deepEqual(starts,['daemon','cowork']);
+  const saved = JSON.parse(fs.readFileSync(path));
+  assert.equal(saved.daemonResetRecovery.originalRootCid,'original-root');
+  assert.equal(saved.daemonResetRecovery.backupLabel,'pre-reset-fixture');
+  assert.equal(saved.daemonResetRecovery.bindings.messenger.cid,'original-root');
+  assert.equal(saved.messengerIdentity,'Alex');
+  assert.deepEqual(saved.services,record.services);
+  assert.match(output.join('\n'),/Messenger.*restore|restore.*Messenger/is);
+  assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.messenger.restart,'no');
+  const intent = JSON.parse(fs.readFileSync(join(root,'compose-intent.json'))).services;
+  assert.equal(intent.messenger,true);
+  await effects.serverLifecycle(saved,'start',['cowork','messenger'],{resume:saved.services});
+  assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.messenger.restart,'no');
+  await effects.serverMaintenance(saved,reset);
+  assert.equal(exchanges,1);
+  assert.equal(running.has('messenger'),false);
+});
+
+test('daemon reset refuses an ambiguous exchange and preserves the actual maintenance failure', async t => {
+  const { realEffects } = await import('../lib/effects.mjs');
+  const fs = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'ours-reset-interrupted-')));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const {runSetup}=await import('../lib/setup.mjs');
+  const output=[];
+  const effects = realEffects({home:root,env:{},out:line=>output.push(line)});
+  effects.serverPreflight=async()=>{};
+  const record=effects.newInstallation(root,'docker',{product:'plugin-only'});
+  fs.mkdirSync(record.workDir); fs.writeFileSync(record.sourcesPath,'{}',{mode:0o600});
+  const path=join(root,'installation.json'), intent=join(root,'compose-intent.json');
+  fs.writeFileSync(path,JSON.stringify(record),{mode:0o600});
+  const read=()=>JSON.parse(fs.readFileSync(path));
+  let exchanges=0, restores=0, running=true, rows=[], stoppedCleanly=true, fail=true;
+  const old='A'.repeat(64), other='B'.repeat(64);
+  const human=cid=>[{kind:'root',name:'Human',cid}];
+  effects.run=async (_cmd,args)=>{
+    const ok=stdout=>({code:0,stdout});
+    if (args.includes('ps') && args.includes('--format')) return ok(JSON.stringify(running?[{Service:'daemon',State:'running'}]:[]));
+    if (args.includes('ps') && args.includes('-aq') && !stoppedCleanly) return ok('dirty-writer');
+    if (args.includes('inspect') && args.includes('dirty-writer')) return ok(JSON.stringify({Status:'exited',ExitCode:137}));
+    if (args.includes('stop')) running=false;
+    if (args.includes('up')) running=true;
+    if (args.at(-1) === 'ensure-mcp-profile') return ok('');
+    if (args.includes('--input-type=module')) {
+      assert.equal(JSON.parse(args.at(-1)).operation,'list');
+      return ok(JSON.stringify(rows));
+    }
+    if (args.includes('state-operation') && args.includes('restore')) {
+      assert.equal(running,false); restores++;
+      rows=human(args.includes('original')?old:other);
+    }
+    if (args.includes('state-operation') && args.includes('reset')) {
+      exchanges++;
+      if (fail) throw Error('backup medium full');
+      rows=[];
+    }
+    return ok('');
+  };
+  const cli=(...args)=>runSetup(['server',...args,'--state-dir',root],effects);
+  await t.test('identity-empty tools can explicitly reconcile the disk-full failure',async()=>{
+    assert.equal(await cli('reset','daemon','--confirm'),2);
+    assert.match(output.at(-1),/backup medium full/);
+    assert.equal(read().daemonResetRecovery.phase,'exchanging');
+    assert.equal(await cli('reset','daemon','--confirm'),2);
+    assert.match(output.at(-1),/outcome/);
+    assert.equal(exchanges,1);
+    rows=[{kind:'role',name:'leftover',cid:other,temp:null}];
+    assert.equal(await cli('recover','--confirm'),2);
+    assert.equal(read().daemonResetRecovery.phase,'exchanging');
+    rows=[];
+    assert.equal(await cli('stop'),0);
+    const stopped=fs.readFileSync(intent);
+    assert.equal(await cli('recover','--confirm'),0);
+    assert.equal(read().daemonResetRecovery,undefined);
+    assert.deepEqual(fs.readFileSync(intent),stopped);
+    assert.equal(running,false);
+    assert.equal(exchanges,1);
+  });
+  await t.test('a prepared CID mismatch can exit through an original daemon archive',async()=>{
+    fs.writeFileSync(path,JSON.stringify({...record,daemonResetRecovery:{version:1,phase:'prepared',originalRootCid:old,bindings:{}}}));
+    rows=human(other);
+    assert.equal(await cli('reset','daemon','--confirm'),2);
+    assert.match(output.at(-1),/identity changed/i);
+    assert.equal(exchanges,1);
+    assert.equal(await cli('status'),0);
+    assert.deepEqual(JSON.parse(output.at(-1)).daemonResetRecovery.restoreOriginal,['server','restore','daemon','LABEL','--state-dir',root]);
+    running=true; stoppedCleanly=false;
+    assert.equal(await cli('restore','daemon','original'),2);
+    assert.equal(read().daemonResetRecovery.phase,'prepared');
+    assert.equal(restores,0);
+    stoppedCleanly=true;
+    assert.equal(await cli('restore','daemon','wrong'),2);
+    assert.match(output.at(-1),/original root CID/i);
+    assert.deepEqual(rows,human(other));
+    assert.equal(await cli('restore','daemon','original'),0);
+    assert.deepEqual(rows,human(old));
+    assert.equal(read().daemonResetRecovery,undefined);
+    assert.equal(running,false);
+    assert.equal(restores,2);
+    assert.equal(exchanges,1);
+  });
+  // A fresh tools-only reset without a previous root still completes normally.
+  fail=false; rows=[];
+  const freshRoot=join(root,'fresh');
+  fs.mkdirSync(freshRoot,{mode:0o700});
+  const fresh=effects.newInstallation(freshRoot,'docker',{product:'plugin-only'});
+  await effects.serverMaintenance(fresh,{operation:'reset',domain:'daemon',confirm:true});
+  assert.equal(JSON.parse(fs.readFileSync(join(freshRoot,'installation.json'))).daemonResetRecovery,undefined);
+});
+
+test('a second tools-only reset on macOS preserves an explicit Compose stop', async t=>{
+  const {realEffects}=await import('../lib/effects.mjs');
+  const fs=await import('node:fs'); const {join}=await import('node:path');
+  const root=fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-mac-stop-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const e=realEffects({env:{},home:root,out:()=>{}}); e.platform={platform:'darwin'};
+  const r=e.newInstallation(root,'docker',{product:'plugin-only'});
+  fs.mkdirSync(r.workDir); fs.writeFileSync(r.sourcesPath,'{}',{mode:0o600});
+  let running=true; const starts=[];
+  e.withResetDaemon=async (_r,_actual,fn)=>fn(e);
+  e.serverListIdentities=async()=>[];
+  e.run=async (_cmd,args)=>{
+    let stdout='';
+    if(args.includes('ps')&&args.includes('--format')) stdout=JSON.stringify(running?[{Service:'daemon',State:'running'}]:[]);
+    if(args.includes('stop')) running=false;
+    if(args.includes('up')) { starts.push(args.at(-1)); running=true; }
+    return {code:0,stdout};
+  };
+  const reset={domain:'daemon',operation:'reset',confirm:true};
+  await e.serverMaintenance(r,reset);
+  await e.serverLifecycle(r,'stop',['daemon']);
+  await e.serverMaintenance(JSON.parse(fs.readFileSync(join(root,'installation.json'))),reset);
+  assert.deepEqual(starts,['daemon']);
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'compose-intent.json'))).services.daemon,false);
+});
+
+test('prepared retry fences newly configured Cowork rooms when the Human CID is unchanged',async t=>{
+  const {realEffects}=await import('../lib/effects.mjs');
+  const fs=await import('node:fs'); const {join}=await import('node:path');
+  const root=fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-room-retry-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const e=realEffects({env:{},home:root,out:()=>{}});
+  const r=e.newInstallation(root,'docker'); r.services=['daemon','cowork']; delete r.gateway;
+  r.daemonResetRecovery={version:1,phase:'prepared',originalRootCid:'human',bindings:{cowork:[]}};
+  const state=join(root,'storage','state');
+  fs.mkdirSync(join(state,'cowork','rooms','room-created-during-stop'),{recursive:true});
+  const running=new Set(r.services);
+  let liveRooms=[{room_id:'room-one',identity_cid:'room-cid'}];
+  e.serverListIdentities=async()=>running.has('reset')?[]:[{kind:'root',cid:'human',name:'Alex'}];
+  e.serverLifecycle=async (_r,op,services)=>{
+    if(op==='stop') services.forEach(s=>running.delete(s));
+    if(op==='start') services.forEach(s=>running.add(s));
+    return [...running].filter(s=>r.services.includes(s));
+  };
+  e.run=async (_cmd,args)=>{
+    if(args.includes('room') && args.includes('list')) return {code:0,stdout:JSON.stringify({ok:true,result:liveRooms})};
+    if(args.includes('--entrypoint') && args.includes('state-operation')) {
+      assert.equal(running.has('cowork'),false);
+      const {execFileSync}=await import('node:child_process');
+      return {code:0,stdout:execFileSync(process.execPath,['-e',args[args.indexOf('-e')+1],state,'cowork'],{encoding:'utf8'})};
+    }
+    if(args.includes('state-operation')) running.add('reset');
+    return {code:0,stdout:''};
+  };
+  await e.serverMaintenance(r,{domain:'daemon',operation:'reset',confirm:true});
+  assert.equal(running.has('cowork'),false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'installation.json'))).daemonResetRecovery.bindings.cowork,[{name:'room-one',cid:'room-cid'}]);
+  running.clear(); running.add('daemon'); running.add('cowork'); liveRooms=[];
+  await e.serverMaintenance(r,{domain:'daemon',operation:'reset',confirm:true});
+  assert.equal(running.has('cowork'),false,'a room created after the live list must keep Cowork stopped');
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'installation.json'))).daemonResetRecovery.bindings.cowork,null);
+  // An interruption stopped both writers while their original start intent and
+  // the prepared, formerly empty owner inventory remained on disk.
+  e.recordComposeIntent(r,'start',r.services,{});
+  e.withResetDaemon=async (_record,_actual,action)=>action(e);
+  for (const empty of [false,true]) {
+    running.clear();
+    if (empty) fs.rmdirSync(join(state,'cowork','rooms','room-created-during-stop'));
+    await e.serverMaintenance(r,{domain:'daemon',operation:'reset',confirm:true});
+    const saved=JSON.parse(fs.readFileSync(join(root,'installation.json')));
+    assert.deepEqual(saved.daemonResetRecovery.bindings.cowork,empty?[]:null);
+    assert.equal(running.has('cowork'),empty);
+  }
+});
+
+test('a stopped daemon owner operation must prove clean shutdown without making it bootable', async t => {
+  const {realEffects} = await import('../lib/effects.mjs');
+  const fs = await import('node:fs');
+  const {join} = await import('node:path');
+  const {tmpdir} = await import('node:os');
+  const root=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'ours-probe-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const effects=realEffects({env:{},home:root});
+  const record=effects.newInstallation(root,'docker',{product:'plugin-only'});
+  const {spawnSync}=await import('node:child_process');
+  const daemon=join(root,'entrypoint.sh'), health=join(root,'health.mjs'), ready=join(root,'ready');
+  fs.writeFileSync(daemon,`exec node -e 'const fs=require("node:fs");process.on("SIGTERM",()=>process.exit(Number(process.env.EXIT_CODE)));fs.writeFileSync(process.env.READY,"ready");setInterval(()=>{},1000)'`);
+  fs.writeFileSync(health,'process.exit((await import("node:fs")).existsSync(process.env.READY)?0:1)');
+  const calls=[];
+  let exitCode=17;
+  effects.run=async (_cmd,args)=>{
+    calls.push(args);
+    if(!args.includes('run')) return {code:0,stdout:''};
+    const wrapper=args[args.indexOf('-c')+1].replace('/opt/ours/docker/entrypoint.sh',daemon)
+      .replace('/opt/ours/docker/healthcheck.mjs',health);
+    const child=spawnSync('/bin/sh',['-c',wrapper,'recovery',process.execPath,'-e','process.stdout.write("[]")'],{
+      env:{...process.env,READY:ready,EXIT_CODE:String(exitCode)},encoding:'utf8',timeout:8000});
+    if (child.status!==0) throw Error(child.stderr);
+    return {code:0,stdout:child.stdout};
+  };
+  const read=()=>effects.withResetDaemon(record,[],owner=>owner.serverListIdentities(record));
+  await assert.rejects(read(),/clean shutdown/);
+  exitCode=0; fs.unlinkSync(ready);
+  assert.deepEqual(await read(),[]);
+  const launch=calls.find(args=>args.includes('run'));
+  assert(launch.includes('--rm') && launch.includes('--no-deps') && launch.includes('timeout'));
+  assert(!calls.some(args=>args.includes('up') || args.includes('--service-ports')));
+  assert.equal(fs.existsSync(join(root,'compose-intent.json')),false);
+});
+
+test('package daemon reset refuses an unproven manager registration before mutation', async () => {
+  const { realEffects } = await import('../lib/effects.mjs');
+  const effects = realEffects({env:{},home:'/tmp'});
+  effects.platform={platform:'linux'};
+  const root='/tmp/no-ours-reset-manager';
+  const record=effects.newInstallation(root,'packages');
+  effects.serverListIdentities=async()=>[{name:'Human',kind:'root',cid:'previous'}];
+  const calls=[];
+  effects.run=async (_cmd,args)=>{calls.push(args);return {code:0,stdout:'active'};};
+  await assert.rejects(effects.serverMaintenance(record,{operation:'reset',domain:'daemon',confirm:true}),/registration|manager|intent/i);
+  assert(!calls.some(args=>args.some(a=>['stop','uninstall-service','disable','reset'].includes(a))));
+});
+
+test('a same-name native daemon registration owned by another state directory is refused before shutdown', async t=>{
+  const {realEffects}=await import('../lib/effects.mjs');
+  const fs=await import('node:fs');
+  const {join,dirname}=await import('node:path');
+  const home=fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-native-owner-')));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const effects=realEffects({env:{},home});
+  effects.platform={platform:'linux'};
+  const root=join(home,'server');fs.mkdirSync(root,{mode:0o700});
+  const record=effects.newInstallation(root,'packages');
+  record.services=['daemon'];
+  const unit=join(home,'.config/systemd/user/ours-daemon.service');
+  fs.mkdirSync(dirname(unit),{recursive:true});
+  fs.writeFileSync(unit,'# Managed by @ours.network/daemon\n[Service]\nEnvironment=OURS_STATE_DIR="/another/state/daemon"\n');
+  effects.serverListIdentities=async()=>[];
+  const calls=[];
+  effects.run=async (_cmd,args)=>{
+    calls.push(args);
+    let stdout='';
+    if(args.includes('show')) stdout='LoadState=loaded\nActiveState=active\nFragmentPath='+unit+'\nUnitFileState=enabled\n';
+    if(args.includes('--dry-run')) stdout=JSON.stringify({dryRun:true,conflict:{message:'different state directory'}});
+    return {code:0,stdout};
+  };
+  await assert.rejects(effects.serverMaintenance(record,{domain:'daemon',operation:'reset',confirm:true}),/registration|different state directory/i);
+  assert(calls.some(args=>args.includes('uninstall-service') && args.includes('--dry-run')));
+  assert(!calls.some(args=>args.includes('uninstall-service') && !args.includes('--dry-run')));
+  assert.equal(fs.existsSync(join(root,'installation.json')),false);
+});
+
+for (const changedCustody of [true,false]) test(changedCustody
+  ? 'prepared package retry refuses changed manager custody before shutdown'
+  : 'prepared package retry proves writer exit before retirement and resumes a durable clean fence',async t=>{
+  const {realEffects}=await import('../lib/effects.mjs');
+  const fs=await import('node:fs'); const {join,dirname}=await import('node:path');
+  const home=fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-native-fence-')));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const e=realEffects({env:{},home,out:()=>{}}); e.platform={platform:'linux'};
+  const root=join(home,'server'); fs.mkdirSync(root,{mode:0o700});
+  const r=e.newInstallation(root,'packages'); r.services=['daemon'];
+  r.daemonResetRecovery={version:1,phase:'prepared',originalRootCid:'prior',bindings:{},nativeActivation:{daemon:'enabled'}};
+  const name='ours-daemon.service',path=join(home,'.config/systemd/user',name);
+  fs.mkdirSync(dirname(path),{recursive:true}); fs.writeFileSync(path,'managed');
+  let restored=false;
+  let active=true, enabled=true, owned=!changedCustody, exitStatus=137, exchanges=0, retired=0, interruptRetirement=false;
+  e.withResetDaemon=async (_r,_actual,fn)=>fn(e);
+  e.serverListIdentities=async()=>exchanges && !restored?[]:[{kind:'root',cid:'prior',name:'Human'}];
+  e.verifyHostProfile=async()=>{};
+  e.run=async (_cmd,args)=>{
+    let stdout='',code=0;
+    if(args.includes('status')) code=active?0:3;
+    if(args.includes('show') && interruptRetirement && retired) {
+      interruptRetirement=false; throw Error('interrupted after retirement');
+    }
+    if(args.includes('show')) stdout=fs.existsSync(path)?[
+      'LoadState=loaded','UnitFileState='+(enabled?'enabled':'disabled'),'FragmentPath='+path,
+      'DropInPaths='+(owned?'':'/foreign/drop-in'),'ActiveState='+(active?'active':'inactive'),
+      'MainPID='+(active?555:0),'ExecMainPID=555','ExecMainCode=1','ExecMainStatus='+exitStatus,'Result='+(exitStatus?'exit-code':'success'),
+    ].join('\n'):'LoadState=not-found\nActiveState=inactive';
+    if(args.includes('uninstall-service')) {
+      if(args.includes('--dry-run')) stdout=JSON.stringify({dryRun:true,changed:true,action:'uninstall',unitName:name,serviceFile:path,stateDir:join(root,'storage/state/daemon')});
+      else {retired++; active=false; fs.rmSync(path,{force:true});}
+    }
+    if(args.includes('is-active')) code=active?0:3;
+    if(args.includes('disable')) enabled=false;
+    if(args.includes('stop')) active=false;
+    if(args.includes('install-service')) {active=true; enabled=true; fs.writeFileSync(path,'managed');}
+    if(args.includes('reset')) exchanges++;
+    if(args.includes('restore')) restored=true;
+    return {code,stdout};
+  };
+  const reset={domain:'daemon',operation:'reset',confirm:true};
+  if(changedCustody) {
+    await assert.rejects(e.serverMaintenance(r,reset),/registration|drop-in|ownership/);
+    assert.deepEqual([active,enabled,retired,exchanges],[true,true,0,0]);
+    return;
+  }
+  await assert.rejects(e.serverMaintenance(r,reset),/clean|termination/);
+  assert.deepEqual([active,retired,exchanges],[false,0,0]);
+  exitStatus=0; interruptRetirement=true;
+  await assert.rejects(e.serverMaintenance(r,reset),/interrupted after retirement/);
+  const saved=JSON.parse(fs.readFileSync(join(root,'installation.json')));
+  assert.equal(saved.daemonResetRecovery.phase,'fenced');
+  assert.deepEqual([retired,exchanges],[1,0]);
+  await e.serverMaintenance(saved,reset);
+  assert.deepEqual([retired,exchanges,active],[1,1,true]);
+  const current=()=>JSON.parse(fs.readFileSync(join(root,'installation.json')));
+  const {runSetup}=await import('../lib/setup.mjs');
+  e.serverPreflight=async()=>{};
+  const cli=(...args)=>runSetup(['server',...args,'--state-dir',root],e);
+  assert.equal(await cli('stop'),0);
+  assert.equal(current().daemonResetRecovery.nativeActivation.daemon,'disabled');
+  assert.deepEqual([active,enabled],[false,false]);
+  assert.equal(await cli('restart'),0);
+  assert.equal(fs.existsSync(path),true);
+  assert.equal(await cli('backup','daemon','stopped-snapshot'),0);
+  assert.deepEqual([fs.existsSync(path),active,enabled],[true,false,false]);
+  await e.serverMaintenance(current(),reset);
+  assert.deepEqual([active,enabled,exchanges],[false,false,1]);
+  assert.equal(await cli('start'),0);
+  assert.deepEqual([active,enabled],[true,true]);
+  assert.equal(current().daemonResetRecovery.nativeActivation.daemon,'enabled');
+  assert.equal(await cli('stop'),0);
+  assert.equal(await cli('backup','daemon','stopped-again'),0);
+  assert.equal(await cli('restore','daemon','original'),0);
+  assert.deepEqual([fs.existsSync(path),active,enabled],[true,false,false]);
+  assert.equal(current().daemonResetRecovery,undefined);
 });
 
 test('package setup records the installed build before allowing state maintenance', async () => {
@@ -954,4 +1345,413 @@ test('client gateway capability rejection occurs before importing active managed
   assert.equal(imported, false);
   assert.deepEqual(effects.recorder.wrote, []);
   assert.match(effects.recorder.out.join('\n'), /old Fleet artifact/);
+});
+
+test('explicit reset recovery confirms an uncertain CID, verifies Messenger selection and retains the stopped daemon intent', async t => {
+  const {realEffects} = await import('../lib/effects.mjs');
+  const {runSetup} = await import('../lib/setup.mjs');
+  const fs = await import('node:fs');
+  const {join} = await import('node:path');
+  const root = fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-recover-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const output=[], activations=[], starts=[];
+  const e=realEffects({home:root,env:{},out:msg=>output.push(msg)});
+  const record={...e.newInstallation(root,'docker'),services:['daemon','messenger'],messengerIdentity:'Alex'};
+  delete record.gateway;
+  const selection=join(root,'installation.json');
+  const read=()=>JSON.parse(fs.readFileSync(selection));
+  const old='A'.repeat(64), fresh='B'.repeat(64), role='C'.repeat(64);
+  const former={name:'Alex',cid:old};
+  fs.writeFileSync(selection,JSON.stringify({...record,daemonResetRecovery:{version:1,phase:'pending',originalRootCid:old,
+    backupLabel:'pre-reset-real',bindings:{messenger:former}}}),{mode:0o600});
+  fs.writeFileSync(join(root,'compose-intent.json'),JSON.stringify({version:1,instanceId:record.instanceId,services:{daemon:false,messenger:false}}),{mode:0o600});
+  const state=join(root,'storage/state'), messengerDir=join(state,'messenger');
+  fs.mkdirSync(messengerDir,{recursive:true});
+  const push=join(messengerDir,'push.json'), queue=join(messengerDir,'notification-outbox.json');
+  e.run=async(_cmd,args)=>{
+    const script=args.indexOf('-e');
+    if (args.at(-1) === 'ensure-mcp-profile') return {code:0,stdout:''};
+    assert.ok(script>=0 && args.includes('state-operation'));
+    const {execFileSync}=await import('node:child_process');
+    return {code:0,stdout:execFileSync(process.execPath,['-e',args[script+1],state,...args.slice(script+3)],{encoding:'utf8'})};
+  };
+  let rows=[], attempts=0, failReadiness=false;
+  e.withInstallationLock=async(_root,fn)=>fn();
+  e.serverPreflight=async()=>{};
+  e.serverLifecycle=async(_record,operation,selected)=>{
+    if(operation==='status') return [];
+    if(operation==='start') { starts.push(selected); if(failReadiness) throw Error('readiness failure'); }
+  };
+  e.withResetDaemon=async(_record,running,fn)=>{ activations.push(running); return fn(e); };
+  e.serverListIdentities=async()=>rows;
+  e.serverEnsureIdentity=async(_record,name)=>{
+    assert.equal(read().daemonResetRecovery.registration.name,name);
+    attempts++;
+    rows=[{kind:'root',name,cid:fresh},{kind:'role',name:'Personal',cid:role,temp:null}];
+    throw Error('interrupted after creation');
+  };
+  e.serverVerifyMessengerIdentity=async(_record,name,rootCid)=>{
+    assert.equal(name,'Personal'); assert.equal(rootCid,fresh); return {name,cid:role};
+  };
+  const recover=(...flags)=>runSetup(['server','recover','--state-dir',root,'--confirm',...flags],e);
+  assert.equal(await runSetup(['server','status','--state-dir',root],e),0);
+  const status=JSON.parse(output.at(-1)).daemonResetRecovery;
+  assert.equal(status.phase,'pending');
+  assert.equal(status.backupLabel,'pre-reset-real');
+  assert.match(status.blocked.messenger,/messenger-identity/);
+  assert.equal(await recover(),2);
+  assert.match(output.at(-1),/identity-name/);
+  assert.equal(attempts,0);
+  assert.equal(await recover('--identity-name','Alex'),2);
+  assert.match(output.at(-1),/interrupted after creation/);
+  assert.equal(await recover(),2);
+  assert.match(output.slice(-2).join(' '),new RegExp(fresh));
+  const before=fs.readFileSync(selection);
+  assert.equal(await recover('--root-cid',old),2);
+  assert.deepEqual(fs.readFileSync(selection),before);
+  assert.equal(await recover('--root-cid',fresh),2);
+  assert.match(output.at(-1),/messenger-identity/);
+  assert.equal(read().daemonResetRecovery.registration.cid,fresh);
+  assert.equal(read().daemonResetRecovery.bindings.messenger.cid,old);
+  const legacy=JSON.stringify({subscriptions:[{endpoint:'old subscription'}]});
+  fs.writeFileSync(push,legacy);
+  assert.equal(await recover('--messenger-identity','Personal'),2);
+  assert.match(output.at(-1),/unscoped|subscriptions/i);
+  assert.equal(fs.readFileSync(push,'utf8'),legacy);
+  assert.equal(read().messengerIdentity,'Alex');
+  const scoped=JSON.stringify({version:3,identities:{[old]:{bindings:[]}}});
+  fs.writeFileSync(push,scoped); // model the original owner having upgraded its store
+  fs.writeFileSync(queue,JSON.stringify({entries:[{id:'old-notification'}]}));
+  assert.equal(await recover('--messenger-identity','Personal'),2);
+  assert.match(output.at(-1),/outbox|queued/i);
+  assert.equal(JSON.parse(fs.readFileSync(queue)).entries[0].id,'old-notification');
+  fs.writeFileSync(queue,JSON.stringify({entries:[]}));
+  failReadiness=true;
+  assert.equal(await recover('--messenger-identity','Personal'),2);
+  assert.match(output.at(-1),/readiness failure/);
+  assert.equal(read().messengerIdentity,'Personal');
+  assert.ok(read().daemonResetRecovery);
+  failReadiness=false;
+  assert.equal(await recover(),0);
+  assert.equal(read().daemonResetRecovery,undefined);
+  assert.equal(fs.readFileSync(push,'utf8'),scoped);
+  assert.equal(attempts,1);
+  assert.ok(activations.length && activations.every(s=>s.length===0));
+  assert.ok(starts.length && starts.every(s=>s.length===0));
+  assert.equal(await recover(),2);
+});
+
+test('original daemon restore checks retained room and route CIDs before resuming the selected intent', async t=>{
+  const {realEffects} = await import('../lib/effects.mjs');
+  const {runSetup} = await import('../lib/setup.mjs');
+  const fs = await import('node:fs');
+  const {join} = await import('node:path');
+  const {execFileSync} = await import('node:child_process');
+  const root=fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-restore-bindings-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const output=[], running=new Set(['daemon']);
+  const e=realEffects({home:root,env:{},out:msg=>output.push(msg)});
+  e.serverPreflight=async()=>{};
+  e.withInstallationLock=async(_root,fn)=>fn();
+  const record={...e.newInstallation(root,'docker'),services:['daemon','telegram','cowork','messenger'],messengerIdentity:'Alex'};
+  delete record.gateway;
+  const old='A'.repeat(64), room='B'.repeat(64), route='C'.repeat(64), peer='D'.repeat(64);
+  const state=join(root,'storage/state'), selection=join(root,'installation.json');
+  fs.mkdirSync(record.workDir); fs.writeFileSync(record.sourcesPath,'{}',{mode:0o600});
+  fs.mkdirSync(join(state,'cowork/rooms/r1'),{recursive:true}); fs.mkdirSync(join(state,'telegram/t1'),{recursive:true});
+  const roomPath=join(state,'cowork/rooms/r1/room.json'), routePath=join(state,'telegram/t1/connection.json');
+  fs.writeFileSync(roomPath,JSON.stringify({room_id:'r1',identity_name:'Room R',identity_cid:room}));
+  const routeBytes=JSON.stringify({v:1,name:'t1',peerCid:peer,leaseToken:'retained-route-lease'});
+  fs.writeFileSync(routePath,routeBytes);
+  fs.writeFileSync(selection,JSON.stringify({...record,daemonResetRecovery:{version:1,phase:'pending',originalRootCid:old,
+    backupLabel:'pre-reset-real',bindings:{messenger:{name:'Alex',cid:old},cowork:[{name:'r1',cid:room}],telegram:[{name:'t1',cid:route}]}}}),{mode:0o600});
+  fs.writeFileSync(join(root,'compose-intent.json'),JSON.stringify({version:1,instanceId:record.instanceId,
+    services:{daemon:true,messenger:true,cowork:false,telegram:true}}),{mode:0o600});
+  const fresh='E'.repeat(64);
+  let rows=[], restores=0, temporaryReads=0, registrations=0, restoredRoot=old;
+  fs.mkdirSync(join(state,'messenger'));
+  e.run=async(_cmd,args)=>{
+    const ok=stdout=>({code:0,stdout});
+    if (args.includes('ps') && args.includes('--format')) return ok(JSON.stringify([...running].map(Service=>({Service,State:'running'}))));
+    if (args.includes('stop')) for (const service of args.slice(args.indexOf('stop')+1)) running.delete(service);
+    if (args.includes('up')) running.add(args.at(-1));
+    if (args.includes('state-operation') && args.includes('restore')) {
+      assert.deepEqual([...running],[]);
+      restores++; rows=[{kind:'root',name:'Alex',cid:restoredRoot},{kind:'role',temp:null,name:'Room R',cid:room},
+        {kind:'role',temp:null,name:'t1',cid:peer}]; // valid peer, wrong route
+    }
+    if (args.includes('state-operation') && args.includes('reset')) {
+      rows=[]; return ok('Validated pre-reset backup: pre-reset-second');
+    }
+    if (args.includes('exec') && args.includes('telegram') && args.includes('node')) return ok(JSON.stringify([{name:'t1',cid:route}]));
+    if (args.includes('--entrypoint') && args.includes('state-operation')) {
+      return ok(execFileSync(process.execPath,['-e',args[args.indexOf('-e')+1],state,...args.slice(args.indexOf('-e')+3)],{encoding:'utf8'}));
+    }
+    if (args.at(-1) === 'ensure-mcp-profile') return ok('');
+    if (args.includes('--input-type=module')) {
+      const call=JSON.parse(args.at(-1));
+      if (call.operation==='create-root') {
+        assert.equal(JSON.parse(fs.readFileSync(selection)).daemonResetRecovery.registration.name,call.name);
+        registrations++;
+        rows=[{kind:'root',name:call.name,cid:fresh}];
+        return ok(JSON.stringify({hierarchy:'root',info:{name:call.name,cid:fresh},adopted:[],failed:[]}));
+      }
+      assert.equal(call.operation,'list');
+      if(args.includes('--entrypoint')) temporaryReads++;
+      return ok(JSON.stringify(rows));
+    }
+    return ok('');
+  };
+  const cli=(...args)=>runSetup(['server',...args,'--state-dir',root],e);
+  assert.equal(await cli('restore','daemon','pre-reset-real'),2);
+  assert.match(output.at(-1),/telegram stopped/i);
+  assert.ok(temporaryReads>0);
+  assert.deepEqual([...running],['daemon','messenger']);
+  const saved=JSON.parse(fs.readFileSync(selection));
+  assert.equal(saved.daemonResetRecovery.backupLabel,'pre-reset-real');
+  assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.telegram.restart,'no');
+  rows.at(-1).cid=route;
+  assert.equal(await cli('recover','--confirm'),0);
+  assert.equal(restores,1);
+  assert.deepEqual([...running].sort(),['daemon','messenger','telegram']);
+  assert.equal(fs.readFileSync(routePath,'utf8'),routeBytes);
+  assert.equal(JSON.parse(fs.readFileSync(roomPath)).identity_cid,room);
+  assert.equal(JSON.parse(fs.readFileSync(selection)).daemonResetRecovery,undefined);
+
+  assert.equal(await cli('reset','daemon','--confirm'),0);
+  assert.equal(await cli('recover','--confirm','--identity-name','Alex','--messenger-identity','Alex'),2);
+  assert.deepEqual([...running].sort(),['daemon','messenger']);
+  const partial=JSON.parse(fs.readFileSync(selection)).daemonResetRecovery;
+  assert.equal(partial.registration.cid,fresh);
+  assert.equal(partial.messengerRebind.cid,fresh);
+  assert.deepEqual(partial.verified.services,['messenger']);
+  assert.equal(await cli('recover','--confirm','--identity-name','Alex'),2);
+  assert.match(output.at(-1),/telegram stopped/i);
+  assert.equal(registrations,1);
+  assert.equal(fs.readFileSync(routePath,'utf8'),routeBytes);
+  assert.equal(JSON.parse(fs.readFileSync(roomPath)).identity_cid,room);
+  const snapshot=fs.readFileSync(selection);
+  const read=()=>JSON.parse(fs.readFileSync(selection)).daemonResetRecovery;
+  const rewind=()=>{
+    fs.writeFileSync(selection,snapshot); rows=[{kind:'root',name:'Alex',cid:fresh}];
+    running.clear(); running.add('daemon'); running.add('messenger');
+  };
+  await t.test('ordinary lifecycle respects partial authorization and directs repeated reset to recovery',async()=>{
+    rewind();
+    const before = fs.readFileSync(selection);
+    const intent = join(root,'compose-intent.json'), beforeIntent = fs.readFileSync(intent);
+    const run = e.run, commands = [];
+    e.run = async (cmd,args,options) => { commands.push(args); return run(cmd,args,options); };
+    try {
+      assert.equal(await cli('reset','daemon','--confirm'),2);
+      assert.match(output.at(-1),/server recover/);
+      assert.deepEqual(commands,[]);
+      assert.deepEqual(fs.readFileSync(selection),before);
+      assert.equal(await cli('start'),0);
+      assert.deepEqual([...running].sort(),['daemon','messenger']);
+      rows=[{kind:'root',name:'Alex',cid:peer}];
+      assert.equal(await cli('restart'),2);
+      assert.match(output.at(-1),/server recover/);
+      assert.ok(!running.has('messenger'));
+      assert.deepEqual(read().verified.services,[]);
+      assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.messenger.restart,'no');
+      assert.equal(await cli('stop'),0);
+      rows=[{kind:'root',name:'Alex',cid:fresh}];
+      assert.equal(await cli('recover','--confirm'),2);
+      assert.deepEqual([...running],[]);
+    } finally { e.run=run; fs.writeFileSync(intent,beforeIntent); }
+  });
+  await t.test('same root cannot activate a replaced or temporary Messenger role after partial verification',async()=>{
+    for (const [command, observed] of [['start',{cid:peer,temp:null}],['restart',{cid:room,temp:'temporary'}],['backup',{cid:peer,temp:null}]]) {
+      rewind();
+      const current=JSON.parse(snapshot);
+      current.messengerIdentity='Personal';
+      current.daemonResetRecovery.messengerRebind={name:'Personal',cid:room,rootCid:fresh};
+      fs.writeFileSync(selection,JSON.stringify(current));
+      rows.push({kind:'role',name:'Personal',cid:room,temp:null});
+      assert.equal(await cli('restart'),0);
+      assert.equal(running.has('messenger'),true);
+      Object.assign(rows.at(-1),observed);
+      if (command==='backup') assert.equal(await cli('backup','daemon','partial'),0);
+      else {
+        assert.equal(await cli(command),2);
+        assert.match(output.at(-1),/server recover/);
+      }
+      assert.equal(running.has('messenger'),false);
+      assert.deepEqual(read().verified.services,[]);
+      assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.messenger.restart,'no');
+    }
+  });
+  await t.test('an unchanged original root cannot resume a room or route whose owner CID changed',async()=>{
+    for (const service of ['cowork','telegram']) {
+      rewind();
+      fs.writeFileSync(selection,JSON.stringify(saved));
+      rows=[{kind:'root',name:'Alex',cid:old},
+        {kind:'role',name:'Room R',cid:service==='cowork'?room:peer,temp:null},
+        {kind:'role',name:'t1',cid:service==='telegram'?route:peer,temp:null}];
+      assert.equal(await cli('recover','--confirm'),2);
+      assert.ok(read().verified.services.includes(service));
+      assert.equal(await cli('restart'),0);
+      rows.find(row=>row.cid===(service==='cowork'?room:route)).cid=peer;
+      assert.equal(await cli('start'),2);
+      assert.match(output.at(-1),/server recover/);
+      assert.deepEqual(read().verified.services,[]);
+      assert.equal(running.has(service),false);
+    }
+  });
+  await t.test('stale proof is revoked and fenced even when owner reconciliation refuses',async()=>{
+    for (const observed of [[],[{kind:'root',name:'Unexpected',cid:peer}]]) {
+      rewind();
+      assert.equal(await cli('recover','--confirm','--root-cid',old),2);
+      assert.deepEqual(fs.readFileSync(selection),snapshot);
+      assert.ok(running.has('messenger'));
+      rows=observed;
+      assert.equal(await cli('recover','--confirm'),2);
+      assert.deepEqual(read().verified.services,[]);
+      assert.equal(running.has('messenger'),false);
+      assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.messenger.restart,'no');
+    }
+  });
+  await t.test('interrupted ordinary and stale fences finish before an absent or changed root is refused',async()=>{
+    for (const [first,second] of [[fresh,null],[fresh,peer],[null,peer]]) {
+      rewind();
+      rows=first?[{kind:'root',name:'Alex',cid:first}]:[];
+      const run=e.run;
+      e.run=async(cmd,args,options)=>{
+        if(args.includes('stop')) throw Error('manager stop interrupted');
+        return run(cmd,args,options);
+      };
+      try {
+        assert.equal(await cli('recover','--confirm'),2);
+        assert.match(output.at(-1),/manager stop interrupted/);
+        assert.deepEqual(read().verified,{services:[],suspending:true});
+        assert.ok(running.has('messenger'));
+      } finally { e.run=run; }
+      rows=second?[{kind:'root',name:'Unexpected',cid:second}]:[];
+      const sequence=[];
+      e.run=async(cmd,args,options)=>{
+        if(args.includes('stop')) sequence.push('stop');
+        if(args.includes('rm')) sequence.push('remove');
+        if(args.at(-1)==='ensure-mcp-profile') sequence.push('profile');
+        else if(args.includes('--input-type=module')) sequence.push('inspect root');
+        return run(cmd,args,options);
+      };
+      try {
+        assert.equal(await cli('recover','--confirm'),2);
+        assert.match(output.at(-1),second?/confirm the displayed/i:/no Human root/i);
+        assert.deepEqual(sequence,['stop','remove','profile','inspect root']);
+        assert.deepEqual(read().verified,{services:[]});
+        assert.equal(running.has('messenger'),false);
+        assert.equal(JSON.parse(fs.readFileSync(join(record.workDir,'compose.recovery.json'))).services.messenger.restart,'no');
+      } finally { e.run=run; }
+    }
+  });
+  await t.test('a requested new name cannot silently reuse the original or registered root',async()=>{
+    for (const current of [old,fresh]) {
+      rewind(); rows=[{kind:'root',name:'Alex',cid:current}];
+      if(current===old) fs.writeFileSync(selection,JSON.stringify({...record,daemonResetRecovery:{...partial,verified:{rootCid:old,services:[]}}}));
+      const before=fs.readFileSync(selection);
+      assert.equal(await cli('recover','--confirm','--identity-name','Another Human'),2);
+      assert.match(output.at(-1),/name.*existing|existing.*name/i);
+      assert.deepEqual(fs.readFileSync(selection),before);
+      assert.match(output.slice(-2).join(' '),new RegExp(current));
+    }
+  });
+  await t.test('full-server restore invalidates the previous Messenger data lineage',async()=>{
+    rewind(); restoredRoot=fresh;
+    const push=join(state,'messenger/push.json'), legacy=JSON.stringify({subscriptions:[{endpoint:'old'}]});
+    fs.writeFileSync(push,legacy);
+    try {
+      assert.equal(await cli('restore','server','another-snapshot'),2);
+      assert.equal(read().bindings.messenger.cid,old);
+      assert.equal(await cli('recover','--confirm','--root-cid',fresh,'--messenger-identity','Alex'),2);
+      assert.match(output.at(-1),/unscoped push subscriptions/);
+      assert.equal(running.has('messenger'),false);
+      assert.equal(fs.readFileSync(push,'utf8'),legacy);
+    } finally { fs.unlinkSync(push); restoredRoot=old; }
+  });
+  await t.test('malformed Messenger data leaves the original compatible route available',async()=>{
+    rewind();
+    rows=[{kind:'root',name:'Alex',cid:old},{kind:'role',name:'t1',cid:route,temp:null}];
+    const push=join(state,'messenger/push.json');
+    fs.writeFileSync(push,'{');
+    try {
+      assert.equal(await cli('recover','--confirm'),2);
+      assert.match(output.at(-1),/messenger stopped:.*malformed/i);
+      assert.deepEqual([...running].sort(),['daemon','telegram']);
+      assert.equal(fs.readFileSync(push,'utf8'),'{');
+    } finally { fs.unlinkSync(push); }
+  });
+  await t.test('a shared inspection failure stays visible',async()=>{
+    rewind();
+    const run=e.run;
+    e.run=async(cmd,args,options)=>{
+      if(args.includes('state-operation') && args.includes('-e')) throw Error('shared inspection runner failed');
+      return run(cmd,args,options);
+    };
+    try {
+      assert.equal(await cli('recover','--confirm'),2);
+      assert.match(output.at(-1),/shared inspection runner failed/);
+      assert.deepEqual(read().verified.services,[]);
+    } finally { e.run=run; }
+  });
+  await t.test('malformed retained metadata blocks its owner and resumes independently verified Messenger',async()=>{
+    for(const [name,file] of [['telegram',routePath],['cowork',roomPath]]) {
+      rewind();
+      const original=fs.readFileSync(file);
+      fs.writeFileSync(file,'{');
+      try {
+        assert.equal(await cli('recover','--confirm'),2);
+        assert.match(output.at(-1),new RegExp(name+' stopped:.*malformed','i'));
+        assert.ok(running.has('messenger')); assert.ok(!running.has(name));
+        assert.deepEqual(read().verified.services,['messenger']);
+      } finally { fs.writeFileSync(file,original); }
+    }
+  });
+});
+
+test('native disabled Messenger rebind retries a manager reload under durable authorization',async t=>{
+  const {realEffects}=await import('../lib/effects.mjs');
+  const fs=await import('node:fs'); const {join,dirname}=await import('node:path');
+  const {execFileSync}=await import('node:child_process');
+  const home=fs.realpathSync(fs.mkdtempSync(join((await import('node:os')).tmpdir(),'ours-native-rebind-')));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const root=join(home,'server'); fs.mkdirSync(root,{mode:0o700});
+  const e=realEffects({env:{},home,out:()=>{}}); e.platform={platform:'linux'};
+  const r=e.newInstallation(root,'packages'); r.services=['daemon','messenger']; r.messengerIdentity='Human';
+  const paths=plan.installationPaths(r), old='A'.repeat(64), role='B'.repeat(64);
+  fs.mkdirSync(paths.messenger,{recursive:true});
+  fs.mkdirSync(paths.mcp,{mode:0o700});
+  fs.chownSync(paths.mcp,process.getuid(),process.getgid());
+  r.daemonResetRecovery={version:1,phase:'pending',originalRootCid:old,bindings:{messenger:{name:'Human',cid:old}},nativeActivation:{daemon:'absent',messenger:'disabled'}};
+  const file=join(root,'installation.json'),read=()=>JSON.parse(fs.readFileSync(file));
+  fs.writeFileSync(file,JSON.stringify(r),{mode:0o600});
+  const unit=name=>plan.messengerServicePlan(r,'linux',home,join(r.workDir,'node_modules/.bin/ours-messenger-server'),{
+    OURS_DAEMON_ID:r.instanceId,OURS_DAEMON_URL:'http://127.0.0.1:3050',OURS_DAEMON_CREDENTIAL_PATH:paths.credentials.messenger,
+    OURS_MESSENGER_STATE_DIR:paths.messenger,OURS_MESSENGER_IDENTITY:name,OURS_MESSENGER_PORT:'8420',
+    OURS_MESSENGER_HOST:'127.0.0.1',OURS_MESSENGER_PUBLIC_ORIGIN:'http://127.0.0.1:8420',
+  },process.getuid());
+  const previous=unit('Human'); fs.mkdirSync(dirname(previous.path),{recursive:true}); fs.writeFileSync(previous.path,previous.text);
+  const starts=[];
+  e.serverLifecycle=async(_r,op,selected)=>op==='status'?[]:starts.push(selected);
+  e.withResetDaemon=async(_r,_actual,fn)=>fn(e);
+  e.serverListIdentities=async()=>[{kind:'root',name:'Human',cid:old},{kind:'role',name:'Personal',cid:role,temp:null}];
+  e.serverVerifyMessengerIdentity=async(_r,name)=>({name,cid:name==='Personal'?role:old});
+  let reloads=0;
+  e.run=async(cmd,args,options)=>{
+    if(cmd===process.execPath) return {code:0,stdout:execFileSync(cmd,args,{encoding:'utf8',env:{...process.env,...options.env}})};
+    if(args.includes('show')) return {code:0,stdout:'LoadState=loaded\nFragmentPath='+previous.path+'\nUnitFileState=disabled\nActiveState=inactive'};
+    if(args.includes('is-active')) return {code:3,stdout:''};
+    if(args.includes('daemon-reload')) { if (++reloads===1) throw Error('interrupted manager reload'); return {code:0,stdout:''}; }
+    assert.fail('Unexpected manager operation '+args.join(' '));
+  };
+  await assert.rejects(e.serverRecover(read(),{operation:'recover',confirm:true,messengerIdentity:'Personal'}),/interrupted manager reload/);
+  assert.equal(fs.readFileSync(previous.path,'utf8'),unit('Personal').text);
+  assert.equal(read().daemonResetRecovery.messengerRebind?.name,'Personal');
+  assert.ok(!read().daemonResetRecovery.verified.services.includes('messenger'));
+  await e.serverRecover(read(),{operation:'recover',confirm:true});
+  assert.equal(read().messengerIdentity,'Personal'); assert.equal(read().daemonResetRecovery,undefined);
+  assert.equal(reloads,2); assert.deepEqual(starts,[[]]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(paths.mcp,'profile.json'))),
+    {endpoint:'http://127.0.0.1:3050',expectedInstanceId:r.instanceId,credentialPath:join(paths.daemon,'daemon-token')});
 });

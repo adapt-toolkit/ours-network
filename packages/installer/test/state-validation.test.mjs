@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { installationPaths } from '../lib/plan.mjs';
 import { validatePackageState } from '../lib/state-validation.mjs';
@@ -35,10 +35,12 @@ test('native state validation accepts the selected build and refuses mixed prove
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('Docker state validation follows the application selection and runs as the image entrypoint', { skip: process.getuid() === 0 }, () => {
+test('Docker state validation follows the application selection and runs as the image entrypoint', { skip: process.getuid() === 0 }, async () => {
   const root = temporary('ours-docker-validation-');
   const tree = join(root, 'storage/state'), build = join(root, 'build');
   const options = { uid: process.getuid(), gid: process.getgid(), instanceId, provenance: Object.fromEntries(Object.entries(records).map(([name, bytes]) => [name, Buffer.from(bytes)])) };
+  const effects = realEffects({ home: root, env: {} });
+  const base = effects.newInstallation(root, 'docker', { product: 'plugin-only' });
   try {
     for (const [name, bytes] of Object.entries(records)) write(join(build, name), bytes);
     for (const component of ['daemon', 'telegram', 'cowork', 'messenger']) marker(join(tree, component));
@@ -47,6 +49,43 @@ test('Docker state validation follows the application selection and runs as the 
     write(join(tree, 'cowork/config.json'), JSON.stringify({ stateDir: '/var/lib/ours-cowork' }));
     write(join(tree, 'daemon/daemon-token'), 'opaque');
     for (const name of ['telegram', 'cowork', 'messenger']) write(join(tree, 'credentials', name, 'daemon-token'), 'opaque');
+    // The published reset owner exchanges daemon and MCP together. A fresh
+    // managed config has no embedded profile to copy back into the MCP tree.
+    const profilePath = join(tree, 'mcp/profile.json');
+    fs.unlinkSync(profilePath);
+    fs.chownSync(join(tree, 'mcp'), process.getuid(), process.getgid());
+    assert.throws(() => validateDockerLayout(tree, options), /ENOENT.*profile\.json/);
+    const recoveredCid = 'a'.repeat(64);
+    const record = { ...base, instanceId,
+      daemonResetRecovery: { version: 1, phase: 'exchanging', originalRootCid: 'prior', bindings: {} } };
+    effects.serverLifecycle = async () => [];
+    effects.withResetDaemon = async (_record, _actual, action) => action(effects);
+    effects.serverListIdentities = async () => {
+      validateDockerLayout(tree, options);
+      return [{ kind: 'root', name: 'Human', cid: recoveredCid }];
+    };
+    effects.run = async (_command, args) => {
+      assert.equal(args.at(-1), 'ensure-mcp-profile');
+      assert.ok(args.includes('access') && args.includes('--no-deps'));
+      const helper = args[args.indexOf('-e') + 1]
+        .replace("'/opt/ours/maintenance/build-context.mjs'", JSON.stringify(new URL('../assets/scripts/maintenance/build-context.mjs', import.meta.url).href))
+        .replaceAll("'/var/lib/ours-mcp'", JSON.stringify(join(tree, 'mcp')));
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', helper, '--', 'ensure-mcp-profile'], {
+        env: { ...process.env, OURS_DAEMON_ID: instanceId }, encoding: 'utf8' });
+      if (result.status !== 0) throw new Error(result.stderr);
+      return { code: 0, stdout: '' };
+    };
+    const recover = () => effects.serverRecover(record, { operation: 'recover', confirm: true, rootCid: recoveredCid });
+    write(join(root, 'installation.json'), JSON.stringify(record));
+    const foreign = JSON.stringify({ endpoint: 'http://127.0.0.1:7777' });
+    write(profilePath, foreign);
+    await assert.rejects(recover(), /Existing MCP profile differs/);
+    assert.equal(fs.readFileSync(profilePath, 'utf8'), foreign);
+    assert.deepEqual(JSON.parse(fs.readFileSync(join(root, 'installation.json'))), record);
+    fs.unlinkSync(profilePath);
+    await recover();
+    assert.equal(JSON.parse(fs.readFileSync(join(root, 'installation.json'))).daemonResetRecovery, undefined);
+    assert.deepEqual(fs.readdirSync(join(tree, 'mcp')), ['profile.json']);
     validateDockerLayout(tree, options);
     const cowork = join(root, 'cowork.mjs');
     write(cowork, `#!${process.execPath}\nif(process.argv.slice(2).join(' ')!=='--json prepare-backup')process.exit(2);`);

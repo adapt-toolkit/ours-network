@@ -1,3 +1,4 @@
+import { isDeepStrictEqual as equal } from 'node:util';
 import { ownsProjectResource } from './project-names.mjs';
 // Complete removal of Ours from this computer — discovery, confirmation,
 // execution and verification. Decisions live in lib/removal-plan.mjs.
@@ -101,6 +102,8 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
       else if (stateDirs.includes(root)) keep('data', root, 'no Ours installation record was found there');
       continue;
     }
+    // Even a damaged pending journal forbids deleting the root or its shared resources.
+    if (selected(root) && json(text)?.migration !== undefined) throw new Error('Finish the pending backend migration before removing this installation');
     let record;
     try { record = refuseOldLayout(validateInstallation(json(text), root), root, path => json(effects.readText(path) ?? '')); if (record.containerBinding || record.containerEngine) validateContainerEngine(record); }
     catch (error) {
@@ -581,6 +584,7 @@ async function executeStep(step, effects, context) {
       const names = (await runContainer(effects, step.installation, [kind, 'ls', '-q', '--filter', `label=com.docker.compose.project=${step.project}`])).stdout.split(/\s+/).filter(Boolean);
       for (const name of names) {
         const [value] = JSON.parse((await runContainer(effects, step.installation, [kind, 'inspect', name])).stdout);
+        if (step.protectedNames?.includes(value?.Name)) throw new Error('Protected migration resource in removal inventory: '+value.Name);
         if (value?.Labels?.['com.docker.compose.project'] !== step.project || (step.installation.projectNaming === 1 && step.project === step.installation.project && !ownsProjectResource(value, step.installation))) throw new Error(`${name} changed ownership while being removed`);
         await runContainer(effects, step.installation, [kind, 'rm', name]);
       }
@@ -704,7 +708,9 @@ export async function runRemoval(argv, effects) {
   effects.out(heading('Remove Ours from this computer'));
   if (journal) effects.out(info('An earlier removal did not finish. Its list is used again, together with a fresh check of this computer.'));
   effects.out(info('Checking what Ours installed here…'));
-  const found = await discoverFootprint(effects, { stateDirs: options.stateDirs, journal });
+  let found;
+  try { found = await discoverFootprint(effects, { stateDirs: options.stateDirs, journal }); }
+  catch (error) { effects.out(warn(error.message)); return EXIT_REFUSED; }
   const plan = planRemoval(found, { home: effects.home });
   // Only this command itself left: Ours is already removed; say so instead of asking.
   const onlyInstaller = plan.steps.every(step => step.id === 'installer' || step.id === 'npm-scope') && !journal;
@@ -750,13 +756,23 @@ export async function runRemoval(argv, effects) {
     installer: Boolean(journal?.installer) || plan.steps.some(s => s.id === 'installer'),
     tombstones: journal?.tombstones ?? [],
   };
-  effects.writeJson(journalPath, JSON.stringify(record, null, 2) + '\n');
   let release = () => {};
   try { release = await effects.holdInstallationLocks(found.installations.map(i => i.root)); }
   catch (error) { effects.out(warn(`${error.message}. Nothing was removed.`)); return EXIT_REFUSED; }
   let results;
   const saveJournal = () => effects.writeJson(journalPath, JSON.stringify(record, null, 2) + '\n');
-  try { results = await executeRemoval(plan, effects, { journal: record, saveJournal }); }
+  try {
+    for (const item of found.installations) {
+      const current = json(effects.readText(join(item.root, 'installation.json')) ?? '') ?? null;
+      if (!equal(current, item.record) || current?.migration !== undefined) {
+        effects.out(warn(current?.migration !== undefined ? 'Finish the pending backend migration before removal'
+          : 'Installation changed while confirming removal. Preview removal again.'));
+        return EXIT_REFUSED;
+      }
+    }
+    saveJournal();
+    results = await executeRemoval(plan, effects, { journal: record, saveJournal });
+  }
   finally { release(); }
   // Fresh check: only what is actually gone counts as removed.
   const after = planRemoval(await discoverFootprint(effects, { stateDirs: options.stateDirs, journal: record }), { home: effects.home });

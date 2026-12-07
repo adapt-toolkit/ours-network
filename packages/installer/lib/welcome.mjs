@@ -13,7 +13,7 @@
 import { join } from 'node:path';
 import { validateInstallation, refuseOldLayout, UNSUPPORTED_LAYOUT } from './plan.mjs';
 import { productOf, isPluginOnly, PLUGIN_ONLY, PRODUCT_LABELS, PLUGIN_ONLY_INTEGRATIONS } from './product.mjs';
-import { validateSetupOptions, defaultHostname } from './setup-options.mjs';
+import { validateSetupOptions, defaultHostname, choosePodmanOrchestrator } from './setup-options.mjs';
 import { validateIdentityName } from './server-onboarding.mjs';
 import { heading, info } from './ui.mjs';
 
@@ -88,7 +88,7 @@ async function askEngine(effects) {
   const engine = await effects.select('Which container app should run Ours?', [
     { value: 'docker', label: 'Docker (recommended)' }, { value: 'podman', label: 'Podman' },
   ], 'docker');
-  return engine === 'podman' ? { containerEngine: 'podman' } : {};
+  return engine === 'podman' ? { containerEngine: 'podman', containerOrchestrator: await choosePodmanOrchestrator(effects) } : {};
 }
 
 /** Collaboration tools for existing agent apps: the plugin-only installation. */
@@ -160,7 +160,7 @@ async function collectExisting(effects, installations) {
   }
   const options = {
     scope: clientBound ? 'all' : 'server', operation: action, ...(product === PLUGIN_ONLY ? { product } : {}),
-    mode: record.mode, ...(record.containerEngine ? { containerEngine: record.containerEngine } : {}),
+    mode: record.mode, ...(record.containerEngine ? { containerEngine: record.containerEngine } : {}), ...(record.containerOrchestrator ? { containerOrchestrator: record.containerOrchestrator } : {}),
     stateDir: item.root, identityName: record.messengerIdentity ?? defaultIdentity(effects),
     ...(clientBound ? { integrations } : {}),
     ...(action === 'update' ? { compatible: true } : {}),

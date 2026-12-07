@@ -21,11 +21,13 @@ export async function enableGateway(record, args, effects) {
     }
     return snapshotConfig(path);
   };
+  const lifecycle=(selection,operation,services=selection.services)=>
+    effects.serverLifecycle(selection,operation,services,{preserveComposeIntent:true});
   async function rollback(saved) {
     const phase = value => { saved.phase = value; atomicWriteConfig(journal, JSON.stringify(saved, null, 2) + '\n'); };
     if (saved.phase === 'switching') phase('rollback-stopping');
     if (saved.phase === 'rollback-stopping') {
-      await effects.serverLifecycle(saved.candidate, 'stop');
+      await lifecycle(saved.candidate, 'stop');
       await effects.removeGatewayContainer(saved.candidate);
       phase('rollback-restoring');
     }
@@ -34,7 +36,7 @@ export async function enableGateway(record, args, effects) {
       for (let i = 0; i < paths.length; i++) restoreConfig(paths[i], saved.snapshots[i]);
       phase('rollback-restarting');
     }
-    await effects.serverLifecycle(saved.original, 'start', saved.running);
+    await lifecycle(saved.original, 'start', saved.running);
     unlinkSync(journal);
   }
   if (existsSync(journal)) {
@@ -56,7 +58,7 @@ export async function enableGateway(record, args, effects) {
   const candidate = { ...record, gateway: { version: 1, ...(args.serverUrl ? { serverUrl: args.serverUrl } : {}) }, services: [...record.services, 'gateway'] };
   validateInstallation(candidate, record.root);
   const current = effects.readManagedClientProfile();
-  const selected = current?.expectedInstanceId === record.instanceId && current.endpoint === `http://127.0.0.1:${record.port}`;
+  const selected = current?.expectedInstanceId === record.instanceId && current.endpoint === gatewayAddress(record).base;
   const saved = { schema: 1, phase: 'preparing', original: record, candidate, snapshots: paths.map(snapshot), running: await effects.serverLifecycle(record, 'status') };
   // Reject old service artifacts before stopping the working deployment.
   await effects.qualifyGatewayRuntime(candidate);
@@ -66,8 +68,8 @@ export async function enableGateway(record, args, effects) {
     await effects.prepareGateway(candidate);
     saved.phase = 'switching';
     atomicWriteConfig(journal, JSON.stringify(saved, null, 2) + '\n');
-    await effects.serverLifecycle(record, 'stop');
-    await effects.serverLifecycle(candidate, 'start', [...new Set([...saved.running, 'daemon', 'cowork', 'gateway'])]);
+    await lifecycle(record, 'stop');
+    await lifecycle(candidate, 'start', [...new Set([...saved.running, 'daemon', 'cowork', 'gateway'])]);
     await effects.verifyGateway(candidate);
     if (selected) {
       const serverUrl = gatewayAddress(candidate).base;
@@ -75,7 +77,7 @@ export async function enableGateway(record, args, effects) {
     }
     // Preserve the running/stopped selection; gateway follows a running daemon.
     const keep = [...saved.running, ...(saved.running.includes('daemon') ? ['gateway'] : [])];
-    await effects.serverLifecycle(candidate, 'stop', candidate.services.filter(name => !keep.includes(name)));
+    await lifecycle(candidate, 'stop', candidate.services.filter(name => !keep.includes(name)));
     atomicWriteConfig(recordPath, JSON.stringify(candidate, null, 2) + '\n');
     unlinkSync(journal);
     return candidate;

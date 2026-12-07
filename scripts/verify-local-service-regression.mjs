@@ -5,38 +5,46 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {bindPodman, runContainer} from '../packages/installer/lib/container-engine.mjs';
 
-const root=mkdtempSync(join(tmpdir(),'ours-security-regression-'));
+const selectedEngine=process.env.OURS_TEST_CONTAINER_ENGINE??'docker';
+if(!['docker','podman'].includes(selectedEngine))throw Error('Unsupported regression container engine');
 const project='ours-security-'+randomUUID().replaceAll('-','');
-const env={...process.env,OURS_IMAGE:'ours-ci-server:runtime',OURS_MAINTENANCE_IMAGE:'ours-ci-server:maintenance',
+const env={...process.env,OURS_IMAGE:process.env.OURS_TEST_RUNTIME_IMAGE??'ours-ci-server:runtime',OURS_MAINTENANCE_IMAGE:process.env.OURS_TEST_MAINTENANCE_IMAGE??'ours-ci-server:maintenance',
  OURS_UID:'1000',OURS_GID:'1000',OURS_DAEMON_ID:randomUUID(),OURS_MESSENGER_IDENTITY:'security-regression',
  OURS_BROKER_URL:'ws://127.0.0.1:9',OURS_COWORK_PORT:'3052'};
-const docker=(args)=>execFileSync('docker',args,{env,encoding:'utf8',timeout:240000,maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']});
+const effects={env,platform:{platform:process.platform},run:async(command,args,options={})=>({
+ code:0,stdout:execFileSync(command,args,{env:{...env,...options.env},encoding:'utf8',timeout:options.timeout??240000,maxBuffer:8*1024*1024,stdio:['ignore','pipe','pipe']})
+})};
+const record={mode:'docker',containerEngine:selectedEngine};
+if(selectedEngine==='podman')await bindPodman(effects,record);
+const engine=async args=>(await runContainer(effects,record,args)).stdout;
 const shipped=new URL('../packages/installer/assets/docker-compose.yaml',import.meta.url).pathname;
-const config=JSON.parse(docker(['compose','-f',shipped,'-p',project,'--profile','*','config','--format','json']));
+const config=JSON.parse(await engine(['compose','-f',shipped,'-p',project,'--profile','*','config','--format','json']));
 delete config.name; delete config.secrets;
 config.services.daemon.entrypoint=['node','/opt/ours/docker/daemon-client-prefix.mjs'];
 config.services.daemon.environment.OURS_DAEMON_CLIENT_PREFIX_PORT='3054';
 config.services['state-operation'].environment.OURS_STATE_DOMAIN='server';
-for(const service of Object.values(config.services)){delete service.build; delete service.ports;delete service.restart;}
+for(const service of Object.values(config.services)){delete service.build; delete service.ports;delete service.restart;service.pull_policy='never';}
 for(const [name,network] of Object.entries(config.networks)){delete network.name;network.internal=true;}
 for(const volume of Object.values(config.volumes))delete volume.name;
+const root=mkdtempSync(join(tmpdir(),'ours-security-regression-'));
 const path=join(root,'compose.json');writeFileSync(path,JSON.stringify(config));
-const compose=(args)=>docker(['compose','-f',path,'-p',project,...args]);
+const compose=args=>engine(['compose','-f',path,'-p',project,...args]);
 const services=['daemon','telegram','cowork','messenger'];
-const cli=args=>{
- compose(['exec','-T','daemon','node','-e',`require('fs').mkdirSync('/tmp/regression-client',{mode:0o700,recursive:true});require('fs').writeFileSync('/tmp/regression-client/profile.json',JSON.stringify({serverUrl:'http://127.0.0.1:3054',endpoint:'http://127.0.0.1:3054/daemon',expectedInstanceId:process.env.OURS_DAEMON_ID,credentialPath:'/var/lib/ours/daemon-token'}),{mode:0o600});`]);
+const cli=async args=>{
+ await compose(['exec','-T','daemon','node','-e',`require('fs').mkdirSync('/tmp/regression-client',{mode:0o700,recursive:true});require('fs').writeFileSync('/tmp/regression-client/profile.json',JSON.stringify({serverUrl:'http://127.0.0.1:3054',endpoint:'http://127.0.0.1:3054/daemon',expectedInstanceId:process.env.OURS_DAEMON_ID,credentialPath:'/var/lib/ours/daemon-token'}),{mode:0o600});`]);
  return compose(['exec','-T','daemon','env','-u','OURS_CONFIG','-u','OURS_STATE_DIR','-u','OURS_PORT','-u','OURS_DAEMON_ID','node','/opt/ours/node_modules/@ours.network/cli/dist/cli.js',...args,'--config','/tmp/regression-client/profile.json','--json']);
 };
 try{
- console.log(compose(['run','--rm','--no-deps','prepare']).trim());
- console.log(compose(['run','--rm','--no-deps','access']).trim());
- console.log(compose(['run','--rm','--no-deps','access','access-issue']).trim());
- compose(['up','--no-build','-d','--wait','--wait-timeout','180','daemon']);
- const created=JSON.parse(cli(['identity','create-root','--name','security-regression','--expose-local','false','--local-auto-accept','false']));
+ console.log((await compose(['run','--rm','--no-deps','prepare'])).trim());
+ console.log((await compose(['run','--rm','--no-deps','access'])).trim());
+ console.log((await compose(['run','--rm','--no-deps','access','access-issue'])).trim());
+ await compose(['up','--no-build','-d','--wait','--wait-timeout','180','daemon']);
+ const created=JSON.parse(await cli(['identity','create-root','--name','security-regression','--expose-local','false','--local-auto-accept','false']));
  assert.ok(created && typeof created==='object');
  console.log('Isolated daemon initialized; root identity created with official CLI.');
- compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
+ await compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
  const checks=String.raw`
  const assert=require('node:assert/strict'),fs=require('node:fs'),{createRequire}=require('node:module');
  (async()=>{
@@ -59,23 +67,24 @@ try{
  assert.equal((await fetch('http://127.0.0.1:49677/api/v1/send',{method:'POST'})).status,401);
  console.log('SQLite, ADAPT import, notifications ws echo, Messenger/notification health and unauthorized request refusal passed.');
  })().catch(e=>{console.error(e);process.exit(1)});`;
- console.log(compose(['exec','-T','messenger','node','-e',checks]).trim());
- compose(['restart',...services]);
- compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
- compose(['stop',...services]);
- compose(['run','--rm','--no-deps','state-operation','backup','server','security-regression']);
- compose(['run','--rm','--no-deps','state-operation','restore','server','security-regression']);
- compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
- const retained=cli(['identity','list']);
+ console.log((await compose(['exec','-T','messenger','node','-e',checks])).trim());
+ await compose(['restart',...services]);
+ await compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
+ await compose(['stop',...services]);
+ await compose(['run','--rm','--no-deps','state-operation','backup','server','security-regression']);
+ await compose(['run','--rm','--no-deps','state-operation','restore','server','security-regression']);
+ await compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
+ const retained=await cli(['identity','list']);
  assert.ok(retained.includes('security-regression'),'Identity must survive backup/restore');
  console.log('Real maintenance image backup/restore retained the identity and service health.');
- const states=compose(['ps','--format','json']).trim().split('\n').map(line=>JSON.parse(line));
+ const raw=(await compose(['ps','--format','json'])).trim();
+ const states=raw.startsWith('[')?JSON.parse(raw):raw.split('\n').map(line=>JSON.parse(line));
  for(const service of services)assert.equal(states.find(s=>s.Service===service)?.Health,'healthy');
- console.log(JSON.stringify({project,services:states.map(s=>({service:s.Service,state:s.State,health:s.Health})),
+ console.log(JSON.stringify({project,engine:selectedEngine,services:states.map(s=>({service:s.Service,state:s.State,health:s.Health})),
   restarted:true,backupRestore:true,network:'internal, no published ports',passed:true}));
 }catch(error){
- try{console.error(compose(['logs','--no-color','--tail','30',...services]));}catch{}
+ try{console.error(await compose(['logs','--no-color','--tail','30',...services]));}catch{}
  throw error;
 }finally{
- try{compose(['down','--volumes','--remove-orphans']);}finally{rmSync(root,{recursive:true,force:true});}
+ try{await compose(['down','--volumes','--remove-orphans']);}finally{rmSync(root,{recursive:true,force:true});}
 }

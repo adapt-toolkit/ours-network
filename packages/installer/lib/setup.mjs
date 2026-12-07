@@ -1,3 +1,4 @@
+import { requireResetComplete } from './daemon-reset-recovery.mjs';
 import { outsideRoot } from './installation-discovery.mjs';
 import { retainOptionalComponents } from './optional-components.mjs';
 import { runConfigure } from './configure.mjs';
@@ -18,7 +19,7 @@ import { productOf, isPluginOnly, serverRole, PRODUCT_LABELS, PLUGIN_ONLY_INTEGR
 import { collectWelcome, customHarnessGuidance, findInstallations, KEEPS_YOUR_SETUP } from './welcome.mjs';
 import { runRemoval } from './removal.mjs';
 
-const maintenance = new Set(['status', 'start', 'stop', 'restart', 'uninstall', 'rebuild', 'gateway-enable', 'access-issue', 'access-replace', 'backup', 'restore', 'reset']);
+const maintenance = new Set(['status', 'start', 'stop', 'restart', 'uninstall', 'rebuild', 'gateway-enable', 'access-issue', 'access-replace', 'backup', 'restore', 'reset', 'recover']);
 
 export function completeReleasePolicy(retained, supplied) {
   if (retained?.release) {
@@ -54,12 +55,17 @@ export async function prepareSetupPlan(options, effects) {
     const value = effects.readJson(join(options.stateDir, 'installation.json'));
     if (value) {
       plan.existing = validateInstallation(refuseOldLayout(value, options.stateDir, effects.readJson), options.stateDir);
+      requireResetComplete(plan.existing);
+      if (plan.existing.migration) throw new InstallUsageError('Finish the pending backend migration before setup');
       // The kind of installation is retained exactly; it is never widened or narrowed implicitly.
       if (options.product !== undefined && options.product !== productOf(plan.existing))
         throw new InstallUsageError(`This folder contains ${PRODUCT_LABELS[productOf(plan.existing)].toLowerCase()}. It is kept as it is; nothing was changed. Use a separate empty folder for the other kind of installation, or remove this one first.`);
       plan.product = productOf(plan.existing);
       plan.optionalComponents = retainOptionalComponents(options, plan.existing);
       if (options.containerEngine && options.containerEngine !== (plan.existing.containerEngine ?? 'docker')) throw new InstallUsageError('Container engine conflicts with retained installation');
+      if (options.containerOrchestrator && options.containerOrchestrator !== (plan.existing.containerOrchestrator ?? 'compose')) throw new InstallUsageError('Container orchestrator conflicts with retained installation; explicit migration is required');
+      if (plan.existing.containerEngine) plan.containerEngine ??= plan.existing.containerEngine;
+      if (plan.existing.containerOrchestrator) plan.containerOrchestrator ??= plan.existing.containerOrchestrator;
       if (options.mode !== plan.existing.mode) throw new InstallUsageError('The selected mode conflicts with the retained installation; choose its existing mode or a separate empty directory');
       for (const key of ['port', 'coworkPort', 'messengerPort']) {
         if (options.explicitPorts?.includes(key) && options[key] !== plan.existing[key]) throw new InstallUsageError(`${key} conflicts with the retained installation`);
@@ -117,6 +123,7 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   if (!plan.interactive) effects.out(banner());
   effects.out(heading(`${plan.operation === 'update' ? 'Update' : 'Install'} ours.network`));
   effects.out(info(`Scope: ${plan.scope}; ${plan.scope === 'client' ? `profile: ${plan.config}` : `mode: ${plan.mode === 'packages' ? 'native' : 'docker'}; directory: ${plan.stateDir}`}`));
+  if (plan.scope !== 'client' && plan.containerEngine === 'podman') effects.out(info(`Podman orchestrator: ${plan.containerOrchestrator ?? 'compose'}`));
   if (plan.scope !== 'client' && !isPluginOnly(plan.product)) effects.out(info(`Optional components: ${(plan.optionalComponents ?? []).join(', ') || 'none'}`));
   if (plan.scope !== 'server') effects.out(info(`Client integrations: ${plan.integrations.join(', ') || 'none'}`));
   if (plan.dryRun) {
@@ -131,24 +138,30 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
     effects.out(heading(plan.operation === 'update' ? 'Server update and identity restoration' : 'Server installation'));
     const result = await server({ ...plan, product: plan.product === 'workspace' ? undefined : plan.product, role: 'server', operation: plan.operation, sourcePolicy: plan.sourcePolicy }, effects);
     if (result !== 0) return result;
-    const record = validateInstallation(effects.readJson(join(plan.stateDir, 'installation.json')), plan.stateDir);
-    if (plan.name && plan.surname && plan.operation === 'install') {
-      await effects.serverEnsureHumanProfile(record, { name: plan.name, surname: plan.surname });
-    }
-    if (plan.operation === 'update') {
-      effects.out(progress(0, 1, 'Retained identities', 'Verify the Human identity after state restoration; existing names and keys are retained.'));
-      const running = await effects.serverLifecycle(record, 'status', ['daemon']);
-      if (running.includes('daemon')) {
-        await effects.serverEnsureIdentity(record, plan.identityName);
-        effects.out(ok('Retained identities verified.'));
-      } else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
-    }
-    if (plan.scope === 'all') {
-      clientPolicy = completeReleasePolicy(readObject(effects, record.sourcesPath, 'Server source policy'), plan.sourcePolicy);
-      effects.out(heading('Connect local clients'));
-      const handoff = await effects.prepareLocalClient(record, plan.integrations, plan.fleetSettingsPath);
-      clientConfig = handoff.configPath;
-    }
+    // Identity verification and handoff may write credentials. Reread authority
+    // under the same installation lock used by the server operation and migration.
+    await effects.withInstallationLock(plan.stateDir, async () => {
+      const record = validateInstallation(effects.readJson(join(plan.stateDir, 'installation.json')), plan.stateDir);
+      requireResetComplete(record);
+      if (record.migration) throw new InstallUsageError('Finish the pending backend migration before setup');
+      if (plan.name && plan.surname && plan.operation === 'install') {
+        await effects.serverEnsureHumanProfile(record, { name: plan.name, surname: plan.surname });
+      }
+      if (plan.operation === 'update') {
+        effects.out(progress(0, 1, 'Retained identities', 'Verify the Human identity after state restoration; existing names and keys are retained.'));
+        const running = await effects.serverLifecycle(record, 'status', ['daemon']);
+        if (running.includes('daemon')) {
+          await effects.serverEnsureIdentity(record, plan.identityName);
+          effects.out(ok('Retained identities verified.'));
+        } else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
+      }
+      if (plan.scope === 'all') {
+        clientPolicy = completeReleasePolicy(readObject(effects, record.sourcesPath, 'Server source policy'), plan.sourcePolicy);
+        effects.out(heading('Connect local clients'));
+        const handoff = await effects.prepareLocalClient(record, plan.integrations, plan.fleetSettingsPath);
+        clientConfig = handoff.configPath;
+      }
+    });
   }
   if (plan.scope !== 'server') {
     const result = await client({ role: 'client', operation: 'install', config: clientConfig,

@@ -1,8 +1,11 @@
+import { recoverRoot, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
+import { fenceMigrationSource, verifyMigrationTarget, activateMigrationTarget, recoverMigrationSource, retireMigrationStaging, transferMigrationState, migrationStoragePaths, verifyMigrationMountIsolation, verifyStagedMigrationConfig, qualifyMigrationTarget, prepareMigration, prepareMigrationImages, reserveMigrationGeneration, transferMigrationImage, inspectMigration, planMigrationGeneration, measureMigrationSpace, readMigrationIntent, recordComposeIntent, serviceIntent, preserveObservedComposeIntent } from './migration-runtime.mjs';
+import { readQuadletIntent, syncQuadletConfiguration, quadletResumeSelection, qualifyQuadletGenerator, installQuadletDeployment, quadletLifecycle, requireQuadletCleanExit, removeQuadletServices, ownedQuadletContainer } from './quadlet-lifecycle.mjs';
 import { validateOptionalComponents, telegramEnabled } from './optional-components.mjs';
 import { selectProjectName } from './project-names.mjs';
-import { selectServerPorts } from './server-ports.mjs';
+import { effectiveServerPorts, selectServerPorts } from './server-ports.mjs';
 import { qualifyPodman } from './podman-preflight.mjs';
-import { engineName, bindPodman, runContainer, nativeBuildCommands } from './container-engine.mjs';
+import { engineName, orchestratorName, bindPodman, inspectEngineBinding, runContainer, runBoundContainer, nativeBuildCommands } from './container-engine.mjs';
 // ours-install v3 — the real side effects.
 //
 // Every mutation the installer can perform lives here and nowhere else, behind
@@ -19,7 +22,7 @@ import { engineName, bindPodman, runContainer, nativeBuildCommands } from './con
 import { publishClientCli } from './client-cli.mjs';
 import { commandFailure } from './diagnostics.mjs';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo, platform as osPlatform, release as osRelease, arch as osArch } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
@@ -27,8 +30,8 @@ import { dirname, join, resolve } from 'node:path';
 import { connect as netConnect } from 'node:net';
 import { clientPackageNames, maintenanceServices, installationPaths, validateInstallation, consumerServiceState, unitNameForStateDir, launchdLabelForStateDir, messengerServicePlan, selectSourcePackages, resolveSourcePolicy, SERVER_SERVICES } from './plan.mjs';
 import { validateHostProfile, validateGatewayClientProfile } from './target.mjs';
-import { serverBase, validateGatewayDiscovery, gatewayCompose, gatewayNginx, gatewayAddress, gatewayReadinessScript, describeGatewayReadiness } from './gateway.mjs';
-import { createServerOnboarding, retainedCredentialRefused } from './server-onboarding.mjs';
+import { GATEWAY_IMAGE, serverBase, validateGatewayDiscovery, gatewayCompose, gatewayNginx, gatewayAddress, gatewayReadinessScript, describeGatewayReadiness } from './gateway.mjs';
+import { createServerOnboarding, validateIdentityName, retainedCredentialRefused } from './server-onboarding.mjs';
 import { atomicWriteConfig, snapshotConfig, restoreConfig } from './config.mjs';
 import { select as selectOnTty, multiselect as multiselectOnTty, askLine as askLineOnTty } from './prompt.mjs';
 import { classifyHarnessProbe } from './logic.mjs';
@@ -40,7 +43,7 @@ import { isPluginOnly, serverRole, pluginOnlyCompose, PLUGIN_ONLY_COMPOSE } from
 import { OWNERS_FILE, OWNED_IMAGES_FILE, addOwner, ownedImagesRecord, changedImages } from './ownership.mjs';
 import { IMAGE_TARGETS } from './removal-plan.mjs';
 import { copyDockerAssets, writeMaintenancePackage } from './docker-context.mjs';
-import { readPackagedImages, selectServerImages, pullServerImages, installedImage, retireProjectImageTags, rememberGeneration, pruneGenerations, policyBytes, policyHash } from './image-acquisition.mjs';
+import { readPackagedImages, selectServerImages, pullServerImages, installedImage, retainedMigrationImages, migrationGatewayOverlay, retireProjectImageTags, rememberGeneration, pruneGenerations, policyBytes, policyHash } from './image-acquisition.mjs';
 import { BASE_RECORDS, CONTEXT, readBuildRecords, equalBuildRecords, initializeBuildMarker } from '../assets/scripts/maintenance/build-context.mjs';
 import { selectedDependencyOverrides, hostCliPolicy, releaseBinding, verifyReleaseGraph, verifyRuntimeRelease } from '../assets/scripts/maintenance/release-graph.mjs';
 
@@ -462,7 +465,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     // invocation only and never to the installer's own process: a state
     // directory selected by one run must not leak into anything the operator
     // starts afterwards.
-    run: async (cmd, args, { env: extraEnv = null, stream = false, cwd, sensitive = false, allowCodes = [], timeout, input } = {}) => {
+    run: async (cmd, args, { env: extraEnv = null, stream = false, cwd, sensitive = false, allowCodes = [], timeout, input, stdinFd, stdoutFd } = {}) => {
       // Always built from this layer's OWN env rather than left to spawnSync's
       // implicit inheritance, so what a child receives is a property of the
       // effects object a caller constructed and not of whatever ambient shell
@@ -476,7 +479,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
         timeout,
         encoding: 'utf8',
         input,
-        stdio: [...(stream ? [input === undefined ? 'ignore' : 'pipe', 'inherit', 'inherit'] : [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe']), ...(installationLockFd === null ? [] : [installationLockFd])],
+        stdio: [...(stream ? [input === undefined ? 'ignore' : 'pipe', 'inherit', 'inherit'] : [stdinFd ?? (input === undefined ? 'ignore' : 'pipe'), stdoutFd ?? 'pipe', 'pipe']), ...(installationLockFd === null ? [] : [installationLockFd])],
         env: childEnv,
       });
       if (r.error) {
@@ -591,32 +594,58 @@ function writePrivateNew(path, body) {
 export function networkEffects(effects) {
   const { env, home } = effects;
   const buildRuntime = record => {
-    if (!record.buildTransition || existsSync(record.workDir)) return record;
+    if (!record.buildTransition) return record;
+    if (existsSync(record.workDir)) {
+      const {candidate,phase}=record.buildTransition;
+      const previous=join(candidate.root,'previous-runtime');
+      if(record.migrationImageFingerprint && phase==='state-updated' && existsSync(previous) && !existsSync(candidate.workDir)) {
+        // Publication moved both directories before the durable phase update. Verify
+        // the pinned former runtime, then use the already-published fresh candidate.
+        retainedMigrationImages({...record,workDir:previous,sourcesPath:join(previous,'sources.json')});
+        return {...record,migrationImageFingerprint:undefined};
+      }
+      return record;
+    }
     const workDir = join(record.buildTransition.candidate.root, 'previous-runtime');
     privateDirectory(workDir);
     return { ...record, workDir };
   };
-  const baseEnv = (record) => ({
-    OURS_DAEMON_ID: record.instanceId,
-    OURS_IMAGE: installedImage(record, 'runtime'),
-    OURS_MAINTENANCE_IMAGE: installedImage(record, 'maintenance'),
-    OURS_UID: String(record.uid ?? 1000), OURS_GID: String(record.gid ?? 1000),
-    OURS_HOST_PORT: String(record.port ?? 3050),
-    OURS_COWORK_PORT: String(record.coworkPort ?? 3052),
-    OURS_MESSENGER_PORT: String(record.messengerPort ?? 8420),
-    OURS_MESSENGER_IDENTITY: record.messengerIdentity ?? '',
-  });
-  const composeArgs = (record, args) => [
-    'compose', '--project-directory', record.workDir, '--file', join(record.workDir, 'docker-compose.yaml'),
-    ...(record.gateway ? ['--file', join(record.workDir, 'docker-compose.gateway.yaml')] : []),
-    ...(existsSync(join(record.workDir, 'compose.recovery.json')) ? ['--file', join(record.workDir, 'compose.recovery.json')] : []),
-    ...(engineName(record) === 'podman' ? ['--file', join(record.workDir, 'compose.podman.json')] : []),
-    ...(isPluginOnly(record) ? ['--file', join(record.workDir, PLUGIN_ONLY_COMPOSE)] : []),
-    '--project-name', record.project, ...args,
-  ];
+  const baseEnv = (record) => {
+    const ports=effectiveServerPorts(record);
+    return {
+      OURS_DAEMON_ID: record.instanceId,
+      OURS_IMAGE: installedImage(record, 'runtime'),
+      OURS_MAINTENANCE_IMAGE: installedImage(record, 'maintenance'),
+      OURS_UID: String(record.uid ?? 1000), OURS_GID: String(record.gid ?? 1000),
+      OURS_HOST_PORT: String(ports.port),
+      OURS_COWORK_PORT: String(ports.coworkPort),
+      OURS_MESSENGER_PORT: String(ports.messengerPort),
+      OURS_MESSENGER_IDENTITY: record.messengerIdentity ?? '',
+    };
+  };
+  const composeArgs = (record, args) => {
+    const gatewayOverlay = migrationGatewayOverlay(record);
+    return [
+      'compose', '--project-directory', record.workDir, '--file', join(record.workDir, 'docker-compose.yaml'),
+      ...(record.gateway ? ['--file', join(record.workDir, 'docker-compose.gateway.yaml')] : []),
+      ...(engineName(record) === 'podman' ? ['--file', join(record.workDir, 'compose.podman.json')] : []),
+      ...(existsSync(join(record.workDir, 'compose.recovery.json')) ? ['--file', join(record.workDir, 'compose.recovery.json')] : []),
+      ...(isPluginOnly(record) ? ['--file', join(record.workDir, PLUGIN_ONLY_COMPOSE)] : []),
+      ...(gatewayOverlay ? ['--file', gatewayOverlay] : []),
+      '--project-name', record.project, ...args,
+    ];
+  };
   const container = (record, args, options = {}) => runContainer(effects, record, args, options);
   const compose = async (record, args, options = {}) => {
     const selected = { ...options, env: { ...baseEnv(record), ...options.env } };
+    if (orchestratorName(record) === 'quadlet' && args[0] === 'exec') {
+      if (args[1] !== '-T' || !record.services.includes(args[2])) throw new Error('Unsupported Quadlet exec selection');
+      const value = await ownedQuadletContainer(effects, record, args[2]);
+      if (!value?.State?.Running) throw new Error('Selected Quadlet service is not running');
+      return container(record, ['exec', value.Id, ...args.slice(3)], options);
+    }
+    if (orchestratorName(record) === 'quadlet' && ['up','down','ps','stop','kill','rm'].includes(args[0])) throw new Error('Persistent services are managed by Quadlet');
+
     if (engineName(record) === 'podman' && args[0] === 'build') {
       const result = await container(record, composeArgs(record, ['--profile', '*', 'config', '--format', 'json']), { env: selected.env });
       for (const command of nativeBuildCommands(JSON.parse(result.stdout), args.slice(1), { ...env, ...selected.env })) await container(record, command, selected);
@@ -682,10 +711,10 @@ export function networkEffects(effects) {
     if (service === 'cowork') return { ...common, OURS_COWORK_CONFIG: join(state, 'config.json'), OURS_COWORK_STATE_DIR: state, OURS_COWORK_REST_PORT: String(record.coworkPort) };
     return { ...common, OURS_MESSENGER_STATE_DIR: state, ...(record.messengerIdentity ? { OURS_MESSENGER_IDENTITY: record.messengerIdentity } : {}), OURS_MESSENGER_PORT: String(record.messengerPort), OURS_MESSENGER_HOST: '127.0.0.1', OURS_MESSENGER_PUBLIC_ORIGIN: `http://127.0.0.1:${record.messengerPort}` };
   };
-  const ownerCommand = (record, service, op, options = {}) => {
+  const ownerCommand = (record, service, op, {dryRun=false,...options} = {}) => {
     const daemonBinary = existsSync(bin(record, 'ours-daemon')) ? 'ours-daemon' : 'ours';
     const name = { daemon: daemonBinary, telegram: 'ours-tg-connector', cowork: 'ours-cowork' }[service];
-    const args = service === 'daemon' ? [...(daemonBinary === 'ours' ? ['daemon'] : []), op, ...(['install-service', 'uninstall-service'].includes(op) ? ['--yes'] : []), '--config', record.configPath, '--state-dir', installationPaths(record).daemon, '--json'] : [op];
+    const args = service === 'daemon' ? [...(daemonBinary === 'ours' ? ['daemon'] : []), op, ...(['install-service', 'uninstall-service'].includes(op) ? [dryRun ? '--dry-run' : '--yes'] : []), '--config', record.configPath, '--state-dir', installationPaths(record).daemon, '--json'] : [op];
     return effects.run(bin(record, name), args, { ...options, env: localEnv(record, service) });
   };
   const statelessGateway = (record, detail) => {
@@ -694,6 +723,7 @@ export function networkEffects(effects) {
       && detail.HostConfig?.ReadonlyRootfs === true && Array.isArray(detail.Mounts) && detail.Mounts.every(mount => mount.Type === 'tmpfs');
   };
   const requireCleanContainerExit = async (record, selected) => {
+    if (orchestratorName(record) === 'quadlet') return requireQuadletCleanExit(effects,record,selected);
     const containers = await compose(record, ['ps', '-aq', ...selected]);
     for (const id of containers.stdout.split(/\s+/).filter(Boolean)) {
       const result = await container(record, ['inspect', '--format', '{{json .State}}', id]);
@@ -706,7 +736,457 @@ export function networkEffects(effects) {
       }
     }
   };
+  async function fenceMaintenance(record,args,selected) {
+    if (record.mode === 'docker') {
+      await requireCleanContainerExit(record, selected);
+      // Parent replacement invalidates every retained subpath mount.
+      if (['restore', 'reset'].includes(args.operation)) {
+        if (orchestratorName(record) === 'quadlet') await removeQuadletServices(effects,record,selected);
+        else await compose(record, ['rm', '-f', ...selected]);
+      }
+    }
+  }
+  async function runMaintenanceOwner(record,args) {
+    const command = [args.operation, args.domain, ...(args.operation === 'reset' ? ['--confirm'] : [args.label]), ...(args.compatible ? ['--compatible'] : [])];
+    if (record.mode === 'docker') {
+      return compose(record, ['run', '--rm', '--no-deps', '-T', 'state-operation', ...command], {
+        env: { OURS_STATE_DOMAIN: args.domain, OURS_LIVE_ROOT: ['server', 'daemon'].includes(args.domain) ? '/storage/state' : `/storage/state/${args.domain}` },
+      });
+    } else {
+      const paths = installationPaths(record);
+      return effects.run(process.execPath, [join(INSTALLER_ASSETS, 'scripts/maintenance/state-operation.mjs'), ...command], {
+        env: { ...localEnv(record), OURS_STATE_DOMAIN: args.domain,
+          OURS_STATE_ROOT: join(record.root, 'storage'), OURS_LIVE_ROOT: ['server', 'daemon'].includes(args.domain) ? paths.state : paths[args.domain],
+          OURS_BUILD_ROOT: record.workDir, OURS_CLI_PATH: bin(record, existsSync(bin(record, 'ours-daemon')) ? 'ours-daemon' : 'ours'),
+          OURS_DAEMON_CONFIG: record.configPath, OURS_COWORK_CLI_PATH: bin(record, 'ours-cowork'),
+          OURS_COWORK_CONFIG: join(paths.cowork, 'config.json'), OURS_COWORK_STATE_DIR: paths.cowork },
+      });
+    }
+  }
+  // The one-off shares the selected daemon mounts and entrypoint's writer lock.
+  // --rm disables restart and timeout stops it even if the installer disappears.
+  async function withResetDaemon(record, running, action) {
+    if (running.includes('daemon')) return action(effects);
+    // Reap the foreground writer before reporting an SDK result. A failed
+    // clean exit must reach the maintenance caller even after a successful read.
+    const runWithWriter = `
+      writer=$!
+      finish() {
+        trap - EXIT HUP INT TERM
+        kill -TERM "$writer" && wait "$writer" || { echo "Temporary daemon did not complete clean shutdown" >&2; exit 1; }
+      }
+      trap finish EXIT
+      trap 'exit 1' HUP INT TERM
+      until ready; do kill -0 "$writer" || exit 1; sleep 1; done
+      "$@"
+    `;
+    let owner;
+    if (record.mode === 'packages') {
+      if (effects.platform.platform !== 'linux')
+        throw new Error('Start the selected native daemon before reset; bounded temporary activation requires a transient systemd user unit.');
+      const binary = existsSync(bin(record,'ours-daemon')) ? 'ours-daemon' : 'ours';
+      const wrapper = `
+        binary=$1; shift
+        if [ "\${binary##*/}" = ours ]; then
+          ready() { "$binary" daemon status --config "$OURS_CONFIG" --state-dir "$OURS_STATE_DIR" --json >/dev/null 2>&1; }
+          "$binary" daemon serve --config "$OURS_CONFIG" --state-dir "$OURS_STATE_DIR" >&2 &
+        else
+          ready() { "$binary" status --config "$OURS_CONFIG" --state-dir "$OURS_STATE_DIR" --json >/dev/null 2>&1; }
+          "$binary" serve --config "$OURS_CONFIG" --state-dir "$OURS_STATE_DIR" >&2 &
+        fi
+      `+runWithWriter;
+      owner=createServerOnboarding({...effects,run:(cmd,args)=>effects.run('systemd-run',[
+        '--user','--collect','--pipe','--wait','--quiet','--property=RuntimeMaxSec=180',
+        ...Object.entries(localEnv(record)).flatMap(([k,v])=>['--setenv',k+'='+v]),
+        '/bin/sh','-c',wrapper,'recovery',bin(record,binary),cmd,...args],{sensitive:true,timeout:220000})},{localEnv,bin,compose});
+    } else {
+      await requireCleanContainerExit(record,['daemon']);
+      const wrapper = `
+        ready() { node /opt/ours/docker/healthcheck.mjs >/dev/null 2>&1; }
+        OURS_RECOVERY_CHILD=1 /bin/sh /opt/ours/docker/entrypoint.sh >&2 &
+      `+runWithWriter;
+      owner = createServerOnboarding(effects,{localEnv,bin,compose:(_record,args)=>{
+        if (args[0]!=='exec' || args[1]!=='-T' || args[2]!=='daemon') throw new Error('Expected daemon owner command');
+        return compose(record,['run','--rm','--no-deps','-T','--entrypoint','timeout','daemon',
+          '--kill-after=20s','180s','/bin/sh','-c',wrapper,'recovery',...args.slice(3)],{sensitive:true,timeout:220000});
+      }});
+    }
+    return action(owner);
+  }
+
+  async function resetBindings(record, actual, rows) {
+    const bindings = {};
+    if (record.services.includes('messenger')) {
+      const row = rows.find(row=>row.name===record.messengerIdentity && (row.kind==='root' || row.kind==='role' && row.temp===null));
+      bindings.messenger = row ? {name:row.name,cid:row.cid} : null;
+    }
+    if (record.services.includes('cowork')) {
+      bindings.cowork = null;
+      if (actual.includes('cowork')) {
+        const args = ['--json','room','list'];
+        const result = record.mode === 'docker'
+          ? await compose(record,['exec','-T','cowork','/opt/ours/node_modules/.bin/ours-cowork',...args],{sensitive:true})
+          : await effects.run(bin(record,'ours-cowork'),args,{env:localEnv(record,'cowork'),sensitive:true});
+        const list = JSON.parse(result.stdout);
+        if (!list.ok || !Array.isArray(list.result)) throw new Error('Could not inspect configured Cowork rooms');
+        if (list.result.every(row=>row?.room_id && row.identity_cid))
+          bindings.cowork = list.result.map(row=>({name:row.room_id,cid:row.identity_cid}));
+      }
+    }
+    if (record.services.includes('telegram')) {
+      // A partially restored connector can report an empty live list. Compare
+      // its persisted route names with actual bound route CIDs inside the owner.
+      bindings.telegram = null;
+      if (actual.includes('telegram')) {
+        const script = `
+          const fs=require('node:fs'),path=require('node:path'),dir=process.env.OURS_TG_STATE_DIR;
+          (async()=>{
+            const names=fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory() && fs.existsSync(path.join(dir,d.name,'connection.json'))).map(d=>d.name).sort();
+            const r=await fetch('http://127.0.0.1:3051/connections',{redirect:'error',signal:AbortSignal.timeout(5000)});
+            if(!r.ok) throw Error('Could not inspect Telegram routes');
+            const {connections}=await r.json();
+            const routes=names.map(name=>({name,cid:connections.find(row=>row.name===name)?.cid}));
+            process.stdout.write(JSON.stringify(routes.every(r=>r.cid) && routes.length===connections.length ? routes : null));
+          })();`;
+        const result = record.mode==='docker'
+          ? await compose(record,['exec','-T','telegram','node','-e',script],{sensitive:true})
+          : await effects.run(process.execPath,['-e',script],{env:localEnv(record,'telegram'),sensitive:true});
+        bindings.telegram=JSON.parse(result.stdout);
+      }
+    }
+    return bindings;
+  }
+
+  // The live owner inventory precedes shutdown. Only an inventory still empty
+  // on the quiesced owner volume can let its service start without a root.
+  async function confirmEmptyBindings(record,bindings) {
+    const candidates = ['cowork','telegram'].filter(s=>bindings[s]?.length===0);
+    if (!candidates.length) return bindings;
+    const script = `
+      const fs=require('node:fs'),path=require('node:path');
+      const [root,...services]=process.argv.slice(1);
+      const empty=services.filter(service=>{
+        const dir=path.join(root,service,...(service==='cowork'?['rooms']:[]));
+        if(!fs.existsSync(dir) || fs.realpathSync(dir)!==dir) return false;
+        const entries=fs.readdirSync(dir,{withFileTypes:true});
+        if(service==='cowork') return entries.length===0;
+        return entries.every(d=>!d.isSymbolicLink() && (!d.isDirectory() ||
+          !fs.lstatSync(path.join(dir,d.name,'connection.json'),{throwIfNoEntry:false})));
+      });
+      process.stdout.write(JSON.stringify(empty));`;
+    const result = record.mode==='docker'
+      ? await compose(record,['run','--rm','--no-deps','-T','--entrypoint','node','state-operation','-e',script,'/storage/state',...candidates])
+      : await effects.run(process.execPath,['-e',script,installationPaths(record).state,...candidates]);
+    const empty = JSON.parse(result.stdout);
+    if (!Array.isArray(empty) || empty.some(s=>!candidates.includes(s))) throw new Error('Unproven empty consumer binding inventory');
+    return {...bindings,...Object.fromEntries(candidates.filter(s=>!empty.includes(s)).map(s=>[s,null]))};
+  }
+
+  // Read only the owner metadata needed to corroborate a room or route.
+  // Never emit Telegram connection credentials or treat its peer CID as ours.
+  async function retainedConsumerBindings(record,checkMessenger,selected=record.services) {
+    const services=['cowork','telegram'].filter(s=>selected.includes(s));
+    if (checkMessenger && record.services.includes('messenger')) services.push('messenger');
+    if (!services.length) return {};
+    const script = `
+      const fs=require('node:fs'),path=require('node:path');
+      const [root,...services]=process.argv.slice(1);
+      function inventory(service) {
+        const cowork=service==='cowork';
+        const dir=path.join(root,service,...(cowork?['rooms']:[]));
+        if(!fs.existsSync(dir) || fs.realpathSync(dir)!==dir) return null;
+        if(service==='messenger') {
+          for(const filename of ['push.json','notification-outbox.json']) {
+            const file=path.join(dir,filename),stat=fs.lstatSync(file,{throwIfNoEntry:false});
+            if(!stat) continue;
+            if(!stat.isFile()) return null;
+            const data=JSON.parse(fs.readFileSync(file,'utf8'));
+            if(filename==='push.json') {
+              // Legacy PushStore assigns unscoped subscriptions to the active CID.
+              if(Array.isArray(data?.subscriptions)) {
+                if(data.subscriptions.length) return 'subscriptions';
+              } else if(![2,3].includes(data?.version) || !data.identities || typeof data.identities!=='object' || Array.isArray(data.identities)) return 'malformed';
+            } else {
+              if(!Array.isArray(data?.entries)) return 'malformed';
+              if(data.entries.length) return 'outbox';
+            }
+          }
+          return 'compatible';
+        }
+        const rows=[];
+        for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+          if(entry.isSymbolicLink() || cowork && !entry.isDirectory()) return null;
+          if(!entry.isDirectory()) continue;
+          const file=path.join(dir,entry.name,cowork?'room.json':'connection.json');
+          const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+          if(!cowork && !stat) continue;
+          if(!stat?.isFile()) return null;
+          const data=JSON.parse(fs.readFileSync(file,'utf8'));
+          if(cowork ? data?.room_id!==entry.name || !data.identity_name || !data.identity_cid
+                    : data?.name!==entry.name || data.v!==1) return 'malformed';
+          rows.push(cowork?{name:entry.name,identity:data.identity_name,cid:data.identity_cid}:{name:entry.name,identity:entry.name});
+        }
+        return rows;
+      }
+      fs.accessSync(root,fs.constants.R_OK|fs.constants.X_OK);
+      const entries=services.map(service=>{
+        try { return [service,inventory(service)]; }
+        catch(error) {
+          if(error instanceof SyntaxError) return [service,'malformed'];
+          if(['EACCES','EPERM','ENOENT','ENOTDIR','ELOOP'].includes(error.code)) return [service,'unreadable'];
+          throw error;
+        }
+      });
+      process.stdout.write(JSON.stringify(Object.fromEntries(entries)));`;
+    const result=record.mode==='docker'
+      ? await compose(record,['run','--rm','--no-deps','-T','--entrypoint','node','state-operation','-e',script,'/storage/state',...services],{sensitive:true})
+      : await effects.run(process.execPath,['-e',script,installationPaths(record).state,...services],{sensitive:true});
+    const inventories=JSON.parse(result.stdout);
+    if (!inventories || Array.isArray(inventories) || typeof inventories!=='object' ||
+        services.some(service=>!Object.hasOwn(inventories,service))) throw new Error('Incomplete retained-state inventory from the selected storage runner.');
+    return inventories;
+  }
+
+  async function recoverDaemon(record,args,selected=maintenanceServices(record,'daemon')) {
+    const condition=readResetRecovery(record);
+    if (!condition || !['pending','exchanging'].includes(condition.phase))
+      throw new Error('Recovery requires a pending daemon reset. For an interrupted reset, retry server reset daemon or restore the original backup with server restore daemon LABEL.');
+    if (args.operation==='recover' && !args.confirm) throw new Error('Daemon recovery requires --confirm');
+    if (args.identityName!==undefined) validateIdentityName(args.identityName);
+    if (args.messengerIdentity!==undefined) {
+      validateIdentityName(args.messengerIdentity);
+      if (!record.services.includes('messenger')) throw new Error('Messenger is not selected in this installation.');
+    }
+    const actual=await effects.serverLifecycle(record,'status',record.services);
+    const desired=record.mode==='packages'
+      ? selected.filter(s=>condition.nativeActivation[s]==='enabled') : serviceIntent(record,actual).desired;
+    const consumers=selected.filter(s=>['messenger','cowork','telegram'].includes(s));
+    // Complete an interrupted fence even if profile validation or owner access fails.
+    const unfinished=condition.verified?.suspending;
+    if (unfinished) record=await revokeVerifiedConsumers(record,consumers,actual);
+    await effects.serverAccess(record, 'ensure-mcp-profile');
+    await effects.withResetDaemon(record,actual,async owner=>{
+      const inventory=await owner.serverListIdentities(record);
+      const stale=condition.verified?.rootCid && condition.verified.rootCid!==inventory.find(row=>row.kind==='root')?.cid;
+      if (stale) record=await revokeVerifiedConsumers(record,consumers,actual);
+      // A tools-only installation may legitimately have no Human. Reconcile
+      // its observed state without inferring the outcome of an interrupted exchange.
+      if (inventory.length===0 && isPluginOnly(record) && record.services.length===1 && record.services[0]==='daemon' &&
+          condition.originalRootCid===null && !condition.registration && args.identityName===undefined && args.rootCid===undefined) return;
+      const observed=await recoverRoot(record,args,owner,effects.out,inventory);
+      record=observed.record;
+      // Suspend live consumers before inspecting retained state or describing
+      // an identity whose lease Messenger might own.
+      if (!unfinished && !stale) {
+        record=saveResetRecovery(record,{...readResetRecovery(record),verified:{services:[],suspending:true}});
+        const active=record.mode==='packages'?consumers:consumers.filter(s=>actual.includes(s));
+        if (active.length) await fenceRecoveryWriters(record,active,actual);
+      }
+      if (Object.hasOwn(record.daemonResetRecovery,'nativeMessengerBefore')) {
+        await nativeLifecycle(record,'rebind-messenger',['messenger'],{effects,localEnv,ownerCommand,bin,previousMessenger:record.daemonResetRecovery.nativeMessengerBefore});
+        const {nativeMessengerBefore,...delivered}=record.daemonResetRecovery;
+        record=saveResetRecovery(record,delivered);
+      }
+      const verified=await verifyRecoveryBindings(record,args,owner,observed.root,checkMessenger=>retainedConsumerBindings(record,checkMessenger));
+      if (record.mode==='packages' && verified.condition.verified.services.includes('messenger')) {
+        const before=record.messengerIdentity ?? null;
+        if (verified.record.messengerIdentity!==record.messengerIdentity) {
+          // Persist both exact generated configurations before changing the unit.
+          // Eligibility remains suspended until the manager acknowledges delivery.
+          record=saveResetRecovery(verified.record,{...verified.condition,nativeMessengerBefore:before,verified:{services:[]}});
+        }
+        await nativeLifecycle(verified.record,'rebind-messenger',['messenger'],{effects,localEnv,ownerCommand,bin,previousMessenger:before});
+      }
+      record=saveResetRecovery(verified.record,verified.condition);
+    });
+    const {allowed,blocked}=resetEligibility(record);
+    const resume=selected.filter(s=>allowed.includes(s));
+    await effects.serverLifecycle(record,'start',resume.filter(s=>desired.includes(s)),{resume});
+    if (Object.keys(blocked).length) throw new Error('Daemon recovery pending. '+Object.entries(blocked).map(([s,why])=>s+' stopped: '+why).join(' '));
+    saveResetRecovery(record,null);
+  }
+
+  async function revokeVerifiedConsumers(record,consumers,actual) {
+    // Keep an unfinished fence durable until both live writers and boot
+    // activation are suppressed. Explicit recovery can finish it after a crash.
+    record=saveResetRecovery(record,{...readResetRecovery(record),verified:{services:[],suspending:true}});
+    if (consumers.length) {
+      await fenceRecoveryWriters(record,consumers,actual);
+      if (record.mode==='docker') {
+        if (orchestratorName(record)==='quadlet') syncQuadletConfiguration(record,effects);
+        else {
+          await compose(record,['rm','-f',...consumers]);
+          atomicWriteConfig(join(record.workDir,'compose.recovery.json'),JSON.stringify(recoveryCompose(record)));
+        }
+      }
+    }
+    return saveResetRecovery(record,{...readResetRecovery(record),verified:{services:[]}});
+  }
+
+  async function checkResetLifecycle(record,{backup=false}={}) {
+    const verified=readResetRecovery(record)?.verified;
+    if (!verified?.suspending && !verified?.services.length) return record;
+    const actual=await effects.serverLifecycle(record,'status',record.services);
+    let observationError;
+    if (!verified.suspending) {
+      try {
+        const rows=await effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
+        if (await verifiedBindingsStillMatch(record,rows,services=>retainedConsumerBindings(record,false,services))) return record;
+      } catch (error) { observationError=error; }
+    }
+    const consumers=record.services.filter(s=>['messenger','cowork','telegram'].includes(s));
+    record=await revokeVerifiedConsumers(record,consumers,actual);
+    if (backup) {
+      effects.out('Recovery consumers remain stopped. Verify the daemon identity with server recover.'+(observationError?' '+observationError.message:''));
+      return record;
+    }
+    if (observationError) throw new Error('Cannot verify the daemon identity. Run server recover after restoring owner access: '+observationError.message,{cause:observationError});
+    requireResetComplete(record);
+  }
+
+  async function fenceRecoveryWriters(record,selected,actual) {
+    if (record.mode==='packages') {
+      // Only currently installed, enabled writers need retirement. Already
+      // retired units stay absent and intentionally disabled units stay stopped.
+      const native=(rec,op,services)=>nativeLifecycle(rec,op,services,{effects,localEnv,ownerCommand,bin,actual});
+      const condition=readResetRecovery(record);
+      const beforeExchange=['prepared','fenced'].includes(condition.phase);
+      const activation=await native(record,beforeExchange?'reset-fence':'recovery-fence',selected);
+      if (condition.phase==='prepared') record=saveResetRecovery(record,{...condition,phase:'fenced'});
+      const retired=selected.filter(s=>record.daemonResetRecovery.nativeActivation[s]==='enabled' && activation[s]!=='absent');
+      if (retired.length) await native(record,'retire',retired);
+    } else {
+      await effects.serverLifecycle(record,'stop',selected,{temporary:true});
+      await requireCleanContainerExit(record,selected);
+    }
+  }
+
+  async function resetDaemon(record,args,selected) {
+    let condition = readResetRecovery(record);
+    if (condition?.registration || condition?.verified) requireResetComplete(record);
+    let actual = await effects.serverLifecycle(record,'status',record.services);
+    const native = (op,services=selected) => nativeLifecycle(record,op,services,{effects,localEnv,ownerCommand,bin,actual});
+    const identities = () => effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
+    const rootCid = rows => {
+      if (rows.some(row=>!row.kind)) throw new Error('Daemon identity reconciliation is incomplete; retry when the owner can verify its identities.');
+      return rows.find(row=>row.kind==='root')?.cid ?? null;
+    };
+    if (['pending','exchanging'].includes(condition?.phase)) await effects.serverAccess(record, 'ensure-mcp-profile');
+    if (condition?.phase === 'pending' && rootCid(await identities())) requireResetComplete(record);
+    if (condition?.phase === 'exchanging') {
+      const seen = rootCid(await identities());
+      throw new Error('Daemon reset outcome is uncertain (owner root '+(seen ?? 'absent')+'). Inspect the pre-reset backup and explicitly restore or recover the installation before another reset.');
+    }
+    if (!condition) {
+      const nativeActivation = record.mode === 'packages'
+        ? await native('reset-intent') : undefined;
+      const rows = await identities();
+      const bindings = await resetBindings(record,actual,rows);
+      if (record.mode==='docker' && orchestratorName(record)!=='quadlet') preserveObservedComposeIntent(record,actual);
+      condition = {version:1,phase:'prepared',originalRootCid:rootCid(rows),bindings,...(nativeActivation?{nativeActivation}:{})};
+      record = saveResetRecovery(record,condition);
+    } else if (['prepared','fenced'].includes(condition.phase)) {
+      if (record.mode==='packages') await native('reset-intent');
+      const rows = await identities();
+      if (rootCid(rows)!==condition.originalRootCid) throw new Error('Daemon identity changed before reset. Restore the original daemon backup with ours-install server restore daemon LABEL --state-dir PATH.');
+      if (condition.phase==='prepared') {
+        const bindings = await resetBindings(record,actual,rows);
+        // A stopped owner's former empty list only selects it for the
+        // quiesced volume check immediately before exchange.
+        for (const service of ['cowork','telegram']) {
+          const prior = condition.bindings[service];
+          if (bindings[service]===null && Array.isArray(prior) && (prior.length || !actual.includes(service))) bindings[service]=prior;
+        }
+        condition = {...condition,bindings};
+        record = saveResetRecovery(record,condition);
+      }
+    }
+    const desired = record.mode==='packages'
+      ? selected.filter(s=>condition.nativeActivation[s]==='enabled')
+      : serviceIntent(record,actual).desired;
+    if (condition.phase === 'prepared') {
+      if (record.mode==='packages') await native('reset-fence');
+      else await effects.serverLifecycle(record,'stop',selected,{temporary:true});
+      await fenceMaintenance(record,args,selected);
+      if (orchestratorName(record)==='quadlet') syncQuadletConfiguration(record,effects);
+      if (record.mode==='packages') {
+        // Units remain disabled, with their exit evidence, until its result is durable.
+        condition = {...condition,phase:'fenced'};
+        record = saveResetRecovery(record,condition);
+      }
+    }
+    if (['prepared','fenced'].includes(condition.phase)) {
+      if (record.mode==='packages') {
+        actual = await effects.serverLifecycle(record,'status',selected);
+        const registrations = await native('reset-intent');
+        const retire = selected.filter(s=>condition.nativeActivation[s]==='enabled' && registrations[s]!=='absent');
+        if (retire.length) await native('retire',retire);
+        const after = await native('reset-intent');
+        if (retire.some(s=>after[s]!=='absent')) throw new Error('Native writer registration remains after retirement; reset refused.');
+      }
+      condition = {...condition,phase:'exchanging',bindings:await confirmEmptyBindings(record,condition.bindings)};
+      record = saveResetRecovery(record,condition);
+      const result = await runMaintenanceOwner(record,args);
+      const backupLabel = /^Validated pre-reset backup: (pre-reset-[a-zA-Z0-9._-]+)$/m.exec(result.stdout)?.[1];
+      condition = {...condition,phase:'pending',...(backupLabel?{backupLabel}:{})};
+      record = saveResetRecovery(record,condition);
+      await effects.serverAccess(record, 'ensure-mcp-profile');
+    }
+    const {allowed,blocked} = resetEligibility(record);
+    const resume = selected.filter(s=>allowed.includes(s));
+    const start = resume.filter(s=>desired.includes(s));
+    await effects.serverLifecycle(record,'start',start,{resume});
+    actual = await effects.serverLifecycle(record,'status',record.services);
+    const observed = rootCid(await identities());
+    if (observed) throw new Error('Daemon reset recovery found an existing root. Verify its CID with explicit recovery before resuming identity-bound services.');
+    if (!condition.originalRootCid && !Object.keys(blocked).length) saveResetRecovery(record,null);
+    const backup = condition.backupLabel ?? 'the pre-reset-* archive in the selected storage backups directory';
+    effects.out('Daemon reset completed. Pre-reset backup: '+backup+'.'+
+      (condition.originalRootCid || Object.keys(blocked).length
+        ? ' Restore the original backup with ours-install server restore daemon LABEL --state-dir PATH or explicitly register with ours-install server recover --state-dir PATH --confirm --identity-name NAME. '+Object.entries(blocked).map(([s,why])=>s+' stopped: '+why).join(' ')
+        : ' No prior identity requires recovery.'));
+  }
   return {
+    serverRecover: recoverDaemon,
+    checkResetLifecycle,
+    withResetDaemon,
+    observeResetBindings: resetBindings,
+    migrationComposeConfig: async record => JSON.parse((await compose(record,['--profile','*','config','--format','json'],{sensitive:true})).stdout),
+    verifyMigrationMountIsolation: journal => verifyMigrationMountIsolation(journal,effects),
+    verifyStagedMigrationConfig: (journal,pins) => verifyStagedMigrationConfig(journal,pins,effects),
+    qualifyMigrationTarget: journal => qualifyMigrationTarget(journal,effects),
+    prepareMigration: journal => prepareMigration(journal,effects),
+    prepareMigrationImages: (source,target) => prepareMigrationImages(source,target,effects),
+    reserveMigrationGeneration: journal => reserveMigrationGeneration(journal,effects),
+    fenceMigrationSource: journal => fenceMigrationSource(journal,effects),
+    verifyMigrationTarget: journal => verifyMigrationTarget(journal,effects),
+    activateMigrationTarget: journal => activateMigrationTarget(journal,effects),
+    recoverMigrationSource: journal => recoverMigrationSource(journal,effects),
+    retireMigrationStaging: journal => retireMigrationStaging(journal,effects),
+    verifyMigrationDaemon: record => compose(record,['exec','-T','daemon','node','/opt/ours/docker/healthcheck.mjs'],{sensitive:true}),
+    transferMigrationState: (journal, proveSourceFence) => transferMigrationState(journal, proveSourceFence, effects),
+    transferMigrationImage: (source,target,image,stage) => transferMigrationImage(source,target,image,stage,effects),
+    inspectMigration: (record, backend) => inspectMigration(record,backend,effects),
+    planMigrationGeneration,
+    migrationFilesystemSpace(path) {
+      const {bavail,bsize}=statfsSync(path);
+      return {device:statSync(path,{bigint:true}).dev, freeBytes:bavail*bsize};
+    },
+    migrationStoragePaths: target => migrationStoragePaths(target,effects),
+    measureMigrationSpace: (source,target,images,options) => measureMigrationSpace(source,target,images,effects,options),
+    readMigrationIntent: record => readMigrationIntent(record, effects),
+    recordComposeIntent: (record, operation, selected, options) => recordComposeIntent(record, operation, selected, options, effects),
+    localSocket(path) {
+      const endpoint = realpathSync(path);
+      if (!lstatSync(endpoint).isSocket()) throw new Error('Engine endpoint is not a local socket');
+      return endpoint;
+    },
+    localStoreIdentity(path) {
+      const stat = lstatSync(path,{bigint:true});
+      if (!stat.isDirectory() || realpathSync(path) !== path || stat.uid !== BigInt(process.getuid())) throw new Error('Unproven rootless store directory');
+      return [String(stat.dev), String(stat.ino)];
+    },
+    runBoundContainer: (binding, command, argv, options) => runBoundContainer(effects, binding, command, argv, options),
     credentialRefused: profile => retainedCredentialRefused(profile),
     ...createServerOnboarding(effects, { compose, localEnv, bin }),
     sourcePolicyHash(path) {
@@ -734,7 +1214,7 @@ export function networkEffects(effects) {
         return version;
       });
     },
-    newInstallation(root, mode, { containerEngine, product, optionalComponents = [] } = {}) {
+    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, optionalComponents = [] } = {}) {
       if (existsSync(root)) {
         privateDirectory(root);
         if (readdirSync(root).some(name => name !== '.operation.lock')) throw new Error('Installation root is not empty and has no selection record');
@@ -745,7 +1225,7 @@ export function networkEffects(effects) {
       if (isPluginOnly(product ?? 'workspace') && mode !== 'docker') throw new Error('Collaboration tools for existing agent apps run in Docker or Podman');
       const services = isPluginOnly(product ?? 'workspace') ? ['daemon'] : [...SERVER_SERVICES.filter(name => name !== 'telegram' || validateOptionalComponents(optionalComponents).includes(name)), ...(mode === 'docker' ? ['gateway'] : [])];
       const gateway = mode === 'docker' && !isPluginOnly(product ?? 'workspace');
-      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
+      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
     },
     async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, identityName, explicitPorts } = {}) {
       if (!existing && operation === 'install' && Number.isInteger(record.port)) selectServerPorts(record, portTakenSync, explicitPorts, effects.out);
@@ -757,17 +1237,20 @@ export function networkEffects(effects) {
       }
       if (record.mode === 'docker') {
         if (engineName(record) === 'podman') {
-          await bindPodman(effects, record);
-          if (['install', 'start', 'restart', 'update', 'rebuild', 'gateway-enable'].includes(operation)) {
+          if (record.engineBinding) await inspectEngineBinding(effects, record);
+          else await bindPodman(effects, record);
+          if (['install', 'start', 'restart', 'update', 'rebuild', 'gateway-enable', 'configure'].includes(operation)) {
             const userHome = userInfo().homedir;
             for (const [key, expected] of Object.entries({ HOME: userHome, XDG_CONFIG_HOME: join(userHome, '.config'), XDG_DATA_HOME: join(userHome, '.local/share'), XDG_RUNTIME_DIR: `/run/user/${process.getuid()}` })) {
               if (env[key] && env[key] !== expected) throw new Error(`${key} selects a custom Podman environment that the standard boot service does not retain`);
             }
             if (record.containerBinding.socket !== `/run/user/${process.getuid()}/podman/podman.sock`) throw new Error('The standard user boot service requires the default local Podman socket');
             await effects.run('systemctl', ['--user', 'is-enabled', 'podman.socket']);
+            if (orchestratorName(record) === 'compose') {
             await effects.run('systemctl', ['--user', 'is-enabled', 'podman-restart.service']);
             const restart = await effects.run('systemctl', ['--user', 'show', 'podman-restart.service', '--property=ExecStart', '--value']);
             if (!/--filter[ =]+should-start-on-boot=true(?:[ ;}]|$)/.test(restart.stdout)) throw new Error('Installed podman-restart.service cannot recover unless-stopped workloads; use a Podman release with should-start-on-boot support');
+            } else await qualifyQuadletGenerator(effects);
             const linger = await effects.run('loginctl', ['show-user', String(process.getuid()), '--property=Linger', '--value']);
             if (linger.stdout.trim() !== 'yes') throw new Error('Rootless server requires user linger for logout/reboot recovery; ask your administrator to enable it');
             await qualifyPodman(effects, record);
@@ -856,7 +1339,10 @@ export function networkEffects(effects) {
       atomicWriteConfig(join(record.workDir, 'docker-compose.gateway.yaml'), gatewayCompose(record));
       atomicWriteConfig(join(record.workDir, 'nginx.conf'), gatewayNginx(record));
     },
-    async removeGatewayContainer(record) { await compose(record, ['rm', '-f', 'gateway']); },
+    async removeGatewayContainer(record) {
+      if (orchestratorName(record) === 'quadlet') return removeQuadletServices(effects,record,['gateway'],{removeUnits:true});
+      await compose(record, ['rm', '-f', 'gateway']);
+    },
     async verifyGateway(record) {
       const { prefix } = gatewayAddress(record);
       const script = gatewayReadinessScript({ base: 'http://gateway:8080' + prefix, instanceId: record.instanceId });
@@ -959,6 +1445,7 @@ export function networkEffects(effects) {
         configPath: installationPaths({ schema: 2, root }).config,
         project: `ours-build${randomUUID().replaceAll('-', '')}`, projectNaming: undefined,
         sourcePolicyHash: args.sources ? effects.sourcePolicyHash(args.sources) : undefined };
+      delete candidate.migrationImageFingerprint;
       try {
         writePrivateNew(candidate.sourcesPath, sources);
         await effects.prepareInstallation(candidate, { runtimeOnly: true });
@@ -1042,15 +1529,16 @@ export function networkEffects(effects) {
     async retireServerBuildRuntime(record) {
       const selected = buildRuntime(record);
       if (record.mode === 'docker') {
-        await effects.serverLifecycle(selected, 'stop');
+        await effects.serverLifecycle(selected, 'stop', selected.services, {temporary:true});
         await requireCleanContainerExit(selected, record.services);
-        await compose(selected, ['rm', '-f', ...record.services]);
+        if (orchestratorName(record) === 'quadlet') await removeQuadletServices(effects,selected,record.services);
+        else await compose(selected, ['rm', '-f', ...record.services]);
       } else await nativeLifecycle(selected, 'retire', record.services, { effects, localEnv, ownerCommand, bin });
     },
     async updateServerBuildState(record, candidate, compatible, operation = 'update') {
       const command = [operation, 'server', ...(compatible ? ['--compatible'] : [])];
       if (record.mode === 'docker') {
-        await compose({ ...record, workDir: candidate.workDir }, ['run', '--rm', '--no-deps', '-T', 'state-operation', ...command], {
+        await compose({ ...record, workDir: candidate.workDir, migrationImageFingerprint:undefined }, ['run', '--rm', '--no-deps', '-T', 'state-operation', ...command], {
           env: { OURS_MAINTENANCE_IMAGE: installedImage(candidate, 'maintenance'), OURS_STATE_DOMAIN: 'server', OURS_LIVE_ROOT: '/storage/state' },
         });
       } else {
@@ -1088,7 +1576,7 @@ export function networkEffects(effects) {
       const module = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
       const helper = readFileSync(join(INSTALLER_ASSETS, 'scripts/maintenance/recover-notifications.mjs'), 'utf8')
         .replace("'./state-operation.mjs'", JSON.stringify(module));
-      const result = await compose({ ...record, workDir: active }, ['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'state-operation', '--input-type=module', '-e', helper], {
+      const result = await compose({ ...record, workDir: active, migrationImageFingerprint:undefined }, ['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'state-operation', '--input-type=module', '-e', helper], {
         input, env: { OURS_MAINTENANCE_IMAGE: installedImage(candidate, 'maintenance'), OURS_STATE_DOMAIN: 'server', OURS_LIVE_ROOT: '/storage/state' },
       });
       const recovered = JSON.parse(result.stdout);
@@ -1100,14 +1588,16 @@ export function networkEffects(effects) {
       const previous = join(candidate.root, 'previous-runtime');
       const built = {};
       if (record.mode === 'docker') {
+        const old=record.migrationImageFingerprint && existsSync(previous)
+          ? {...record,workDir:previous,sourcesPath:join(previous,'sources.json')} : record;
         const proven = effects.ownedImages(record);
-        const before = await effects.imageIds(record);
+        const before = await effects.imageIds(old);
         for (const target of ['runtime', 'maintenance']) {
           const retained = `${candidate.project}:previous-${target}`;
           const found = await container(record, ['image', 'inspect', retained], { allowCodes: [1] });
           if (found.code !== 0) {
-            const current = await container(record, ['image', 'inspect', installedImage(record, target)], { allowCodes: [1] });
-            if (current.code === 0) await container(record, ['tag', installedImage(record, target), retained]);
+            const current = await container(record, ['image', 'inspect', installedImage(old, target)], { allowCodes: [1] });
+            if (current.code === 0) await container(record, ['tag', installedImage(old, target), retained]);
           }
           // A retained copy is proven only when the image it copies already was.
           const tag = `${record.project}:${target}`;
@@ -1136,7 +1626,11 @@ export function networkEffects(effects) {
           await container(candidate, ['tag', candidateImages[target], `${record.project}:${target}`]);
         }
       }
-      const previousPolicy = policyHash(readFileSync(record.sourcesPath));
+      // A retry can already see the new sources at the canonical path. The retired
+      // pinned runtime still needs its own published descriptors to verify its IDs.
+      const previousPolicy = record.migrationImageFingerprint
+        ? retainedMigrationImages({ ...record, workDir: previous, sourcesPath: join(previous, 'sources.json') }).policy
+        : policyHash(readFileSync(record.sourcesPath));
       atomicWriteConfig(record.sourcesPath, readFileSync(candidate.sourcesPath));
       // The new generation was retained before this switch; keep it and the one it replaces.
       if (record.mode === 'docker') pruneGenerations(record.root, [policyHash(readFileSync(record.sourcesPath)), previousPolicy]);
@@ -1148,7 +1642,10 @@ export function networkEffects(effects) {
       for (const target of targets) {
         const tag = `${record.project}:${target}`;
         const found = await container(record, ['image', 'inspect', '--format', '{{.Id}}', installedImage(record, target)], { allowCodes: [1] });
-        if (found.code === 0 && /^sha256:[0-9a-f]{64}$/.test(found.stdout.trim())) images[tag] = found.stdout.trim();
+        if (found.code !== 0) continue;
+        const id = found.stdout.trim();
+        if (/^sha256:[0-9a-f]{64}$/.test(id)) images[tag] = id;
+        else if (engineName(record)==='podman' && /^[0-9a-f]{64}$/.test(id)) images[tag] = 'sha256:'+id;
       }
       return images;
     },
@@ -1212,6 +1709,11 @@ export function networkEffects(effects) {
         return;
       }
       const options = { env: localEnv(record), sensitive: true };
+      if (operation === 'ensure-mcp-profile') {
+        const paths = installationPaths(record);
+        return effects.run(process.execPath, [join(INSTALLER_ASSETS, 'scripts/runtime/client-setup.mjs'), operation,
+          paths.mcp, paths.daemon, String(record.port)], options);
+      }
       if (operation !== 'access-issue') return effects.run(bin(record, existsSync(bin(record, 'ours-daemon')) ? 'ours-daemon' : 'ours'), ['config', operation, '--config', record.configPath, ...(operation === 'access-replace' ? ['--confirm'] : migrate ? ['--migrate'] : []), '--json'], options);
       const outputs = output ? [output] : [join(installationPaths(record).daemon, 'daemon-token'), ...['telegram', 'cowork', 'messenger'].map(s => installationPaths(record).credentials[s])];
       for (const path of outputs) await effects.run(bin(record, existsSync(bin(record, 'ours-daemon')) ? 'ours-daemon' : 'ours'), ['config', operation, '--config', record.configPath, '--output', path, ...(output ? [] : ['--replace']), '--json'], options);
@@ -1242,27 +1744,35 @@ export function networkEffects(effects) {
       }
       const selected = maintenanceServices(record, args.domain);
       if (!selected.length) throw new Error('Selected component is not part of this installation');
-      const running = await effects.serverLifecycle(record, 'status', selected);
-      await effects.serverLifecycle(record, 'stop', selected);
-      const command = [args.operation, args.domain, ...(args.operation === 'reset' ? ['--confirm'] : [args.label]), ...(args.compatible ? ['--compatible'] : [])];
-      if (record.mode === 'docker') {
-        await requireCleanContainerExit(record, selected);
-        // Parent replacement invalidates every retained subpath mount.
-        if (['restore', 'reset'].includes(args.operation)) await compose(record, ['rm', '-f', ...selected]);
-        await compose(record, ['run', '--rm', '--no-deps', '-T', 'state-operation', ...command], {
-          env: { OURS_STATE_DOMAIN: args.domain, OURS_LIVE_ROOT: ['server', 'daemon'].includes(args.domain) ? '/storage/state' : `/storage/state/${args.domain}` },
-        });
-      } else {
-        const paths = installationPaths(record);
-        await effects.run(process.execPath, [join(INSTALLER_ASSETS, 'scripts/maintenance/state-operation.mjs'), ...command], {
-          env: { ...localEnv(record), OURS_STATE_DOMAIN: args.domain,
-            OURS_STATE_ROOT: join(record.root, 'storage'), OURS_LIVE_ROOT: ['server', 'daemon'].includes(args.domain) ? paths.state : paths[args.domain],
-            OURS_BUILD_ROOT: record.workDir, OURS_CLI_PATH: bin(record, existsSync(bin(record, 'ours-daemon')) ? 'ours-daemon' : 'ours'),
-            OURS_DAEMON_CONFIG: record.configPath, OURS_COWORK_CLI_PATH: bin(record, 'ours-cowork'),
-            OURS_COWORK_CONFIG: join(paths.cowork, 'config.json'), OURS_COWORK_STATE_DIR: paths.cowork },
-        });
+      if (args.operation === 'reset' && args.domain === 'daemon') {
+        return resetDaemon(record, args, selected);
       }
-      await effects.serverLifecycle(record, 'start', running);
+      if (args.operation==='restore' && ['daemon','server'].includes(args.domain) && readResetRecovery(record)) {
+        const condition=readResetRecovery(record);
+        const beforeExchange=['prepared','fenced'].includes(condition.phase);
+        if (beforeExchange && args.domain!=='daemon') throw new Error('Use server restore daemon LABEL to reconcile the interrupted daemon reset.');
+        const actual=await effects.serverLifecycle(record,'status',record.services);
+        if (beforeExchange) {
+          if (record.mode==='packages') await nativeLifecycle(record,'reset-intent',selected,{effects,localEnv,ownerCommand,bin,actual});
+          await effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
+        }
+        await fenceRecoveryWriters(record,selected,actual);
+        // A full restore replaces the Messenger store. Its last live binding
+        // cannot establish who owns unscoped data in an arbitrary archive.
+        record=saveResetRecovery(record,{...condition,phase:'exchanging',verified:{services:[]},
+          ...(args.domain==='server' && record.services.includes('messenger')?{messengerRebind:null}:{})});
+        await fenceMaintenance(record,args,selected);
+        if (orchestratorName(record)==='quadlet') syncQuadletConfiguration(record,effects);
+        await runMaintenanceOwner(record,args);
+        return recoverDaemon(record,args,selected);
+      }
+      if (args.operation==='backup' && record.daemonResetRecovery?.verified)
+        record=await checkResetLifecycle(record,{backup:true});
+      const running = await effects.serverMaintenanceRunning(record, selected);
+      await effects.serverLifecycle(record, 'stop', selected, {temporary:true});
+      await fenceMaintenance(record,args,selected);
+      await runMaintenanceOwner(record,args);
+      await effects.serverLifecycle(record, 'start', running, {resume:selected});
     },
     async confirmDockerWritersStopped(record) {
       await requireCleanContainerExit(record, record.services);
@@ -1272,7 +1782,8 @@ export function networkEffects(effects) {
       if (record.mode === 'docker') {
         await effects.serverLifecycle(record, 'stop');
         await requireCleanContainerExit(record, record.services);
-        await compose(record, ['rm', '-f', ...record.services]);
+        if (orchestratorName(record) === 'quadlet') await removeQuadletServices(effects,record,record.services,{removeUnits:true});
+        else await compose(record, ['rm', '-f', ...record.services]);
       } else await nativeLifecycle(record, 'retire', record.services, { effects, localEnv, ownerCommand, bin });
       effects.out('Managed services removed; installation selection, stored identities, credentials and volumes retained.');
     },
@@ -1284,7 +1795,10 @@ export function networkEffects(effects) {
      */
     async serverStopForRemoval(record) {
       if (record.mode === 'docker') {
-        if (existsSync(record.workDir)) await effects.serverLifecycle(record, 'stop');
+        if (orchestratorName(record) === 'quadlet') {
+          await effects.serverLifecycle(record,'stop');
+          await removeQuadletServices(effects,record,record.services,{removeUnits:true});
+        } else if (existsSync(record.workDir)) await effects.serverLifecycle(record, 'stop');
         return;
       }
       await nativeLifecycle(record, 'retire', record.services, { effects, localEnv, ownerCommand, bin });
@@ -1293,12 +1807,34 @@ export function networkEffects(effects) {
       if (record.mode === 'docker') {
         await effects.serverLifecycle(record, 'stop', selected);
         await requireCleanContainerExit(record, selected);
-        await compose(record, ['rm', '-f', ...selected]);
+        if (orchestratorName(record) === 'quadlet') await removeQuadletServices(effects,record,selected,{removeUnits:true});
+        else await compose(record, ['rm', '-f', ...selected]);
       } else await nativeLifecycle(record, 'retire', selected, { effects, localEnv, ownerCommand, bin });
     },
-    async serverLifecycle(record, operation, selected = record.services) {
+    async serverMaintenanceRunning(record, selected=record.services) {
+      const running=await effects.serverLifecycle(record,'status',selected);
+      if(orchestratorName(record)!=='quadlet') return running;
+      return [...new Set([...running,...readQuadletIntent(record).resumeRunning.filter(s=>selected.includes(s))])];
+    },
+    serverBuildResumeSelection(record,selected) {
+      return orchestratorName(record)==='quadlet'?quadletResumeSelection(record,selected):selected;
+    },
+    async serverLifecycle(record, operation, selected = record.services, options = {}) {
       record = buildRuntime(record);
+      if (operation === 'start') ({selected,options} = resetResume(record,selected,options));
+      if (orchestratorName(record) === 'quadlet') {
+        if (operation !== 'start') return quadletLifecycle(effects,record,operation,selected,options);
+        if(record.gateway && !retainedMigrationImages(record)?.gateway && (await container(record,['image','inspect',GATEWAY_IMAGE],{allowCodes:[1]})).code===1) await container(record,['pull','--platform','linux/amd64',GATEWAY_IMAGE],{stream:true,timeout:1800000});
+        const config=JSON.parse((await compose(record,['--profile','*','config','--format','json'])).stdout);
+        const changed=await installQuadletDeployment(effects,record,config);
+        if(options.resume) selected=quadletResumeSelection(record,selected);
+        await quadletLifecycle(effects,record,operation,selected,{...options,changed});
+        if(record.gateway && ['daemon','cowork','gateway'].every(service=>selected.includes(service))) await effects.verifyGateway(record);
+        await retireProjectImageTags(effects,record);
+        return;
+      }
       if (record.mode === 'docker') {
+        if (existsSync(record.sourcesPath) && (operation === 'start' || operation === 'stop')) recordComposeIntent(record,operation,selected,options,effects);
         if (operation === 'status') {
           const result = await compose(record, ['ps', '--format', 'json', ...selected]);
           const raw = result.stdout.trim();
@@ -1316,7 +1852,7 @@ export function networkEffects(effects) {
           if ((await effects.serverLifecycle(record, 'status', selected)).length) throw new Error('Writers did not stop');
           return;
         }
-        if (existsSync(record.workDir)) atomicWriteConfig(join(record.workDir, 'compose.recovery.json'), JSON.stringify(recoveryCompose(record)));
+        if (!options.migration && existsSync(record.workDir)) atomicWriteConfig(join(record.workDir, 'compose.recovery.json'), JSON.stringify(recoveryCompose(record)));
         await reconcileDockerRecovery(record, effects);
         const start = async service => {
           effects.out(`Starting ${service}; waiting for readiness...`);
@@ -1337,7 +1873,36 @@ export function networkEffects(effects) {
         if (failures.length) throw new Error(`Application readiness failed: ${failures.map(f => f.service).join(', ')}. Check the selected application prerequisites.\n${failures.map(f => f.error.message).join('\n\n')}`);
         return;
       }
-      return nativeLifecycle(record, operation, selected, { effects, localEnv, ownerCommand, bin });
+      const nativeOptions = {effects,localEnv,ownerCommand,bin};
+      const condition = readResetRecovery(record);
+      if (condition && operation==='stop' && options.temporary) {
+        // A disabled or absent registration is itself retained stop intent.
+        // Confirm it is still owned and inactive before leaving it in place.
+        const stopped=selected.filter(s=>condition.nativeActivation[s]!=='enabled');
+        if (stopped.length) {
+          const actual=await effects.serverLifecycle(record,'status',stopped);
+          await nativeLifecycle(record,'recovery-intent',stopped,{...nativeOptions,actual});
+          selected=selected.filter(s=>!stopped.includes(s));
+        }
+      }
+      if (condition && operation==='stop' && !options.temporary) {
+        const actual=await effects.serverLifecycle(record,'status',selected);
+        const fence=['prepared','fenced'].includes(condition.phase)?'reset-fence':'recovery-fence';
+        const activation=await nativeLifecycle(record,fence,selected,{...nativeOptions,actual});
+        const retained={...condition.nativeActivation};
+        for (const service of selected) retained[service]=activation[service]==='absent'?'absent':'disabled';
+        saveResetRecovery(record,{...condition,nativeActivation:retained});
+        return;
+      }
+      if (condition && operation==='start' && !options.resume) {
+        const actual=await effects.serverLifecycle(record,'status',selected);
+        const activation=await nativeLifecycle(record,'recovery-intent',selected,{...nativeOptions,actual});
+        const retained={...condition.nativeActivation};
+        for (const service of selected) retained[service]='enabled';
+        record=saveResetRecovery(record,{...condition,nativeActivation:retained});
+        nativeOptions.enableDisabled=selected.filter(s=>activation[s]==='disabled');
+      }
+      return nativeLifecycle(record, operation, selected, nativeOptions);
     },
     readManagedClientProfile() {
       const path = join(home, '.ours-client', 'profile.json');
@@ -1544,7 +2109,7 @@ export function networkEffects(effects) {
   };
 }
 
-async function nativeLifecycle(record, operation, selected, { effects, localEnv, ownerCommand, bin }) {
+async function nativeLifecycle(record, operation, selected, { effects, localEnv, ownerCommand, bin, actual, previousMessenger, enableDisabled=[] }) {
   const linux = effects.platform.platform === 'linux';
   const daemonState = installationPaths(record).daemon;
   const daemonService = linux ? unitNameForStateDir(daemonState) : launchdLabelForStateDir(daemonState);
@@ -1568,6 +2133,86 @@ async function nativeLifecycle(record, operation, selected, { effects, localEnv,
       const text = readFileSync(plan.path, 'utf8');
       if (service === 'messenger' ? !text.includes(messenger.marker) : consumerServiceState(text, service, effects.platform.platform) !== plan.state) throw new Error(`Refusing unrelated existing ${service} service: ${plan.path}`);
     }
+  }
+  if (operation==='rebind-messenger') {
+    // An intentionally disabled manager file still carries the old identity.
+    // Replace only our exact old generated definition and keep it disabled.
+    if (!existsSync(messenger.path)) return;
+    const former={...record,messengerIdentity:previousMessenger};
+    const before=messengerServicePlan(former,effects.platform.platform,effects.home,bin(former,'ours-messenger-server'),localEnv(former,'messenger'),process.getuid());
+    const text=readFileSync(messenger.path,'utf8');
+    if (previousMessenger===record.messengerIdentity && text===messenger.text) return;
+    if (text!==messenger.text) {
+      if (text!==before.text) throw new Error('Cannot rebind modified native Messenger definition. Restore the owned service configuration before retrying.');
+      atomicWriteConfig(messenger.path,messenger.text);
+    }
+    if (linux) await effects.run('systemctl',['--user','daemon-reload']);
+    return;
+  }
+  if (['reset-intent','reset-fence','recovery-fence','recovery-intent'].includes(operation)) {
+    const activation = {}, inspected = {};
+    const saved = readResetRecovery(record);
+    const cleanExit = fields => fields.ActiveState==='inactive' && /^[1-9][0-9]*$/.test(fields.ExecMainPID) &&
+      fields.ExecMainCode==='1' && fields.ExecMainStatus==='0' && fields.Result==='success';
+    const managerState = async name => {
+      const fields = ['LoadState','UnitFileState','FragmentPath','DropInPaths','ActiveState','MainPID','ExecMainPID','ExecMainCode','ExecMainStatus','Result'];
+      const result = await effects.run('systemctl',['--user','show',name,...fields.flatMap(p=>['-p',p])],{allowCodes:[4]});
+      return Object.fromEntries(result.stdout.trim().split('\n').map(l=>l.split(/=(.*)/s).slice(0,2)));
+    };
+    for (const service of selected) {
+      const {name,path} = plans[service];
+      const exists = existsSync(path), running = actual.includes(service);
+      const refuse = () => { throw new Error('Cannot prove the native '+service+' manager registration and stop intent. Reconcile its service registration before daemon reset.'); };
+      if (exists && (realpathSync(path)!==path || !lstatSync(path).isFile() || lstatSync(path).uid!==process.getuid())) refuse();
+      if (linux) {
+        const fields = inspected[service] = await managerState(name);
+        if (exists && (fields.LoadState!=='loaded' || fields.FragmentPath!==path || fields.DropInPaths || !['enabled','disabled'].includes(fields.UnitFileState))) refuse();
+        if (!exists && fields.LoadState!=='not-found') refuse();
+        if ((exists && fields.ActiveState!==(running?'active':'inactive')) || (!exists && running)) refuse();
+        activation[service]=exists?fields.UnitFileState:'absent';
+      } else {
+        const found=await effects.run('launchctl',['print',`gui/${process.getuid()}/${name}`],{allowCodes:[113]});
+        if (exists ? found.code!==0 || !found.stdout.split('\n').some(l=>l.trim()==='path = '+path) : found.code!==113) refuse();
+        if (running) throw new Error('Cannot prove a clean writer exit after launchd bootout. Preserve a server backup; daemon reset requires a manager with verifiable termination evidence.');
+        activation[service]=exists?'enabled':'absent';
+      }
+      if (service==='daemon' && exists) {
+        const result = await ownerCommand(record,'daemon','uninstall-service',{dryRun:true});
+        const proof = JSON.parse(result.stdout);
+        if (!proof.dryRun || proof.action!=='uninstall' || proof.conflict || !proof.changed ||
+            proof.serviceFile!==path || proof.stateDir!==daemonState || proof.unitName!==name) refuse();
+      }
+      const prior = saved?.nativeActivation[service];
+      if (!prior) {
+        if ((activation[service]==='enabled')!==running) refuse();
+      } else if (prior==='enabled' && ['recovery-fence','recovery-intent'].includes(operation)) {
+        // Reset already retired blocked units. A remaining disabled unit may
+        // be an interrupted subsequent fence; require the clean writer exit.
+        if (exists && !running && (!linux || !cleanExit(inspected[service]))) refuse();
+      } else if (prior==='enabled') {
+        // Prepared writers may have been disabled or stopped in the previous
+        // attempt. Only the durable clean fence permits an absent registration.
+        if (saved.phase==='fenced' ? running || activation[service]==='enabled' : !exists) refuse();
+        if (saved.phase==='prepared' && !running && (!linux || !cleanExit(inspected[service])))
+          throw new Error('Unproven clean termination for native '+service+' after interrupted shutdown. Inspect the manager exit result before retrying.');
+      } else if (activation[service]!==prior || running) refuse();
+    }
+    if (['reset-fence','recovery-fence'].includes(operation)) {
+      for (const service of [...selected].reverse().filter(s=>saved.nativeActivation[s]==='enabled' && activation[s]!=='absent')) {
+        const {name,path}=plans[service], before=inspected[service];
+        const pid=before.ActiveState==='active'?before.MainPID:before.ExecMainPID;
+        if (!/^[1-9][0-9]*$/.test(pid)) throw new Error('Cannot verify native writer PID for clean shutdown: '+service);
+        if (before.UnitFileState==='enabled') await effects.run('systemctl',['--user','disable',name]);
+        if (before.ActiveState==='active') await effects.run('systemctl',['--user','stop',name]);
+        const after=await managerState(name);
+        if (after.LoadState!=='loaded' || after.FragmentPath!==path || after.DropInPaths || after.UnitFileState!=='disabled' ||
+            after.ExecMainPID!==pid || !cleanExit(after))
+          throw new Error('Unproven clean termination for native '+service+'. Inspect its service result and preserve its backup before retrying daemon reset.');
+      }
+      if ((await nativeLifecycle(record,'status',selected,{effects,localEnv,ownerCommand,bin})).length)
+        throw new Error('Native writer still active; daemon reset refused.');
+    }
+    return activation;
   }
   const manager = async (service, op) => {
     const plan = plans[service];
@@ -1639,6 +2284,7 @@ async function nativeLifecycle(record, operation, selected, { effects, localEnv,
   const failures = [];
   for (const service of selected) {
     try {
+      if (linux && enableDisabled.includes(service)) await effects.run('systemctl',['--user','enable',plans[service].name]);
       if (service === 'messenger') {
         if (!existsSync(messenger.path)) {
           mkdirSync(dirname(messenger.path), { recursive: true });

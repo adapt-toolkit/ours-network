@@ -394,6 +394,27 @@ Backup and restore support the full server or an individual `daemon`, `telegram`
 The installer stops affected writers and preserves a validated pre-operation
 backup before restore, reset, or update. Restore retains current access authority.
 
+After a daemon reset, restore the backup label reported by the reset to recover
+the original Human root. To register a new Human root instead, request it explicitly.
+
+```sh
+ours-install server restore daemon LABEL --state-dir /path/to/installation
+ours-install server recover --state-dir /path/to/installation --confirm --identity-name "New Human"
+```
+
+Running `server recover --state-dir PATH --confirm` checks the current root and
+retained bindings. If registration was interrupted or another process created a
+root, inspect the reported public CID and pass `--root-cid CID` to confirm that
+exact identity. To bind Messenger to an existing Human or permanent role under
+that root, pass `--messenger-identity NAME`. Messenger keeps its old CID-scoped
+data. If Messenger still holds unscoped legacy push subscriptions or queued
+notifications, use its previous identity to resolve them before changing CID.
+Established Cowork rooms and Telegram routes require their original daemon
+identities. Restore the original backup or use the component owner's supported
+configuration to resolve incompatible resources. Until verification succeeds,
+the installer reports which services are stopped. Eligible services resume
+according to their saved start or stop intent.
+
 Rebuild uses the saved exact source selection. Update resolves the packaged policy,
 or an explicitly supplied development override, into a retained replacement.
 Preparation does not replace the active runtime. Rebuild requires the same selected sources and equivalent verified dependency records.
@@ -632,6 +653,54 @@ uses echo upstreams; the real-service test covers Fleet room operations, browser
 paths, external authentication and Messenger WebSocket access. Neither test is
 cross-platform Docker Desktop qualification or a live deployment test.
 
+### Change the backend of an existing container installation
+
+This experimental same-host workflow covers Docker Compose, rootless Podman
+Compose and rootless Podman Quadlet on Linux x86-64. Native engine and reboot
+qualification is pending. Run as the installation owner with both local engine
+stores available. Keep the existing release, ports and selected components for
+the duration of the move.
+
+```sh
+ours-install configure --state-dir "$HOME/.ours-server" --container-engine podman --container-orchestrator quadlet --dry-run
+ours-install configure --state-dir "$HOME/.ours-server" --container-engine podman --container-orchestrator quadlet --confirm
+ours-install server status --state-dir "$HOME/.ours-server"
+```
+
+Replace the destination flags with `--container-engine podman
+--container-orchestrator compose` for Podman Compose or `--container-engine
+docker` for Docker Compose. The preview shows the bound destination, retained
+endpoint, requested running services, available space and detected conflicts.
+Required and free bytes describe the filesystem with the least space left after
+its migration budget. The installation owner needs access to the engine volume
+paths to verify their backing mounts and the space available for transfer.
+If an older installation has stopped services with unknown intent, run configure
+interactively and choose which ones should start. An ordinary installer stop
+records that a service should stay stopped.
+
+Switching supervision within Podman reuses its exact network, volumes and image
+IDs. Moving between engines copies and verifies the offline private state and
+backup history in a newly reserved generation. The installer stops the consumers
+before the daemon, verifies clean exit and removes the former boot registration.
+After the durable authority switch it publishes the target runtime, checks
+authenticated daemon readiness and starts the requested consumers.
+
+After interruption, `server status` reports the authoritative backend, phase
+and configure arguments. Rerun configure with the recorded destination. Before
+commit the installer can restore the source once it proves the destination
+cannot start. If that proof fails, resolve the reported container, unit or
+store conflict and retry. After commit, retries use the destination, including
+writes it accepted before a readiness failure. To return to the former backend,
+finish recovery and explicitly configure that destination. A cross-engine
+return transfers the latest state to a fresh generation.
+
+The private `installation.json` records former cross-engine network and volume
+names, engine endpoint and store ID under `protectedGenerations`. The ordinary
+`ours-install remove --dry-run --state-dir PATH` preview lists these as kept.
+Save those identifiers before removing the active installation. To dispose of
+a retained generation later, verify its recorded store, ownership labels and
+absence of attachments, then select those exact resources through that engine.
+
 ### Rootless Podman (qualification in progress)
 
 Container installations can select a local Linux rootless backend explicitly:
@@ -645,9 +714,9 @@ ours-install server install --mode docker --container-engine podman \
 `mode: docker` remains the legacy container-layout name. `containerEngine` and
 `containerBinding` retain Podman, the invoking UID, native storage paths, socket
 and standalone Compose provider, plus the UID/GID mapping fingerprint. Records without `containerEngine` continue to
-use Docker. Package/client installs reject the engine option. Existing records
-cannot change engines through a flag or ambient connection change; automatic
-Docker-to-Podman data migration is not provided; use a fresh Podman installation.
+use Docker. Package and client installs reject the engine option. An existing
+container installation keeps its backend through ordinary setup and update.
+Use the explicit configure command below to change it.
 
 Podman uses its native build command, with the same resolved Compose build
 context, target, architecture, arguments and secret references, followed by
@@ -659,23 +728,67 @@ from environment variables use Podman's native build-secret mechanism, never
 build arguments or temporary copies.
 
 Prerequisites include a working rootless API socket, sufficient subordinate
-UID/GID mappings, and native volume-subpath isolation. Before setup/start, an
+UID/GID mappings, a working container init helper (for example catatonit), and
+native volume-subpath isolation. Before setup/start, an
 isolated disposable project tests Compose `!reset`, health waiting, JSON status,
-service DNS, private UID-1000 storage and subpath isolation. A failed check stops
+service DNS, the init helper, private UID-1000 storage and subpath isolation. A failed check stops
 installation rather than substituting the whole volume. Existing volumes must
 have this installation's project and volume labels. Docker contexts, unrelated
 containers and host directory ownership are not changed.
 
-Server boot recovery requires an enabled user `podman.socket`, an enabled
-`podman-restart.service` using `--filter should-start-on-boot=true`, and user
-linger. The standard user-service environment/default socket must select the
-same storage; custom XDG paths and sockets are rejected for server startup.
-The installer diagnoses missing prerequisites and never runs hidden sudo or
-rewrites the vendor unit. Long-running Podman services get `unless-stopped`;
-administration jobs do not. Stop/status remain available when boot prerequisites
-are missing, provided the retained backend is accessible. Runtime-only test
-harnesses may select a separate local socket with `OURS_PODMAN_SOCKET`; its
-storage must match native Podman and the selection cannot change afterward.
+Both Podman backends require an enabled user `podman.socket`, user linger and
+the same rootless storage in the standard user-service environment. Custom XDG
+paths and sockets are rejected for server startup. The installer diagnoses
+missing prerequisites and does not run hidden sudo or rewrite vendor units.
+Compose is the default when no orchestrator is selected. Its boot recovery
+requires enabled `podman-restart.service` with
+`--filter should-start-on-boot=true`; persistent services use
+`unless-stopped`, administration jobs do not.
+
+To select experimental Quadlet supervision during a fresh installation, run
+
+```sh
+ours-install server install --mode docker --container-engine podman \
+  --container-orchestrator quadlet \
+  --state-dir "$HOME/.ours-server-quadlet" --identity-name "Your Name"
+```
+
+The interactive Podman choice also offers Compose (default) or Quadlet. The
+selected `containerOrchestrator` is retained; older Podman records mean Compose.
+A conflicting selector is refused, never an implicit migration. Quadlet needs
+the actual matching rootless systemd user generator; a disposable unit verifies
+it before initialization. The installer still needs the Compose provider for its
+shared build configuration and one-shot prepare/access/maintenance jobs. It does
+not use Compose to supervise persistent Quadlet services. Generated units pin
+the acquired image configuration IDs, preserve the existing volume subpaths,
+network aliases and healthchecks, and use systemd supervision rather than a
+competing container restart policy.
+
+For a workspace with project name `ours-workspace` (use the retained project in
+`installation.json` if a suffix was assigned):
+
+```sh
+systemctl --user status ours-workspace-daemon.service
+journalctl --user -u ours-workspace-daemon.service
+systemctl --user restart ours-workspace-daemon.service
+ours-install server stop --state-dir "$HOME/.ours-server-quadlet"
+ours-install server start --state-dir "$HOME/.ours-server-quadlet"
+```
+
+Installer stop durably removes boot activation. Use installer start to restore
+it; direct systemctl stop is transient for an intended-running service. Its
+direct start/restart works while that service remains intended-running, but
+cannot bypass durable stop or an unfinished maintenance suspension. The
+installer retains stopped containers to verify their real exit status before
+state operations, and removes only proven owned containers/units. Do not
+manually remove their guard/intent files or stopped containers. Failure to prove
+a clean writer exit refuses maintenance rather than assuming disappearance is
+safe. Stop/status remain available when startup prerequisites are missing,
+provided the retained backend and owned units are accessible.
+
+Runtime-only test harnesses may select a separate local socket with
+`OURS_PODMAN_SOCKET`; its storage must match native Podman and the selection
+cannot change afterward.
 
 Gateway images read and validate IPv4/IPv6 nameservers from their container at
 startup. Only the resolver placeholder is replaced; nginx variables and existing
@@ -684,13 +797,13 @@ capabilities and tmpfs are retained. Setup and start verify authenticated
 upstream requests in addition to liveness.
 
 This change is **not yet a fully qualified server-support release**. Debian's
-Podman 5.4.2 with Compose 5.5.1 failed subpath isolation and has incompatible boot
-recovery semantics. Podman 6.1.2 passed the isolated capability probe on native
-Linux amd64; production and prerelease-source builds, service lifecycle, rebuild and scoped maintenance also passed. See [validation evidence](ROOTLESS_PODMAN_VALIDATION.md). The full public installer/maintenance matrix,
-SELinux Enforcing, logout/reboot, explicit-stop recovery, and Docker regression
-matrix must all be recorded before declaring a supported engine/provider pair.
-The supplied ARM VM results are historical feasibility evidence, not this
-release's qualification.
+Podman 5.4.2 failed historical subpath and boot recovery checks. The current
+qualification pair is Podman 6.2.1, standalone Docker Compose 5.8.1,
+netavark/aardvark-dns 2.1.0, native Linux amd64. Real prebuilt-image installations,
+Compose and Quadlet lifecycle, authenticated readiness and selected maintenance
+tests have passed on Debian 13; see [validation evidence](ROOTLESS_PODMAN_VALIDATION.md).
+Native Linux rootless Docker parity and the 2.4.0 → 2.4.1 artifact upgrade matrix also passed. Do not advertise full support until the remaining acceptance gates, including SELinux Enforcing and the hosted scanner-receipt lane, are completed. Historical ARM
+VM results are not native ARM64 support.
 
 Opt-in gateway fixture (isolated project, only owned resources removed):
 
@@ -865,7 +978,7 @@ OpenRC and similar), gets the same warning without a systemctl command. A reacha
 cannot prove boot recovery on this machine. A custom Unix socket also has an
 unverified boot-service binding; a host unit cannot establish its startup. On macOS/Windows with WSL, enable Docker
 Desktop startup at sign-in; this does not provide pre-login startup. Rootless
-Podman's existing enabled socket/restart-service and linger preflight remains.
+Podman Compose requires the enabled socket/restart-service and linger preflight; Quadlet instead qualifies its user generator and uses systemd-owned boot activation.
 Native package mode retains its package-owned systemd user/launchd services:
 Linux needs user linger for pre-login startup, macOS needs a GUI login session,
 and native hung-process recovery is not supplied by this Docker supervisor.

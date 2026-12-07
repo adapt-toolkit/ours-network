@@ -88,7 +88,17 @@ for (const binary of ['ours-daemon', 'ours']) for (const domain of ['server', 'd
       await assert.rejects(runStateOperation(['reset', 'daemon', '--confirm'], { ...env, OURS_CLI_PATH: '/usr/bin/false' }), /owning package/);
       assert.equal(fs.readFileSync(join(live, 'daemon/keep'), 'utf8'), 'daemon application data');
       assert.equal(fs.readFileSync(join(live, 'mcp/keep'), 'utf8'), 'mcp');
-      await runStateOperation(['reset', 'daemon', '--confirm'], env);
+      const backups = join(root,'backups'), beforeReset = fs.readdirSync(backups);
+      let resetBackup;
+      await runStateOperation(['reset', 'daemon', '--confirm'], env, {beforeExchange() {
+        const created = fs.readdirSync(backups).filter(name=>!beforeReset.includes(name));
+        assert.equal(created.length,1);
+        assert.match(created[0],/^pre-reset-/);
+        resetBackup=join(backups,created[0]);
+        assert.equal(JSON.parse(fs.readFileSync(join(resetBackup,'metadata.json'))).domain,'daemon');
+        assert.equal(fs.readFileSync(join(live,'daemon/keep'),'utf8'),'daemon application data');
+      }});
+      assert.ok(fs.existsSync(resetBackup));
       assert.equal(fs.existsSync(join(live, 'daemon/keep')), false);
       assert.deepEqual(fs.readdirSync(join(live, 'mcp')), ['profile.json']);
       assert.deepEqual(JSON.parse(fs.readFileSync(mcpProfilePath)), current.networkMcp.profile);

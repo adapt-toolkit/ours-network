@@ -1,5 +1,6 @@
+import { resetEligibility } from './daemon-reset-recovery.mjs';
 import { telegramEnabled } from './optional-components.mjs';
-import { projectLabels } from './project-names.mjs';
+import { ownsProjectResource, projectLabels } from './project-names.mjs';
 import { readFileSync, lstatSync, realpathSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { atomicWriteConfig } from './config.mjs';
@@ -41,7 +42,8 @@ export function refreshDockerRecovery(record) {
 /** An overlay also applies to retained Compose files, with one-shot jobs untouched. */
 export function recoveryCompose(record) {
   const labels = record.projectNaming === 1 ? projectLabels(record) : undefined;
-  return { services: { ...Object.fromEntries(record.services.map(name => [name, { restart: 'unless-stopped', ...(labels ? { labels } : {}) }])), ...(!isPluginOnly(record) && !telegramEnabled(record) ? { telegram: { profiles: ['optional-telegram'] } } : {}) },
+  const {blocked} = resetEligibility(record);
+  return { services: { ...Object.fromEntries(record.services.map(name => [name, { restart: blocked[name] && record.containerOrchestrator !== 'quadlet' ? 'no' : 'unless-stopped', ...(labels ? { labels } : {}) }])), ...(!isPluginOnly(record) && !telegramEnabled(record) ? { telegram: { profiles: ['optional-telegram'] } } : {}) },
     ...(labels ? { volumes: { 'server-storage': { labels }, 'owner-locks': { labels } }, networks: { ours: { labels } } } : {}) };
 }
 
@@ -52,13 +54,18 @@ export async function reconcileDockerRecovery(record, effects) {
   const ids = query.stdout.split(/\s+/).filter(Boolean);
   if (!ids.length) return;
   const inspected = JSON.parse((await runContainer(effects, record, ['inspect', ...ids])).stdout);
-  const selected = [];
+  const updates = {'no':[], 'unless-stopped':[]};
+  const {blocked} = resetEligibility(record);
   for (const c of inspected) {
     const labels = c.Config?.Labels;
     if (labels?.['com.docker.compose.project'] !== record.project) throw new Error('Recovery container project ownership differs');
     if (!record.services.includes(labels['com.docker.compose.service']) || labels['com.docker.compose.oneoff']?.toLowerCase() !== 'false') continue;
+    if (record.engineBinding && record.projectNaming === 1 && (!ownsProjectResource(c,record) || c.Name?.replace(/^\//,'') !== record.project+'-'+labels['com.docker.compose.service']+'-1'))
+      throw new Error('Recovery container ownership differs');
     if (!ids.includes(c.Id)) throw new Error('Recovery container identity differs');
-    if (c.HostConfig?.RestartPolicy?.Name !== 'unless-stopped') selected.push(c.Id);
+    const policy = blocked[labels['com.docker.compose.service']] ? 'no' : 'unless-stopped';
+    if (c.HostConfig?.RestartPolicy?.Name !== policy) updates[policy].push(c.Id);
   }
-  if (selected.length) await runContainer(effects, record, ['update', '--restart', 'unless-stopped', ...selected]);
+  for (const [policy,selected] of Object.entries(updates))
+    if (selected.length) await runContainer(effects, record, ['update', '--restart', policy, ...selected]);
 }

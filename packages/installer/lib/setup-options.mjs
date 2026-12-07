@@ -10,7 +10,7 @@ import { heading, info, warn } from './ui.mjs';
 const scopes = ['all', 'server', 'client'];
 const integrations = ['codex', 'claude-code', 'fleet'];
 const valueFlags = new Map(Object.entries({
-  '--optional-components': 'optionalComponents', '--container-engine': 'containerEngine', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
+  '--optional-components': 'optionalComponents', '--container-engine': 'containerEngine', '--container-orchestrator': 'containerOrchestrator', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
   '--username': 'localUsername', '--name': 'name', '--surname': 'surname', '--hostname': 'hostname',
   '--identity-name': 'identityName', '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
   '--config': 'config', '--sources': 'sources', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
@@ -95,6 +95,7 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
   if (options.mode === 'native') options.mode = 'packages';
   if (server && !['packages', 'docker'].includes(options.mode)) throw new Error('Mode must be packages (or native) or docker');
   if (options.containerEngine !== undefined && (!server || options.mode !== 'docker' || !['docker', 'podman'].includes(options.containerEngine))) throw new Error('--container-engine docker|podman requires server container mode');
+  if (options.containerOrchestrator !== undefined && (!server || options.mode !== 'docker' || options.containerEngine !== 'podman' || !['compose', 'quadlet'].includes(options.containerOrchestrator))) throw new Error('--container-orchestrator compose|quadlet requires Podman server container mode');
   if (options.serverUrl !== undefined) {
     if (!server || options.mode !== 'docker' || options.operation !== 'install') throw new Error('--server-url requires Docker server installation');
     options.serverUrl = serverBase(options.serverUrl);
@@ -232,6 +233,13 @@ async function integrationDefaults(effects, existing, fleetRequired) {
 }
 
 /** The recommended full local setup: a retained installation keeps its folder, runtime and apps; a fresh one uses the defaults. */
+export async function choosePodmanOrchestrator(effects) {
+  effects.out(info('Compose is the default; Quadlet uses the rootless systemd user manager to supervise Ours services.'));
+  return effects.select('How should Podman manage the services?', [
+    { value: 'compose', label: 'Compose (recommended)' },
+    { value: 'quadlet', label: 'Quadlet (systemd user services)' },
+  ], 'compose');
+}
 async function recommendedSetup(effects, options, fleetRequired) {
   const stateDir = expandPaths({ stateDir: options.stateDir ?? join(effects.home, '.ours-install') }, effects.home).stateDir;
   const existing = refuseOldLayout(effects.readJson(join(stateDir, 'installation.json')), stateDir, effects.readJson);
@@ -251,8 +259,10 @@ async function recommendedSetup(effects, options, fleetRequired) {
   options.mode ??= 'docker';
   if (existing) {
     options.mode = existing.mode;
-    if (existing.containerEngine) options.containerEngine = existing.containerEngine;
+    if (existing.containerEngine) options.containerEngine ??= existing.containerEngine;
+    if (existing.containerOrchestrator) options.containerOrchestrator ??= existing.containerOrchestrator;
   }
+  if (!existing && options.containerEngine === 'podman' && options.containerOrchestrator === undefined) options.containerOrchestrator = await choosePodmanOrchestrator(effects);
   const human = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
   // Supplied profile inputs never rename a retained root.
   if (existing?.messengerIdentity && !human) options.identityName ??= existing.messengerIdentity;
@@ -333,7 +343,10 @@ export async function collectSetupOptions(effects, presets = {}) {
       ], recommendedMode({ ...effects.platform, arch: effects.platform?.arch ?? process.arch }).mode);
     }
     options.mode = runtime === 'podman' ? 'docker' : runtime;
-    if (runtime === 'podman') options.containerEngine = 'podman';
+    if (runtime === 'podman') options.containerEngine ??= 'podman';
+    if (existing?.containerEngine) options.containerEngine ??= existing.containerEngine;
+    if (existing?.containerOrchestrator) options.containerOrchestrator ??= existing.containerOrchestrator;
+    if (!existing && options.containerEngine === 'podman' && options.containerOrchestrator === undefined) options.containerOrchestrator = await choosePodmanOrchestrator(effects);
     const human = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
     // Supplied profile inputs never rename a retained root.
     if (existing?.messengerIdentity && !human) options.identityName ??= existing.messengerIdentity;

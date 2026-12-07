@@ -1,3 +1,7 @@
+export function effectiveServerPorts(record) {
+  return {port:record.port ?? 3050, coworkPort:record.coworkPort ?? 3052, messengerPort:record.messengerPort ?? 8420};
+}
+
 /** Fresh selections only; retained installations keep their recorded addresses. */
 export function selectServerPorts(record, isTaken, explicitPorts = [], out = () => {}) {
   const reserved = new Set([3051]);

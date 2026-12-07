@@ -1,3 +1,4 @@
+import { effectiveServerPorts } from './server-ports.mjs';
 import { telegramEnabled } from './optional-components.mjs';
 import { readFileSync } from 'node:fs';
 /** Upstream gateway image; generated config is passed in Compose, so nothing is built locally. */
@@ -26,7 +27,7 @@ export function validateGatewayDiscovery(url,value,credentialPath) {
   return {serverUrl:base,endpoint:base+'/daemon',expectedInstanceId:value.instanceId,credentialPath};
 }
 export function gatewayAddress(record) {
-  const base = serverBase(record.gateway?.serverUrl ?? `http://127.0.0.1:${record.port}`);
+  const base = serverBase(record.gateway?.serverUrl ?? `http://127.0.0.1:${effectiveServerPorts(record).port}`);
   const url = new URL(base);
   if (!/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]*$/.test(url.pathname)) throw new Error('Gateway base path must contain plain URL path segments');
   return { base, origin: url.origin, prefix: url.pathname.replace(/\/$/, '') };
@@ -62,7 +63,7 @@ export function gatewayCompose(record) {
     tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777"]
     networks: [ours]
     ports:
-      - {target: 8080, published: "${record.port}", host_ip: "127.0.0.1"}
+      - {target: 8080, published: "${effectiveServerPorts(record).port}", host_ip: "127.0.0.1"}
     restart: unless-stopped
     stop_signal: SIGTERM
     stop_grace_period: 10s

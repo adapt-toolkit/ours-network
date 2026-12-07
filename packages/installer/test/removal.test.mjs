@@ -314,3 +314,22 @@ test('removal keeps an unfinished ~/.ours import untouched and still removes a c
     if (!retired) assert.match(JSON.stringify(found), /old installation layout this installer no longer supports/);
   }
 });
+
+test('removal rechecks a pending migration under lock before its retry journal or any deletion', async () => {
+  const root = '/synthetic/install', path = root + '/installation.json';
+  const record = { schema: 2, mode: 'docker', root, workDir: root + '/runtime', sourcesPath: root + '/sources.json',
+    configPath: root + '/storage/state/daemon/config.json', instanceId: A, project: 'ours-workspace', projectNaming: 1,
+    services: ['daemon'], port: 3050 };
+  const files = { [root]:{type: 'dir'}, [path]:{type: 'file', text: JSON.stringify(record)} };
+  const output = [];
+  let released = false;
+  const { effects, log } = fakeEffects(files, { out: m => output.push(m), askLine: async () => 'remove ours',
+    holdInstallationLocks: async () => {
+      files[path].text = JSON.stringify({ ...record, migration: {phase: 'prepared'} });
+      return () => { released = true; };
+    } });
+  assert.equal(await runRemoval(['--state-dir', root], effects), 2);
+  assert.match(output.join('\n'), /pending.*migration/i);
+  assert.equal(released, true);
+  assert.deepEqual(log.filter(([op]) => op !== 'run'), []);
+});

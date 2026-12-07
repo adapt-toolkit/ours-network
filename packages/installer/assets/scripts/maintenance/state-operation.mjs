@@ -278,6 +278,7 @@ export async function runStateOperation(argv, env = process.env, checkpoints = {
       return;
     }
     if (operation === 'backup') { prepare(); layout(); await backupTo(labelPath(argv[2]), records); return; }
+    let resetArchive;
     const staging = join(maintenance, `${operation}-${randomBytes(12).toString('hex')}`);
     try {
       if (operation === 'restore') {
@@ -297,7 +298,7 @@ export async function runStateOperation(argv, env = process.env, checkpoints = {
           } finally { if (exists(payload)) fs.rmSync(payload, { recursive: true }); }
         } else { await extractArchive(archive, staging, options(archived)); retarget(staging, archived, target); }
       } else {
-        prepare(); layout(); await automaticBackup('pre-reset', records);
+        prepare(); layout(); resetArchive = await automaticBackup('pre-reset', records);
         if (paired) {
           copyTree(live, staging);
           for (const name of ['daemon', 'mcp']) { fs.rmSync(join(staging, name), { recursive: true }); mkdir(join(staging, name)); }
@@ -308,6 +309,7 @@ export async function runStateOperation(argv, env = process.env, checkpoints = {
         bindDeployment(staging);
       }
       retainAuthority(staging); bindDeployment(staging); replace(staging);
+      if (paired && resetArchive) console.log(`Validated pre-reset backup: ${basename(resetArchive)}`);
     } finally { if (exists(staging)) fs.rmSync(staging, { recursive: true }); }
   } finally { fs.closeSync(fd); }
 }
