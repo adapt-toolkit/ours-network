@@ -34,9 +34,19 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 # A fresh hosted runner has no retained Ours or Podman selection.
 mkdir -p "$HOME/.config/containers" "$HOME/.config/systemd/user"
-for path in "$HOME/.config/containers/containers.conf" "$HOME/.config/systemd/user/podman.socket" "$HOME/.config/systemd/user/podman.service" "$HOME/.config/systemd/user/podman-restart.service"; do
+for path in "$HOME/.config/containers/storage.conf" "$HOME/.config/containers/containers.conf" "$HOME/.config/systemd/user/podman.socket" "$HOME/.config/systemd/user/podman.service" "$HOME/.config/systemd/user/podman-restart.service"; do
   [[ ! -e $path ]] || { echo "Unexpected retained Podman configuration: $path" >&2; exit 1; }
 done
+# Podman 6 honors the distro graphroot even for a rootless invocation.
+# Give this disposable runner's native client and user service the same private store.
+cat > "$HOME/.config/containers/storage.conf" <<STORAGE
+[storage]
+driver="overlay"
+graphroot="$HOME/.local/share/containers/storage"
+runroot="$XDG_RUNTIME_DIR/containers"
+[storage.options.overlay]
+mount_program="$(command -v fuse-overlayfs)"
+STORAGE
 cat > "$HOME/.config/containers/containers.conf" <<CONFIG
 [engine]
 helper_binaries_dir=["$prefix/libexec","/usr/libexec/podman","/usr/libexec","/usr/lib"]
