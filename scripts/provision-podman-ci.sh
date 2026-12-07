@@ -28,6 +28,23 @@ fetch https://github.com/containers/aardvark-dns/releases/download/v2.1.0/aardva
 gzip -dc "$prefix/netavark.gz" > "$prefix/libexec/netavark"
 gzip -dc "$prefix/aardvark-dns.gz" > "$prefix/libexec/aardvark-dns"
 chmod 755 "$prefix/bin/docker-compose" "$prefix/libexec/netavark" "$prefix/libexec/aardvark-dns"
+# Ubuntu restricts unprivileged user namespaces to named application profiles.
+# Register only this pinned CI binary, as the distro does for /usr/bin/podman;
+# keep the kernel restriction and all other application/container policy intact.
+if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns && $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns) == 1 ]]; then
+  profile=/etc/apparmor.d/ours-ci-podman
+  [[ ! -e $profile ]] || { echo 'Unexpected retained CI Podman AppArmor profile' >&2; exit 1; }
+  cat > "$prefix/podman.apparmor" <<PROFILE
+abi <abi/4.0>,
+include <tunables/global>
+profile ours-ci-podman "$prefix/bin/podman" flags=(unconfined) {
+  userns,
+}
+PROFILE
+  sudo install -m 644 "$prefix/podman.apparmor" "$profile"
+  sudo apparmor_parser -r "$profile"
+  echo 'Registered the pinned CI Podman path for restricted user namespaces'
+fi
 export PATH="$prefix/bin:$PATH"
 export PODMAN_COMPOSE_PROVIDER="$prefix/bin/docker-compose"
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
