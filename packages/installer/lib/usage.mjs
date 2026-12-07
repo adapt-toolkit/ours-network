@@ -26,6 +26,12 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
     ours-install configure --optional-components none [--dry-run] [--state-dir PATH]
     Disabling removes its container/service, not its stored data or credentials.
 
+  Explicitly change the backend of an existing container installation:
+    ours-install configure --container-engine docker|podman [--container-orchestrator compose|quadlet] [--dry-run] [--state-dir PATH]
+    Confirm interactively or use --confirm with the explicit destination. Podman defaults to Compose
+    when changing from Docker; existing Podman orchestration is retained unless explicitly changed.
+    Review with --dry-run first. Optional components and native-package conversion are not part of migration.
+
   Remove Ours completely (lists everything first; asks you to type "remove ours"):
     ours-install remove [--state-dir PATH] [--dry-run]
 
@@ -52,6 +58,7 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
   --action install|update    equivalent to the positional operation
   --mode docker|native      packages is also accepted for native mode
   --container-engine docker|podman  server container backend (default Docker); retained for maintenance
+  --container-orchestrator compose|quadlet  Podman only (default Compose); retained for maintenance
   --state-dir PATH          installation root; required for all/server
   --username USERNAME       local username; no global uniqueness check
   --name NAME               Messenger given name
@@ -86,6 +93,7 @@ Scoped maintenance:
   ours-install server access-issue --state-dir PATH --output PATH
   ours-install server access-replace --state-dir PATH --confirm
   ours-install server backup|restore server|daemon|telegram|cowork|messenger LABEL --state-dir PATH
+  ours-install server recover --state-dir PATH --confirm [--identity-name NAME] [--root-cid CID] [--messenger-identity NAME]
   ours-install server reset daemon|telegram|cowork|messenger --state-dir PATH --confirm
 
 Install the selected channel with npm install -g @ours.network/install@nightly

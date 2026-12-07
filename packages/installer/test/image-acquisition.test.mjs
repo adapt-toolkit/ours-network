@@ -226,3 +226,94 @@ test('an activated local candidate does not switch back to a published alias dur
   writeFileSync(join(root,'runtime','.local-image-build'),'local\n');
   assert.equal(installedImage({root:candidateRoot,workDir,sourcesPath,project:'ours-buildtest'},'maintenance'),'ours-buildtest:maintenance');
 });
+test('published migration pins stay bound to the committed per-role configs and retained index references',t=>{
+  const root=fixture(t), workDir=join(root,'runtime'), sourcesPath=join(root,'sources.json');
+  mkdirSync(workDir,{mode:0o700});const bytes=policyBytes({packages:{release:1}});writeFileSync(sourcesPath,bytes);
+  const policy=policyHash(bytes), entry=generationEntry(manifest(),'server');
+  rememberGeneration(root,policy,entry);
+  const record={root,workDir,sourcesPath,instanceId:'installation',project:'ours-workspace',engineBinding:{storeId:h('a')},sourcePolicyHash:h('c')};
+  record.migrationImageFingerprint=policyHash(JSON.stringify([h('c'),policy,
+    ['runtime',d('4'),IMAGE_REPOSITORIES.runtime+'@'+d('2')],['maintenance',d('7'),IMAGE_REPOSITORIES.maintenance+'@'+d('5')]]));
+  const evidence={version:1,policy,project:record.project,instanceId:record.instanceId,storeId:h('a'),releaseFingerprint:record.migrationImageFingerprint,
+    runtime:d('4'),maintenance:d('7'),gateway:null,gatewayReference:null};
+  const write=value=>writeFileSync(join(workDir,'migration-images.json'),JSON.stringify(value),{mode:0o600});
+  write(evidence);
+  assert.equal(installedImage(record,'maintenance'),d('7'));
+  write({...evidence,maintenance:d('8')});
+  assert.throws(()=>installedImage(record,'maintenance'),/fingerprint/);
+});
+
+test('two interruptions after publishing a new policy preserve the previous pinned runtime until the durable phase advances',async t=>{
+  const {realEffects}=await import('../lib/effects.mjs');
+  const root=fixture(t), workDir=join(root,'runtime'), sourcesPath=join(root,'sources.json');
+  const candidateRoot=mkdtempSync(join(root,'.build-'));
+  const original=policyBytes({selection:'original'}), replacement=policyBytes({selection:'replacement'});
+  const oldPolicy=policyHash(original), newPolicy=policyHash(replacement);
+  const oldEntry=generationEntry(manifest(),'server');
+  const newEntry=generationEntry(manifest({installerVersion:'2.2.1'}),'server');
+  newEntry.runtime=target('runtime','6');newEntry.maintenance=target('maintenance','a');
+  rememberGeneration(root,oldPolicy,oldEntry);
+  rememberGeneration(root,newPolicy,newEntry);
+  const fingerprint=policyHash(JSON.stringify([null,oldPolicy,
+    ['runtime',oldEntry.runtime.config,oldEntry.runtime.repository+'@'+oldEntry.runtime.index],
+    ['maintenance',oldEntry.maintenance.config,oldEntry.maintenance.repository+'@'+oldEntry.maintenance.index]]));
+  const record={schema:2,mode:'docker',root,workDir,sourcesPath,configPath:join(root,'storage/state/daemon/config.json'),
+    instanceId:'11111111-1111-4111-8111-111111111111',project:'ours-workspace',projectNaming:1,services:['daemon'],
+    engineBinding:{engine:'docker',endpoint:'/run/docker.sock',storeId:h('a')},migrationImageFingerprint:fingerprint};
+  const candidate={...record,root:candidateRoot,workDir:join(candidateRoot,'runtime'),sourcesPath:join(candidateRoot,'sources.json'),
+    configPath:join(candidateRoot,'storage/state/daemon/config.json'),project:'ours-build'+'a'.repeat(32)};
+  delete candidate.projectNaming;delete candidate.migrationImageFingerprint;
+  for(const [selection,bytes] of [[record,original],[candidate,replacement]]) {
+    mkdirSync(selection.workDir,{mode:0o700});
+    writeFileSync(selection.sourcesPath,bytes,{mode:0o600});
+    writeFileSync(join(selection.workDir,'sources.json'),bytes,{mode:0o600});
+  }
+  writeFileSync(join(workDir,'migration-images.json'),JSON.stringify({version:1,policy:oldPolicy,project:record.project,instanceId:record.instanceId,
+    storeId:record.engineBinding.storeId,releaseFingerprint:fingerprint,runtime:oldEntry.runtime.config,maintenance:oldEntry.maintenance.config,
+    gateway:null,gatewayReference:null}),{mode:0o600});
+  const file=join(root,'installation.json');
+  writeFileSync(file,JSON.stringify({...record,buildTransition:{phase:'state-updated',operation:'update',compatible:true,candidate,runningServices:[]}}),{mode:0o600});
+  const effects=realEffects({env:{},home:root,out:()=>{}});
+  const tags=new Map();
+  for(const role of ['runtime','maintenance']) {
+    tags.set(oldEntry[role].config,oldEntry[role].config);
+    tags.set(readableImageTag(newEntry,role),newEntry[role].config);
+  }
+  effects.runBoundContainer=async(_binding,cmd,args)=>{
+    assert.equal(cmd,'docker');
+    if(args[0]==='compose')return {code:0,stdout:''};
+    if(args[0]==='image' && args[1]==='inspect') {
+      const config=tags.get(args.at(-1));return {code:config?0:1,stdout:config??''};
+    }
+    if(args[0]==='tag') {assert.ok(tags.has(args[1]));tags.set(args[2],tags.get(args[1]));return {code:0,stdout:''};}
+    if(args[0]==='image' && args[1]==='rm') {assert.ok(tags.delete(args[2]));return {code:0,stdout:''};}
+    throw Error('Unexpected synthetic engine command '+JSON.stringify(args));
+  };
+  effects.recoverServerBuildNotifications=async()=>false;
+  effects.validateServerBuildState=async()=>{};
+  const lifecycle=effects.serverLifecycle;
+  effects.serverLifecycle=(r,operation,...rest)=>operation==='start'?Promise.resolve():lifecycle(r,operation,...rest);
+  const write=effects.writeJson, owned=effects.recordOwnedImages;
+  let attempt=0;
+  effects.recordOwnedImages=async(...args)=>{await owned(...args);if(attempt===1)throw Error('interrupt after policy replacement');};
+  effects.writeJson=(path,text)=>{
+    if(attempt===2 && path===file && JSON.parse(text).buildTransition?.phase==='runtime-activated')throw Error('interrupt before durable phase');
+    return write(path,text);
+  };
+  const retry=()=>{attempt++;return effects.serverBuildTransition(effects.readJson(file),{operation:'update'});};
+  const previousDir=join(candidateRoot,'previous-runtime');
+  const previous={...record,workDir:previousDir,sourcesPath:join(previousDir,'sources.json')};
+  for(const point of [/interrupt after policy replacement/,/interrupt before durable phase/]) {
+    await assert.rejects(retry(),point);
+    assert.deepEqual(readFileSync(sourcesPath),replacement);
+    assert.deepEqual(readFileSync(previous.sourcesPath),original);
+    assert.equal(effects.readJson(file).buildTransition.phase,'state-updated');
+    assert.equal(effects.readJson(file).migrationImageFingerprint,fingerprint);
+    assert.equal(installedImage(previous,'maintenance'),oldEntry.maintenance.config);
+  }
+  const done=await retry();
+  assert.equal(done.buildTransition,undefined);assert.equal(done.migrationImageFingerprint,undefined);
+  assert.equal(installedImage(done,'maintenance'),readableImageTag(newEntry,'maintenance'));
+  assert.equal(tags.get(record.project+':maintenance'),newEntry.maintenance.config);
+  assert.equal(existsSync(candidateRoot),false);
+});

@@ -312,3 +312,31 @@ test('a rerun replaces a saved credential this server refuses, and keeps one it 
   assert.equal(f.calls.filter(c => c.operation === 'access-issue').length, 2);
   assert.match(f.messages.join('\n'), /no longer accepted/);
 });
+
+test('same-name concurrent root is retained unless the creation result proves the listed CID', async t => {
+  for (const result of [{hierarchy:'role',info:rootRow}, {hierarchy:'root',info:{...rootRow,cid:'other'}}]) {
+    const f = fixture(t, [[], result, [rootRow]]);
+    assert.equal((await f.helper().serverEnsureIdentity(f.record,rootRow.name)).created,false);
+  }
+});
+
+test('explicit Messenger recovery selects an existing root or a proven permanent role without creation', async t=>{
+  for (const [name,replies,expected] of [
+    [rootRow.name, [[rootRow]], {name:rootRow.name,cid:rootRow.cid}],
+    [own.name, [[rootRow,own], described()], {name:own.name,cid:own.cid}],
+    [own.name, [[rootRow,own], described({rootCid:'different'})], null],
+    [own.name, [[rootRow]], null]
+  ]) {
+    const f=fixture(t,replies);
+    assert.deepEqual(await f.helper().serverVerifyMessengerIdentity(f.record,name,rootRow.cid),expected);
+    assert.ok(f.calls.every(c=>['list','describe-role'].includes(JSON.parse(c.args.at(-1)).operation)));
+  }
+});
+
+test('ordinary setup and update identity helpers refuse pending reset before contacting the owner', async t=>{
+  const f=fixture(t);
+  f.record.daemonResetRecovery={version:1,phase:'pending',registration:{name:'Alex'}};
+  await assert.rejects(f.helper().serverEnsureIdentity(f.record,'Alex'),/server recover/);
+  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record,'Alex'),/server recover/);
+  assert.equal(f.calls.length,0);
+});

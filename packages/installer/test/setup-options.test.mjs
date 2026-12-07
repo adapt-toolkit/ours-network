@@ -221,7 +221,9 @@ test('full setup offers only runtimes that can finish; native stays for server-o
 
 test('Podman selection uses the container plan and retained engine',async()=>{
  const f=interactiveFixture({selections:{'How should the server run?':'podman'}});
- const options=await collectSetupOptions(f.effects);assert.equal(options.mode,'docker');assert.equal(options.containerEngine,'podman');
+ const options=await collectSetupOptions(f.effects);assert.equal(options.mode,'docker');assert.equal(options.containerEngine,'podman');assert.equal(options.containerOrchestrator,'compose');
+ const q=interactiveFixture({selections:{'How should the server run?':'podman','How should Podman manage the services?':'quadlet'}});
+ assert.equal((await collectSetupOptions(q.effects)).containerOrchestrator,'quadlet');
 });
 
 

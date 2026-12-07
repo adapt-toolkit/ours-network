@@ -1,10 +1,11 @@
 import { notificationConfig, upgradeFleetMissionCapability } from './notification-config.mjs';
 import { readBuildRecords, initializeBuildMarker } from '../maintenance/build-context.mjs';
 import { redactDiagnostic } from './diagnostics.mjs';
+import { isDeepStrictEqual } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
-  existsSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync,
+  existsSync, closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync,
   realpathSync, renameSync, unlinkSync, writeFileSync, readdirSync, chmodSync, chownSync,
 } from 'node:fs';
 
@@ -51,11 +52,12 @@ function jsonObject(path) {
   return value;
 }
 
-function atomicJson(path, value) {
+function atomicJson(path, value, { exclusive = false } = {}) {
   const temp = `${path}.setup-${randomBytes(8).toString('hex')}`;
   try {
-    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    renameSync(temp, path);
+    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx', flush: exclusive });
+    if (exclusive) linkSync(temp, path);
+    else renameSync(temp, path);
   } finally {
     try { unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
@@ -169,13 +171,39 @@ function finishDaemonSetup() {
   const state = '/var/lib/ours';
   diagnosticStage = 'daemon-provenance';
   initializeBuildMarker(`${state}/.ours-provenance`, readBuildRecords('/opt/ours'));
-  diagnosticStage = 'mcp-directory';
-  privatePath('/var/lib/ours-mcp', true);
-  const mcpProfile = { endpoint: 'http://127.0.0.1:3050', expectedInstanceId: process.env.OURS_DAEMON_ID, credentialPath: `${state}/daemon-token` };
-  const mcpPath = '/var/lib/ours-mcp/profile.json';
+  ensureMcpProfile();
+}
+
+// This deployment binding is independent of the daemon identity and tokens.
+// The installer can re-establish it after the paired daemon/MCP exchange.
+function ensureMcpProfile(directory = '/var/lib/ours-mcp', state = '/var/lib/ours', port = '3050') {
   diagnosticStage = 'mcp-profile';
-  if (!existingPrivate(mcpPath, false)) atomicJson(mcpPath, mcpProfile);
-  else if (JSON.stringify(jsonObject(mcpPath)) !== JSON.stringify(mcpProfile)) fail('Existing MCP profile differs from the selected daemon');
+  const expected = { endpoint: `http://127.0.0.1:${port}`, expectedInstanceId: process.env.OURS_DAEMON_ID, credentialPath: `${state}/daemon-token` };
+  const path = `${directory}/profile.json`;
+  const dir = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  const checkOwner = (stat, mode) => {
+    if (stat.uid !== process.getuid() || stat.gid !== process.getgid() || (stat.mode & 0o7777) !== mode)
+      fail('Unsafe ownership or permissions for the managed MCP profile');
+  };
+  try {
+    checkOwner(fstatSync(dir), 0o700);
+    if (realpathSync(directory) !== directory) fail('Unsafe managed MCP directory');
+    if (!existingPrivate(path, false)) {
+      try { atomicJson(path, expected, { exclusive: true }); }
+      catch (error) { if (error.code !== 'EEXIST') throw error; }
+    }
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) fail('Unsafe managed MCP profile');
+      checkOwner(stat, 0o600);
+      let current;
+      try { current = JSON.parse(readFileSync(fd, 'utf8')); }
+      catch { fail('Cannot read the existing managed MCP profile as JSON'); }
+      if (!isDeepStrictEqual(current, expected)) fail('Existing MCP profile differs from the selected daemon');
+    } finally { closeSync(fd); }
+    fsyncSync(dir);
+  } finally { closeSync(dir); }
 }
 
 async function telegramInput() {
@@ -243,8 +271,12 @@ try {
     if (!APPLICATIONS.includes('telegram')) fail('This installation has no Telegram connector');
     prepare(); await telegramInput();
   }
+  else if (operation === 'ensure-mcp-profile') {
+    validateCommon();
+    ensureMcpProfile(...process.argv.slice(3));
+  }
   else if (['access-init', 'access-issue', 'access-replace'].includes(operation)) access(operation, process.argv[3]);
-  else fail('usage: client-setup.mjs prepare | telegram-input | access-init | access-issue [OUTPUT] | access-replace');
+  else fail('usage: client-setup.mjs prepare | telegram-input | ensure-mcp-profile | access-init | access-issue [OUTPUT] | access-replace');
 } catch (error) {
   // Structured stderr retains the failing stage across sensitive Compose
   // capture. The installer redacts secrets before exposing this envelope.

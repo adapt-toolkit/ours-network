@@ -1,3 +1,4 @@
+import { validateProtectedGenerations } from './migration-record.mjs';
 import { readableProject } from './project-names.mjs';
 // Complete removal of Ours from this computer — the pure half.
 //
@@ -80,6 +81,9 @@ export function journalInstallation(record) {
     root: record.root, instanceId: record.instanceId, project: record.project, mode: record.mode,
     ...(record.projectNaming === 1 ? { projectNaming: 1 } : {}),
     ...(record.containerEngine ? { containerEngine: record.containerEngine } : {}),
+    ...(record.containerOrchestrator ? { containerOrchestrator: record.containerOrchestrator } : {}),
+    ...(record.engineBinding ? { engineBinding: record.engineBinding } : {}),
+    ...(record.protectedGenerations?.length ? {protectedGenerations:record.protectedGenerations} : {}),
     ...(record.containerBinding ? { containerBinding: record.containerBinding } : {}),
     ...(record.product ? { product: record.product } : {}),
     candidateProjects: record.buildTransition?.candidate?.project ? [record.buildTransition.candidate.project] : [],
@@ -143,8 +147,8 @@ export function validateJournal(value, { home }) {
       if (!item.images || typeof item.images !== 'object' || Array.isArray(item.images)
         || Object.entries(item.images).some(([tag, id]) => !projects.some(p => IMAGE_TARGETS.some(t => tag === `${p}:${t}`)) || !IMAGE_ID.test(id))) fail('image identity');
     }
-    if (Object.keys(item).some(key => !['root', 'instanceId', 'project', 'projectNaming', 'mode', 'containerEngine', 'containerBinding', 'product', 'candidateProjects', 'images'].includes(key))) fail('installation field');
-    try { validateContainerEngine(item); } catch { fail('container engine'); }
+    if (Object.keys(item).some(key => !['root', 'instanceId', 'project', 'projectNaming', 'mode', 'containerEngine', 'containerOrchestrator', 'containerBinding', 'engineBinding', 'protectedGenerations', 'product', 'candidateProjects', 'images'].includes(key))) fail('installation field');
+    try { validateProtectedGenerations(item); validateContainerEngine(item); } catch { fail('container engine'); }
     if (item.product !== undefined && !PRODUCTS.includes(item.product)) fail('product');
   }
   if (value.clientInstanceIds.some(id => !UUID.test(id))) fail('client identity');
@@ -265,6 +269,7 @@ export const isOursCacheRecord = record => typeof record?.description === 'strin
  * evidence) and `kept` (what was found but is not removed, with the reason).
  */
 export function planRemoval(found, { home }) {
+  if (found.installations.some(item => item.record?.migration !== undefined)) throw new Error('Finish the pending backend migration before removal');
   const steps = [];
   const kept = [...(found.kept ?? [])];
   const add = step => steps.push(step);
@@ -376,7 +381,16 @@ export function planRemoval(found, { home }) {
   // Engine items are planned when they exist or could not be checked (null/absent inventory).
   const present = value => value === null || value === undefined
     || (Array.isArray(value) ? value.length > 0 : typeof value === 'object' ? Object.keys(value).length > 0 : value > 0);
+  const catalog = [...found.installations,...(found.otherInstallations ?? [])].flatMap(i=>i.protectedGenerations ?? []);
   for (const item of found.installations) {
+    const sameEngine = catalog.filter(g=>g.binding.engine === (item.containerEngine ?? 'docker') &&
+      (!item.engineBinding || g.binding.storeId === item.engineBinding.storeId));
+    if (sameEngine.some(g=>[item.project,...(item.candidateProjects ?? [])].includes(g.project)))
+      throw new Error('Removal selection overlaps a protected migration generation. Check the bound store and installation.');
+    const protectedNames = sameEngine.flatMap(g=>[g.network,...Object.values(g.volumes)]);
+    for (const g of item.protectedGenerations ?? []) kept.push({group:'data',
+      label:`Protected migration generation on ${g.binding.engine} at ${g.binding.endpoint} (store ${g.binding.storeId}): ${g.network}, ${Object.values(g.volumes).join(', ')}`,
+      reason:'the former generation retains the sealed source data and backup history'});
     const tag = item.root;
     if (item.record) add({ id: `services:${tag}`, group: 'services', label: `Ours services of ${item.root}`, type: 'server-services', installation: item });
     if (item.mode === 'docker') {
@@ -384,8 +398,8 @@ export function planRemoval(found, { home }) {
         const engine = item.engine?.[project] ?? {};
         if (present(engine.containers)) add({ id: `containers:${project}`, group: 'services', label: `Containers of ${project}`, type: 'containers', installation: item, project, ...(Array.isArray(engine.containers) ? { containerIds: engine.containers } : {}), after: [`services:${tag}`] });
         if (present(engine.images)) add({ id: `images:${project}`, group: 'programs', label: `Container images of ${project}`, type: 'images', installation: item, project, ...(engine.images ? { tags: engine.images } : {}), after: [`containers:${project}`] });
-        if (present(engine.volumes)) add({ id: `volumes:${project}`, group: 'data', label: `Stored data volumes of ${project}`, type: 'volumes', installation: item, project, after: [`containers:${project}`] });
-        if (present(engine.networks)) add({ id: `networks:${project}`, group: 'services', label: `Network of ${project}`, type: 'networks', installation: item, project, after: [`containers:${project}`] });
+        if (present(engine.volumes)) add({ id: `volumes:${project}`, group: 'data', label: `Stored data volumes of ${project}`, type: 'volumes', installation: item, project, protectedNames, after: [`containers:${project}`] });
+        if (present(engine.networks)) add({ id: `networks:${project}`, group: 'services', label: `Network of ${project}`, type: 'networks', installation: item, project, protectedNames, after: [`containers:${project}`] });
       }
     }
   }

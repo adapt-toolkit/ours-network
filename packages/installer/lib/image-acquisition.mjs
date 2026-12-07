@@ -1,6 +1,6 @@
 /** Published server images: descriptor validation, generation selection and digest-bound pulls. */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -153,10 +153,108 @@ export function readableImageTag(entry, target) {
   return `ours-${target}:${entry.installerVersion}-${entry.role}`;
 }
 
-/** Resolve published execution references from the retained exact source selection.
- * Local builds and legacy installations keep their installation-scoped names.
- */
+/** The private runtime and canonical journal independently commit the exact ordered image roles. */
+export function migrationReleaseFingerprint(record, policy, images) {
+  const roles = ['runtime', 'maintenance', ...(images.gateway ? ['gateway'] : [])];
+  const evidence = roles.map(role => [role, images[role].id, images[role].pin]);
+  return policyHash(JSON.stringify([record.sourcePolicyHash ?? null, policy, ...evidence]));
+}
+
+export function migrationPublishedGeneration(record, policy) {
+  return existsSync(join(record.workDir, '.local-image-build')) ? undefined : readGenerations(record.root)[policy];
+}
+
+// The engine's execution ID can identify an OCI index or a platform manifest.
+// Retain the exact descriptor bytes so ordinary startup can authenticate that
+// selector against the canonical config ID, even without contacting a registry.
+export function verifiedImageDescriptor(bytes, digest) {
+  if (typeof bytes !== 'string' || bytes.length > 1024 * 1024 || 'sha256:'+policyHash(bytes) !== digest)
+    throw new Error('Image descriptor digest differs');
+  try { return JSON.parse(bytes); }
+  catch { throw new Error('Malformed image descriptor'); }
+}
+
+export function amd64ImageManifest(index) {
+  const matches = index?.schemaVersion === 2 && Array.isArray(index.manifests) ?
+    index.manifests.filter(m => m.platform?.os === 'linux' && m.platform.architecture === 'amd64') : [];
+  if (matches.length !== 1 || typeof matches[0].digest !== 'string' || !DIGEST.test(matches[0].digest))
+    throw new Error('Ambiguous linux/amd64 image manifest');
+  return matches[0].digest;
+}
+
+export function configFromImageProof(executionId, proof) {
+  exactKeys(proof,['index','manifest'],'migration image proof');
+  const manifestId = proof.index === null ? executionId : amd64ImageManifest(verifiedImageDescriptor(proof.index,executionId));
+  const manifest = verifiedImageDescriptor(proof.manifest,manifestId);
+  if (manifest?.schemaVersion !== 2 || !Array.isArray(manifest.layers) || typeof manifest.config?.digest !== 'string' || !DIGEST.test(manifest.config.digest))
+    throw new Error('Invalid platform image manifest');
+  return {config:manifest.config.digest, manifest:manifestId};
+}
+
+function readPrivateMigrationJson(path) {
+  let stat;
+  try { stat = lstatSync(path); } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+  if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) || realpathSync(path) !== path)
+    throw new Error('Unsafe retained migration image file');
+  try { return JSON.parse(readFileSync(path, 'utf8')); }
+  catch { throw new Error('Unreadable retained migration image evidence'); }
+}
+
+export function retainedMigrationImages(record) {
+  const required=record.migrationImageFingerprint!==undefined;
+  if (!record.engineBinding || !record.workDir) {
+    if(required)throw new Error('Missing retained migration image binding');
+    return null;
+  }
+  const value = readPrivateMigrationJson(join(record.workDir, 'migration-images.json'));
+  if (value === undefined) {
+    if (required) throw new Error('Missing retained migration image evidence');
+    return null;
+  }
+  const config=id=>typeof id==='string' && DIGEST.test(id);
+  const gatewayValid=value.gateway===null ? value.gatewayReference===null : config(value.gateway) &&
+    typeof value.gatewayReference==='string' && /^(?:docker\.io\/)?(?:library\/)?nginx(?::[a-zA-Z0-9._-]+)?@sha256:[0-9a-f]{64}$/.test(value.gatewayReference);
+  const hasProofs = value.version === 2;
+  const fields = ['gateway','gatewayReference','instanceId','maintenance','policy','project','releaseFingerprint','runtime','storeId','version'];
+  if (hasProofs) fields.push('proofs');
+  if (Object.keys(value).sort().join(',')!==fields.sort().join(',')
+    || !required || record.migrationImageFingerprint!==value.releaseFingerprint
+    || (!hasProofs && value.version!==1) || value.instanceId!==record.instanceId || value.storeId!==record.engineBinding.storeId
+    || value.project!==record.project || !config(value.runtime) || !config(value.maintenance) || !gatewayValid
+    || typeof value.releaseFingerprint!=='string' || !HASH.test(value.releaseFingerprint) || value.policy!==policyHash(readFileSync(record.sourcesPath)))
+    throw new Error('Retained migration image binding differs');
+  const published = migrationPublishedGeneration(record, value.policy);
+  const images = {};
+  const roles = [...IMAGE_TARGETS, ...(value.gateway ? ['gateway'] : [])];
+  if (hasProofs && (!object(value.proofs) || !Object.keys(value.proofs).length ||
+      !Object.keys(value.proofs).every(role => roles.includes(role)))) throw new Error('Invalid migration image proofs');
+  const configId = role => Object.hasOwn(value.proofs ?? {},role) ?
+    configFromImageProof(value[role],value.proofs[role]).config : value[role];
+  for (const role of IMAGE_TARGETS) {
+    const descriptor = published?.[role];
+    images[role] = {id:configId(role), pin:descriptor ? descriptor.repository+'@'+descriptor.index : null};
+  }
+  if (value.gateway !== null) images.gateway = {id:configId('gateway'), pin:value.gatewayReference};
+  if (migrationReleaseFingerprint(record, value.policy, images) !== record.migrationImageFingerprint)
+    throw new Error('Retained image configuration IDs differ from the canonical release fingerprint');
+  return value;
+}
+
+/** Compose consumes the generated gateway overlay separately from the runtime/maintenance environment. */
+export function migrationGatewayOverlay(record) {
+  const gateway = record.gateway && retainedMigrationImages(record)?.gateway;
+  if (!gateway) return null;
+  const path = join(record.workDir, 'compose.migration.json');
+  if (!isDeepStrictEqual(readPrivateMigrationJson(path), {services:{gateway:{image:gateway}}}))
+    throw new Error('Gateway image overlay differs from retained migration evidence');
+  return path;
+}
+
 export function installedImage(record, target) {
+  if (IMAGE_TARGETS.includes(target)) {
+    const pins=retainedMigrationImages(record);
+    if (pins) return pins[target];
+  }
   if (!IMAGE_TARGETS.includes(target) || !record.root || !record.sourcesPath || !existsSync(record.sourcesPath))
     return `${record.project}:${target}`;
   // During interrupted activation the candidate runtime may already have moved.
@@ -171,7 +269,9 @@ export function installedImage(record, target) {
 export async function retireProjectImageTags(effects, record) {
   for (const target of IMAGE_TARGETS) {
     const old = `${record.project}:${target}`, current = installedImage(record, target);
-    if (old === current) continue;
+    // A raw config ID is a selector, not another tag. The project tag may be
+    // the only reference keeping an idle maintenance image in the engine.
+    if (old === current || DIGEST.test(current)) continue;
     const inspect = async ref => {
       const result = await runContainer(effects, record, ['image', 'inspect', ref], {allowCodes:[1]});
       return result.code === 0 ? JSON.parse(result.stdout)[0] : null;

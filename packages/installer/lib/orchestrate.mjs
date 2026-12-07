@@ -1,3 +1,4 @@
+import { requireResetComplete, resetEligibility } from './daemon-reset-recovery.mjs';
 import { retainOptionalComponents } from './optional-components.mjs';
 import { assertSecureNodeVersion } from './security-versions.mjs';
 import { validateGatewayClientProfile } from './target.mjs';
@@ -1569,8 +1570,30 @@ async function executeServerCommand(args, effects) {
   const existing = record !== null;
   if (existing) {
     record = validateInstallation(refuseOldLayout(record, args.stateDir, effects.readJson), args.stateDir);
+    if (record.migration) {
+      if (args.operation !== 'status') throw new Error('Finish the pending backend migration before changing this installation');
+      // A fenced source or unpublished target may have no inspectable runtime.
+      // Report durable selection without invoking a backend or preflight.
+      const targetEngine = record.migration.target.containerEngine ?? 'docker';
+      const targetOrchestrator = record.migration.target.containerOrchestrator ?? 'compose';
+      effects.out(JSON.stringify({ mode: record.mode, instanceId: record.instanceId, schema: record.schema,
+        containerEngine: record.containerEngine ?? 'docker', containerOrchestrator: record.containerOrchestrator ?? 'compose',
+        migration: { phase: record.migration.phase, recovery: record.migration.recovery, desired: record.migration.desired,
+          targetEngine, targetOrchestrator, retry: ['configure', '--state-dir', record.root, '--container-engine', targetEngine,
+            ...(targetEngine === 'podman' ? ['--container-orchestrator', targetOrchestrator] : [])] } }));
+      return EXIT_OK;
+    }
+    if (record.daemonResetRecovery) {
+      const condition = record.daemonResetRecovery;
+      if (['install','update','rebuild','gateway-enable','access-replace'].includes(args.operation)
+          || (args.operation === 'reset' && (args.domain !== 'daemon' || condition.registration || condition.verified))
+          || (args.operation === 'restore' && !['daemon','server'].includes(args.domain))
+          || (['start','restart'].includes(args.operation) && condition.phase !== 'pending'))
+        requireResetComplete(record);
+    }
     retainOptionalComponents(args, record);
     if (args.containerEngine && args.containerEngine !== (record.containerEngine ?? 'docker')) throw new Error('Conflicting container engine; explicit migration is required');
+    if (args.containerOrchestrator && args.containerOrchestrator !== (record.containerOrchestrator ?? 'compose')) throw new Error('Conflicting container orchestrator; explicit migration is required');
     if (args.mode && args.mode !== record.mode) throw new Error('Conflicting runtime mode; retained installation was not changed');
     if (args.product && args.product !== productOf(record)) throw new Error(`This installation is ${PRODUCT_LABELS[productOf(record)].toLowerCase()}; it is kept as it is. Use a separate empty directory for the other kind of installation.`);
     if (args.operation !== 'update' && args.sources && (record.sourcePolicyHash
@@ -1614,9 +1637,12 @@ async function executeServerCommand(args, effects) {
     });
   }
   if (!existing && args.sources) record.sourcePolicyHash = effects.sourcePolicyHash(args.sources);
-  await installStage('Prerequisite checks', record.mode === 'docker' ? 'Check Docker Engine and Docker Compose.' : 'Check native tools and the user service manager.', () => effects.serverPreflight(record, args.operation, {
+  await installStage('Prerequisite checks', record.mode === 'docker' ? record.containerEngine === 'podman' ? (record.containerOrchestrator === 'quadlet' ? 'Check rootless Podman, Compose provider and Quadlet user generator.' : 'Check rootless Podman and Compose provider.') : 'Check Docker Engine and Docker Compose.' : 'Check native tools and the user service manager.', () => effects.serverPreflight(record, args.operation, {
     existing, sourcePath: args.sources ?? record.sourcesPath, sourceManifest: args.resolvedSources, identityName: args.identityName, explicitPorts: args.explicitPorts,
   }));
+  if (record.daemonResetRecovery?.verified && ['start','restart'].includes(args.operation)) {
+    await effects.checkResetLifecycle(record);
+  }
   if (args.operation === 'install') {
     if (!existing) {
       await installStage('Installation setup', 'Save the selected packages and installation settings.', async () => {
@@ -1624,7 +1650,7 @@ async function executeServerCommand(args, effects) {
         effects.writeJson(recordPath, JSON.stringify(record, null, 2) + '\n');
       });
     }
-    await installStage('Runtime preparation', record.mode === 'docker' ? 'Prepare the Docker runtime. Downloads and builds may take several minutes.' : 'Download and prepare the native runtime packages. This may take several minutes.', () => effects.prepareInstallation(record));
+    await installStage('Runtime preparation', record.mode === 'docker' ? (record.containerEngine === 'podman' ? 'Prepare the Podman runtime. Downloads and builds may take several minutes.' : 'Prepare the Docker runtime. Downloads and builds may take several minutes.') : 'Download and prepare the native runtime packages. This may take several minutes.', () => effects.prepareInstallation(record));
     // A repeated setup repairs delivery with the retained master and exact packages.
     await installStage('Service shutdown', 'Stop managed services before configuring access.', () => effects.serverLifecycle(record, 'stop'));
     await installStage('Credential initialization', 'Initialize or retain the installation credentials.', () => effects.serverAccess(record, 'access-init', { migrate: !!args.migrate }));
@@ -1655,6 +1681,8 @@ async function executeServerCommand(args, effects) {
     await effects.serverUninstall(record);
   } else if (args.operation === 'gateway-enable') {
     await enableGateway(record, args, effects);
+  } else if (args.operation === 'recover') {
+    await effects.serverRecover(record,args);
   } else if (['backup', 'restore', 'reset'].includes(args.operation)) {
     await effects.serverMaintenance(record, args);
   } else if (['update', 'rebuild'].includes(args.operation)) {
@@ -1662,26 +1690,34 @@ async function executeServerCommand(args, effects) {
   } else if (args.operation === 'access-issue') {
     await effects.serverAccess(record, 'access-issue', { output: args.output });
   } else if (args.operation === 'access-replace') {
-    const running = await effects.serverLifecycle(record, 'status');
-    await effects.serverLifecycle(record, 'stop');
+    const running = effects.serverMaintenanceRunning ? await effects.serverMaintenanceRunning(record) : await effects.serverLifecycle(record, 'status');
+    await effects.serverLifecycle(record, 'stop', record.services, {temporary:true});
     await effects.serverAccess(record, 'access-replace');
     try {
       await effects.serverAccess(record, 'access-issue');
-      await effects.serverLifecycle(record, 'start', running);
+      await effects.serverLifecycle(record, 'start', running, {resume:record.services});
     } catch (error) {
       effects.out(warn(`The API master has changed; setup is incomplete: ${reason(error)}. Repeat server install to repair delivery without another replacement.`));
       return EXIT_REFUSED;
     }
     effects.out(info('Separately configured clients require newly issued replacement credentials.'));
   } else if (args.operation === 'restart') {
-    const running = await effects.serverLifecycle(record, 'status');
-    await effects.serverLifecycle(record, 'stop');
-    await effects.serverLifecycle(record, 'start', running);
+    const running = effects.serverMaintenanceRunning ? await effects.serverMaintenanceRunning(record) : await effects.serverLifecycle(record, 'status');
+    await effects.serverLifecycle(record, 'stop', record.services, {temporary:true});
+    await effects.serverLifecycle(record, 'start', running, {resume:record.services});
   } else {
     const running = await effects.serverLifecycle(record, args.operation);
     if (args.operation === 'status') effects.out(JSON.stringify({
       mode: record.mode, instanceId: record.instanceId, schema: record.schema, running,
       ...(record.buildTransition ? { buildTransition: record.buildTransition.phase } : {}),
+      ...(record.daemonResetRecovery ? {daemonResetRecovery:{
+        phase:record.daemonResetRecovery.phase, backupLabel:record.daemonResetRecovery.backupLabel,
+        originalRootCid:record.daemonResetRecovery.originalRootCid, registeredRootCid:record.daemonResetRecovery.registration?.cid,
+        blocked:resetEligibility(record).blocked,
+        ...(['prepared','fenced'].includes(record.daemonResetRecovery.phase)
+          ? {restoreOriginal:['server','restore','daemon','LABEL','--state-dir',record.root]} : {}),
+        next:['server',...(['prepared','fenced'].includes(record.daemonResetRecovery.phase)?['reset','daemon']:['recover']),'--state-dir',record.root,'--confirm'],
+      }} : {}),
     }));
     if (args.operation === 'status') return EXIT_OK;
   }

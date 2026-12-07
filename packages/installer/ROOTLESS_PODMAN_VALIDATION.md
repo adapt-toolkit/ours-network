@@ -1,5 +1,98 @@
 # Rootless Podman integration validation
 
+## Experimental qualification checkpoint — 2026-12-07
+
+**Not a fully qualified support release.** Base: ours-network
+`651d06e34fdc7ca351cd5d15ccc1d37e34c3b96c` (installer 2.4.1);
+ours-app `69a6ca96a87f0ec273b1c2062fd2a819444c3577`.
+No remote publication. All product edits are in separate local worktrees.
+
+Test environment: native Linux amd64 Debian 13, systemd 257, Node 24.22.1,
+Podman 6.2.1 (upstream tag commit
+`3471162efb28760529d852706c493c29245def6d`), standalone Compose 5.8.1,
+netavark/aardvark-dns 2.1.0. The operating system's original Podman 5.4.2
+and other users' configuration were not replaced. The separate rootless test
+account had a private graphroot, default user socket, UID/GID mapping, linger,
+init helper and a generator built from the same Podman source. An additional
+rootless Docker 29.10.1/Compose 5.8.1 instance was extracted from signed Docker
+APT packages into a private directory, with its own socket and data-root;
+no system package was installed or changed.
+
+| Evidence | Result |
+| --- | --- |
+| Clean main full Linux suite | 1202 pass, 0 fail, 13 skip (1215 total) |
+| Experimental full Linux suite | 1215 pass, 0 fail, 13 opt-in skip (1228 total), offline npm, concurrency 2 |
+| Release tests | 52/52 pass |
+| Same retained real-image regression fixture | Docker and Podman pass: SQLite, ADAPT import, Notifications WS, auth denial, restart, backup/restore |
+| Rootless Podman 6.2.1 preflight/native build secret-cache fixture | Pass; matching local/socket binding, subpath/UID/DNS, init helper, verified build secret behavior |
+| Explicit native source build | Real plugin-only Quadlet installation from the selected public 2.4.1 package policy using OURS_BUILD_LOCALLY=1; runtime and maintenance built locally, identity created and lifecycle passed |
+| OCI candidate transfer | Both server and daemon runtime/maintenance pairs pass exact archive/index/child/config binding and native runtime probes using published 2.4.1 archives and locally constructed equivalent receipts; no claim these are new scanner verdicts or a hosted CI run |
+| Real Podman Compose workspace | Prebuilt install, repeated setup, authenticated gateway, configure Telegram off/on, restart, full backup/restore, component Cowork/Telegram/Messenger backup/reset/restore, stopped rebuild and recovery — pass |
+| Real Quadlet workspace | Five services, exact image IDs, generated systemd units, authenticated gateway, configure off/on, restart, full and component backup/reset/restore (Cowork/Telegram/Messenger), stopped rebuild, clean TERM and unclean KILL recovery — pass; identity fingerprint unchanged |
+| Interrupted Quadlet rebuild | Real state update with injected activation failure, retained `state-updated` journal, direct suspended start refused, explicit stop during interruption, retry remained stopped, manual installer start restored identity — pass |
+| Plugin-only both Podman backends | Real fresh install, stopped same-release `update --compatible`, stopped reboot, explicit start and matching identity, scoped removal with unrelated sentinel unchanged — pass |
+| Real release upgrade 2.4.0 → 2.4.1 | Both full workspaces and plugin-only variants, Compose and Quadlet, pass with matching identity; full workspace authenticated readiness passed before and after. The old Quadlet lane uses the experimental adapter with the actual published old artifact policy, not a historical published Quadlet installer. |
+| Native systemd control | Direct stop/start/restart and journal on intended-running Quadlet pass; direct start after durable installer stop and during suspension refused. |
+| One native Linux reboot | Compose workspace and Quadlet workspace automatically returned to healthy state with matching identities/authenticated routes; two explicitly stopped plugin-only instances stayed stopped; the disabled Quadlet Telegram unit stayed absent. No manual start before observations. Existing production inventory returned to its original running state. |
+| Native Linux Docker 29.10.1 rootless parity | Prebuilt workspace install, configure off/on, restart, full backup/restore, Cowork/Telegram/Messenger backup/reset/restore, stopped rebuild/start and same identity fingerprint — pass |
+| App bootstrap | Fresh and retained Docker/Podman/Quadlet selector and mismatch/old-pin refusal before synthetic redemption; actual --check against locally packed patched installer pass. No live personal account enrollment. Full bootstrap fixture still fails a pre-existing host command symlink assertion, reproduced at clean main on macOS and Linux. |
+
+Real tests exposed several differences that unit fixtures alone missed:
+missing init helper, Podman code 125 for absent container inspect, lower-case
+native network inspect ownership fields, Compose serialization of literal
+dollars, native JSON healthcheck argv, systemctl's omitted empty ExecStopPost
+property and multiline ExecStart, and Quadlet's default removal of exit evidence.
+The implementation explicitly retains terminated owned containers for state
+maintenance, disables competing restart policies, and guards durable stop and
+temporary suspension even if generated boot links have not yet reconciled.
+
+During earlier parallel full-suite runs, npm pack completed output but its
+child hung; the affected tests passed independently. The final offline,
+bounded-concurrency Linux suite passed without interruption. Docker parity's
+initial test-only runtime omitted docker-init; the same failure occurred on
+clean main. Restoring the signed package's init helper in the private daemon
+configuration produced the successful native parity run above.
+
+### Remaining gates / limitations
+
+- The clean-main Podman Compose daemon reset of a complete workspace reproduces
+  the candidate failure: dependent Messenger cannot use the intentionally
+  deleted root identity and remains unready (150-second bounded reset test).
+  Restoring the test backup returned the original identity. This is an upstream
+  baseline behavior, not proof of a successful daemon reset. Do not silently
+  replace identity or weaken readiness to make the test green.
+- Native Linux SELinux Enforcing was unavailable on this Debian host; do not
+  enable or disable the host's security policy for qualification. An appropriate
+  dedicated Enforcing target is still required before a full support claim.
+- Same-release updates and real published-artifact 2.4.0 → 2.4.1 upgrades passed in both workspace and plugin-only Podman backends. The old Quadlet lane uses experimental orchestration code with the old published artifact descriptor because no historical published Quadlet installer exists. This does not establish arbitrary-version compatibility.
+- Hosted CI workflow with the real scanner receipts is not executed without
+  publishing/pushing. The existing scanner and promotion gates are unchanged.
+- Migration between stores/backends is a separate proposed change (TASK-3.3).
+  The current selector refuses an implicit transition. No ARM64 or protocol change.
+
+### Reproduce
+
+Use a disposable non-root Linux account, an accessible matching native Podman
+store/socket, qualified standalone Compose, systemd user manager and linger.
+Run the installer test suite and `npm run test:release` from the checkout.
+See the README for explicit Compose and Quadlet install selection and lifecycle
+commands. Enable opt-in runtime probes only on a dedicated test engine:
+
+```sh
+PODMAN_COMPOSE_PROVIDER=/absolute/path/to/docker-compose \
+  OURS_TEST_PODMAN=1 node --test test/podman-integration.test.mjs test/gateway-docker.test.mjs
+```
+
+The release workflow additionally verifies retained OCI candidate receipts before
+Podman import and rechecks the loaded image configuration identities; run the
+actual hosted workflow to qualify the scanner receipt chain. The local-source
+native build path uses the same resolved Compose build configuration and native
+Podman secret/cache options.
+
+---
+
+## Historical qualification (2026-09-25)
+
 Status: implementation under review; **not a qualified server-support release**.
 Validation date: 2026-09-25. No production deployment, migration, restart or merge.
 

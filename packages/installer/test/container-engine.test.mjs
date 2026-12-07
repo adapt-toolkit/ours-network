@@ -17,6 +17,20 @@ test('legacy Docker commands retain executable, arguments and environment', asyn
   assert.equal(engineName({}),'docker');
   assert.deepEqual(calls,[['docker',['volume','ls'],options]]);
 });
+test('image ownership capture accepts exact native Podman config IDs for both built roles', async t => {
+  const {realEffects} = await import('../lib/effects.mjs');
+  const e = realEffects({env:{}}), root = mkdtempSync(join(tmpdir(),'podman-image-ids-'));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  const selected = {...record,root,project:'ours-tools'};
+  const raw = {'ours-tools:runtime':'a'.repeat(64),'ours-tools:maintenance':'b'.repeat(64)};
+  e.run = async (_cmd,args) => ({code:0,stdout:args.includes('exists') ? '' : raw[args.at(-1)]+'\n'});
+  const expected = Object.fromEntries(Object.entries(raw).map(([tag,id]) => [tag,'sha256:'+id]));
+  await e.recordOwnedImages(selected,await e.imageIds(selected));
+  assert.deepEqual(e.ownedImages(selected),expected);
+  raw['ours-tools:maintenance'] = 'truncated123';
+  assert.deepEqual(await e.imageIds(selected,['maintenance']),{});
+  assert.deepEqual(await e.imageIds({mode:'docker',project:'ours-tools'},['runtime']),{});
+});
 test('Podman pins local store and provider without a Docker executable', async () => {
   let call; const e={env:{},run:async(...args)=>{call=args;return {code:0,stdout:''}}};
   await runContainer(e,record,['compose','up','--no-build'],{env:{OURS_DAEMON_ID:'example'}});
@@ -37,6 +51,8 @@ test('missing inspect is normalized only after exact native existence check',asy
   const calls=[];const e={env:{},run:async(cmd,args)=>{calls.push(args);return {code:1,stdout:''}}};
   assert.equal((await runContainer(e,record,['image','inspect','test:missing'],{allowCodes:[1]})).code,1);
   assert.deepEqual(calls[0].slice(-3),['image','exists','test:missing']);
+  assert.equal((await runContainer(e,record,['container','inspect','ours-test-records'],{allowCodes:[1]})).code,1);
+  assert.deepEqual(calls[1].slice(-3),['container','exists','ours-test-records']);
   const denied={env:{},run:async()=>{throw Error('permission denied')}};
   await assert.rejects(runContainer(denied,record,['volume','inspect','volume'],{allowCodes:[1]}),/permission denied/);
 });
@@ -87,6 +103,23 @@ test('stop/status do not require healthy boot services or linger',async()=>{
  for(const operation of ['stop','status'])await e.serverPreflight({...selected,project:'ours-test'},operation,{existing:false});
  assert.ok(!calls.some(args=>args[0]==='systemctl'||args[0]==='loginctl'));
  await assert.rejects(e.serverPreflight({...selected,project:'ours-test'},'start',{existing:false}),/boot unavailable/);
+ await assert.rejects(e.serverPreflight({...selected,project:'ours-test'},'configure',{existing:false}),/boot unavailable/);
+});
+
+test('Podman configure rejects an unavailable runtime capability before configuring services', async () => {
+ const {realEffects}=await import('../lib/effects.mjs');
+ const e=realEffects({env:{}});e.platform={...e.platform,platform:'linux'};
+ const selected={...record,project:'ours-test',containerBinding:{...record.containerBinding,socket:`/run/user/${process.getuid()}/podman/podman.sock`}};
+ const info={host:{idMappings:maps,security:{rootless:true},remoteSocket:{path:selected.containerBinding.socket}},store:{graphRoot:'/store',runRoot:'/run/store',graphDriverName:'overlay'}};
+ e.run=async(cmd,args)=>{
+  if(cmd==='podman'&&args.includes('info'))return {code:0,stdout:JSON.stringify(info)};
+  if(cmd==='/bin/docker-compose')return {code:0,stdout:'5.5.1'};
+  if(cmd==='systemctl')return {code:0,stdout:'--filter should-start-on-boot=true'};
+  if(cmd==='loginctl')return {code:0,stdout:'yes'};
+  if(cmd==='podman'&&args.includes('up'))throw Error('test capability unavailable');
+  return {code:0,stdout:''};
+ };
+ await assert.rejects(e.serverPreflight(selected,'configure',{existing:false}),/Podman capability check failed.*test capability unavailable/s);
 });
 
 test('partial service restoration does not require intentionally stopped gateway backends',async()=>{
@@ -158,3 +191,43 @@ sleep() { :; }
   assert.equal(checked, true); assert.equal(cleaned, true);
  });
 }
+
+test('Podman capability probe checks the init helper required by runtime services', async () => {
+ let probe;
+ const effects = { env: {}, async run(_command, args) {
+  if (args.includes('config')) {
+   probe = JSON.parse(readFileSync(args[args.indexOf('-f') + 1], 'utf8')).services.probe;
+  }
+  if (args.includes('up') && probe?.init) throw Error('init helper unavailable');
+  return { code: 0, stdout: args.includes('ps') ? JSON.stringify([{ Service: 'probe', State: 'running' }]) : '' };
+ } };
+ await assert.rejects(qualifyPodman(effects, record), /init helper unavailable/);
+});
+
+test('Quadlet selection is explicit and only valid for Podman servers', async () => {
+ const args = ['server','install','--mode','docker','--container-engine','podman','--state-dir','/tmp/server'];
+ const {orchestratorName} = await import('../lib/container-engine.mjs');
+ assert.equal(orchestratorName(record), 'compose');
+ assert.equal(parseNetworkArgs([...args,'--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
+ assert.equal(parseSetupArgs([...args,'--identity-name','Test','--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
+ for (const engine of ['docker','other']) assert.throws(()=>parseNetworkArgs([...args.slice(0,5),engine,...args.slice(6),'--container-orchestrator','quadlet']),/container-engine|container-orchestrator/);
+ assert.throws(()=>parseSetupArgs(['server','install','--mode','docker','--state-dir','/tmp/server','--identity-name','Test','--container-orchestrator','quadlet']),/container-orchestrator/);
+ assert.throws(()=>validateContainerEngine({...record,containerOrchestrator:'other'}),/orchestrator/);
+ assert.throws(()=>validateContainerEngine({mode:'docker',containerOrchestrator:'quadlet'}),/orchestrator/);
+ assert.doesNotThrow(()=>validateContainerEngine({...record,containerOrchestrator:'quadlet'}));
+});
+
+test('native network inventory exposes canonical ownership fields',async()=>{
+ const result=await runContainer({env:{},run:async()=>({code:0,stdout:JSON.stringify([{name:'ours-workspace_ours',id:'a'.repeat(64),labels:{'network.ours.instance-id':'owned'}}])})},record,['network','inspect','ours-workspace_ours']);
+ const [network]=JSON.parse(result.stdout);
+ assert.equal(network.Name,'ours-workspace_ours');
+ assert.equal(network.Id,'a'.repeat(64));
+ assert.equal(network.Labels['network.ours.instance-id'],'owned');
+});
+
+test('a protected catalog prevents an unbound fallback to the ambient engine', async () => {
+  const calls = [];
+  await assert.rejects(runContainer({ run: async (...args) => { calls.push(args); } },
+    { mode: 'docker', protectedGenerations: [] }, ['ps']), /binding/i);
+  assert.deepEqual(calls, []);
+});

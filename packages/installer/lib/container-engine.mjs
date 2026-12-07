@@ -2,10 +2,97 @@ import { createHash } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
 
 export const engineName = record => record.containerEngine === undefined ? 'docker' : record.containerEngine;
+export const orchestratorName = record => record.containerOrchestrator ?? 'compose';
 const path = value => typeof value === 'string' && isAbsolute(value) && resolve(value) === value && !/[\x00-\x1f]/.test(value);
+export function validateEngineBinding(binding, record) {
+  if (!binding || !['docker', 'podman'].includes(binding.engine) || !path(binding.endpoint)
+    || typeof binding.storeId !== 'string' || !/^[0-9a-f]{64}$/.test(binding.storeId) || Object.keys(binding).some(key => !['engine', 'endpoint', 'storeId'].includes(key))
+    || (record && (record.mode !== 'docker' || binding.engine !== engineName(record)
+      || (binding.engine === 'podman' && binding.endpoint !== record.containerBinding?.socket)))) {
+    throw new Error('Invalid retained engine binding');
+  }
+}
+function retainedEngineBinding(record) {
+  if (record.engineBinding === undefined && record.protectedGenerations === undefined) return undefined;
+  validateEngineBinding(record.engineBinding, record);
+  return record.engineBinding;
+}
+
+function engineJson(text) {
+  try { return JSON.parse(text); }
+  catch { throw new Error('Invalid engine inspection JSON'); }
+}
+
+const endpointOptions = endpoint => ({ DOCKER_HOST: 'unix://' + endpoint, DOCKER_CONTEXT: undefined,
+  DOCKER_TLS_VERIFY: undefined, DOCKER_CERT_PATH: undefined, CONTAINER_HOST: undefined, CONTAINER_CONNECTION: undefined });
+
+async function observeStore(effects, engine, endpoint) {
+  const local = effects.localSocket(endpoint);
+  if (!path(local) || local !== endpoint) throw new Error('Retained local engine socket changed');
+  const url = 'unix://' + endpoint;
+  const args = engine === 'docker' ? ['--host', url, 'info', '--format', '{{json .}}'] : ['--remote', '--url', url, 'info', '--format', 'json'];
+  const info = engineJson((await effects.run(engine, args, {env:endpointOptions(endpoint), sensitive:true})).stdout);
+  let identity;
+  if (engine === 'docker') {
+    if (typeof info.ID !== 'string' || !info.ID || !path(info.DockerRootDir) || !info.Driver || info.OSType !== 'linux'
+      || !['x86_64','amd64'].includes(info.Architecture)) throw new Error('Cannot identify the local Linux amd64 Docker store');
+    identity = [engine, info.ID, info.DockerRootDir, info.Driver];
+  } else {
+    const store = info.store;
+    if (info.host?.security?.rootless !== true || !path(store?.graphRoot) || !path(store.runRoot) || !store.graphDriverName
+      || !['amd64','x86_64'].includes(info.host.arch) || info.host.os !== 'linux') throw new Error('Cannot identify the rootless Linux amd64 Podman store');
+    identity = [engine, process.getuid(), store.graphRoot, store.runRoot, store.graphDriverName, namespaceDigest(info), effects.localStoreIdentity(store.graphRoot)];
+  }
+  return {engine, endpoint, storeId:createHash('sha256').update(JSON.stringify(identity)).digest('hex')};
+}
+
+/** Observe the selected local endpoint. Never let a bound invocation rediscover a default context. */
+export async function inspectEngineBinding(effects, record) {
+  const engine = engineName(record);
+  let endpoint = record.engineBinding?.endpoint;
+  if (engine === 'podman') {
+    const socket=record.containerBinding?.socket ?? effects.env?.OURS_PODMAN_SOCKET ?? '/run/user/'+process.getuid()+'/podman/podman.sock';
+    if (effects.localSocket(socket)!==socket) throw new Error('Podman requires an existing canonical local socket');
+    const dockerOverrides={DOCKER_CONTEXT:undefined,DOCKER_HOST:undefined};
+    try { await bindPodman({...effects,env:{...effects.env,...dockerOverrides},run:(cmd,args,opts={})=>
+      effects.run(cmd,args,{...opts,env:{...opts.env,...dockerOverrides}})}, record); } catch(error) { if(error instanceof SyntaxError) throw new Error('Invalid Podman inspection JSON'); throw error; }
+    endpoint = record.containerBinding.socket;
+  } else if (!endpoint) {
+    const env = effects.env ?? {};
+    if (env.DOCKER_HOST && env.DOCKER_CONTEXT) throw new Error('Conflicting Docker host and context');
+    const host = env.DOCKER_HOST || engineJson((await effects.run('docker', ['context','inspect', ...(env.DOCKER_CONTEXT ? [env.DOCKER_CONTEXT] : [])], {sensitive:true})).stdout)[0]?.Endpoints?.docker?.Host;
+    if (typeof host !== 'string' || !host.startsWith('unix://') || !path(host.slice(7))) throw new Error('Migration requires a local Docker socket');
+    endpoint = effects.localSocket(host.slice(7));
+  }
+  if(engine==='docker') {
+    const url='unix://'+endpoint;
+    const version=engineJson((await effects.run('docker',['--host',url,'version','--format','{{json .Server}}'],
+      {env:endpointOptions(endpoint),sensitive:true})).stdout);
+    const api=/^(\d+)\.(\d+)$/.exec(version?.ApiVersion??'');
+    if (!version.Components?.some(c=>c.Name==='Engine') || !api || +api[1]<1 || (+api[1]===1 && +api[2]<45))
+      throw new Error('Migration requires Docker Engine with volume subpath API support');
+  }
+  const observed = await observeStore(effects,engine,endpoint);
+  if (record.engineBinding && (record.engineBinding.storeId !== observed.storeId || record.engineBinding.endpoint !== endpoint))
+    throw new Error('Retained engine store binding changed');
+  return observed;
+}
+
+export async function runBoundContainer(effects, binding, command, argv, options = {}) {
+  validateEngineBinding(binding);
+  if (command !== binding.engine) throw new Error('Command differs from retained engine');
+  const {storeId} = await observeStore(effects, command, binding.endpoint);
+  if (storeId !== binding.storeId) throw new Error('Retained engine store binding changed');
+  const url = 'unix://' + binding.endpoint;
+  const prefix = command === 'docker' ? ['--host', url] : ['--remote','--url',url];
+  return effects.run(command, [...prefix, ...argv], {...options,env:{...options.env,...endpointOptions(binding.endpoint)}});
+}
+
 export function validateContainerEngine(record) {
+  retainedEngineBinding(record);
   const engine = engineName(record);
   if (!['docker', 'podman'].includes(engine) || (record.mode !== 'docker' && (record.containerEngine !== undefined || record.containerBinding !== undefined))) throw new Error('Invalid container engine selection');
+  if (record.containerOrchestrator !== undefined && (record.mode !== 'docker' || engine !== 'podman' || !['compose', 'quadlet'].includes(record.containerOrchestrator))) throw new Error('Invalid container orchestrator selection');
   const b = record.containerBinding;
   if (engine === 'docker') {
     if (b !== undefined) throw new Error('Unexpected Docker backend binding');
@@ -28,25 +115,42 @@ function podmanEnvironment(record, env, uid) {
 }
 /** The only container command boundary. Legacy records keep their Docker path. */
 export async function runContainer(effects, record, args, options = {}) {
-  if (engineName(record) === 'docker') return effects.run('docker', args, options);
+  const binding = retainedEngineBinding(record);
+  let run;
+  if (binding) {
+    if (!effects.runBoundContainer) throw new Error('Bound engine execution is unavailable. Verify the retained engine binding before continuing.');
+    // The adapter must verify the live store ID and address the retained local endpoint for this command.
+    run = effects.runBoundContainer.bind(effects, binding);
+  } else run = (command, argv, options) => effects.run(command, argv, options);
+  if (engineName(record) === 'docker') return run('docker', args, options);
   const env = { ...(effects.env ?? {}), ...(options.env ?? {}) };
+  if (binding) { delete env.DOCKER_CONTEXT; delete env.DOCKER_HOST; }
   const selected = podmanEnvironment(record, env, process.getuid?.());
   const b = record.containerBinding;
   if (args[0] === 'build' && !args.some(arg => arg === '--format' || arg.startsWith('--format='))) args = ['build', '--format', 'docker', ...args.slice(1)];
   // Docker reports a missing object as 1; Podman inspect uses 125. Probe exact
   // existence separately so transport/permission failures are never absence.
-  if (['image', 'volume'].includes(args[0]) && args[1] === 'inspect' && options.allowCodes?.includes(1)) {
+  if (['image', 'volume', 'container'].includes(args[0]) && args[1] === 'inspect' && options.allowCodes?.includes(1)) {
     const found = await runContainer(effects, record, [args[0], 'exists', args.at(-1)], { ...options, allowCodes: [1] });
     if (found.code === 1) return { code: 1, stdout: '', ok: false };
   }
   // Native commands and the Compose provider must address the SAME local store.
-  const prefix = args[0] === 'compose' ? ['--remote', '--url', `unix://${b.socket}`] : ['--remote=false', '--root', b.graphRoot, '--runroot', b.runRoot, '--storage-driver', b.driver];
-  const result = await effects.run('podman', [...prefix, ...args],
+  const prefix = binding ? [] : args[0] === 'compose' ? ['--remote', '--url', `unix://${b.socket}`] : ['--remote=false', '--root', b.graphRoot, '--runroot', b.runRoot, '--storage-driver', b.driver];
+  const result = await run('podman', [...prefix, ...args],
     { ...options, env: { ...options.env, ...selected } });
   if (args[0] === 'image' && args[1] === 'inspect' && !args.includes('--format') && result.code === 0) {
     const images = JSON.parse(result.stdout);
     for (const value of images) if (/^[a-f0-9]{64}$/.test(value.Id)) value.Id = `sha256:${value.Id}`;
     return { ...result, stdout: JSON.stringify(images) };
+  }
+  if (args[0] === 'network' && args[1] === 'inspect' && !args.includes('--format') && result.code === 0) {
+    const networks = JSON.parse(result.stdout);
+    for (const value of networks) {
+      value.Name ??= value.name;
+      value.Id ??= value.id;
+      value.Labels ??= value.labels;
+    }
+    return { ...result, stdout: JSON.stringify(networks) };
   }
   return result;
 }

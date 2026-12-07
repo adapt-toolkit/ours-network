@@ -1,7 +1,9 @@
 import {
-  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync,
+  chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync,
+  readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync,
 } from 'node:fs';
-import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
 
 export function snapshotConfig(path) {
   if (!existsSync(path)) return { exists: false, text: '', mode: 0o600 };
@@ -62,4 +64,50 @@ export function transactionalConfigUpdate(path, text, apply) {
   } catch (error) {
     return { ok: false, stage: 'rollback', rolledBack: false, error };
   }
+}
+
+function privateNode(fd, path, directory) {
+  const stat = fstatSync(fd), named = lstatSync(path);
+  if (!(directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) || stat.uid !== process.getuid()
+    || (stat.mode & 0o077) || stat.dev !== named.dev || stat.ino !== named.ino) throw new Error('Unsafe private migration selection');
+}
+
+function withSelectionDirectory(root, operation) {
+  if (realpathSync(root) !== root) throw new Error('Migration requires a canonical private root');
+  const fd = openSync(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    privateNode(fd, root, true);
+    return operation(fd, join(root, 'installation.json'));
+  } finally { closeSync(fd); }
+}
+
+export function readDurableSelection(root, { syncFile = fsyncSync, syncDirectory = fsyncSync } = {}) {
+  return withSelectionDirectory(root, (dir, path) => {
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      privateNode(fd, path, false);
+      const selection = JSON.parse(readFileSync(fd, 'utf8'));
+      syncFile(fd);
+      syncDirectory(dir);
+      privateNode(fd, path, false);
+      privateNode(dir, root, true);
+      return selection;
+    } finally { closeSync(fd); }
+  });
+}
+
+export function replaceDurableSelection(root, record, { rename = renameSync, syncFile = fsyncSync, syncDirectory = fsyncSync } = {}) {
+  withSelectionDirectory(root, (dir, path) => {
+    const temporary = join(root, '.installation-' + randomUUID());
+    const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+    try {
+      writeFileSync(fd, JSON.stringify(record, null, 2) + '\n');
+      syncFile(fd);
+      rename(temporary, path);
+      syncDirectory(dir);
+    } finally {
+      closeSync(fd);
+      try { unlinkSync(temporary); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+  });
 }

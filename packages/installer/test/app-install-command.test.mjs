@@ -61,7 +61,7 @@ test('Customize exposes the existing questions but never topology, and Fleet sta
   const t = terminal({ selections: { 'How would you like to continue?': 'customize', 'How should the server run?': 'podman' } });
   const { code, text } = await plan(t);
   assert.equal(code, 0, text);
-  assert.deepEqual(t.asked, ['How would you like to continue?', 'Where should server programs and data be stored?', 'How should the server run?',
+  assert.deepEqual(t.asked, ['How would you like to continue?', 'Where should server programs and data be stored?', 'How should the server run?', 'How should Podman manage the services?',
     'Which integrations should be configured?', 'Installation settings', 'Which optional components should be enabled?', 'Continue with this setup?']);
   assert.doesNotMatch(text, /client-only|What would you like to set up/);
   assert.match(text, /Client integrations: codex, fleet/);
@@ -180,6 +180,10 @@ test('the installation summary states the result and the next App step', async (
   const done = { scope: 'all', operation: 'install', mode: 'docker', stateDir: `${home}/.ours-install`, integrations: ['codex', 'fleet'], disableFleetAgentsSetup: true, sourcePolicy: policy, interactive: true };
   const root = `${home}/.ours-install`;
   t.effects.readJson = path => path === `${root}/sources.json` ? policy : installation(root);
+  t.effects.withInstallationLock = async (directory, run) => {
+    assert.equal(directory, root);
+    return run();
+  };
   t.effects.prepareLocalClient = async () => ({ configPath: `${home}/.ours-client/profile.json` });
   assert.equal(await executeSetupPlan(done, t.effects, { server: async () => 0, client: async () => 0 }), 0);
   const text = t.transcript();
@@ -189,4 +193,20 @@ test('the installation summary states the result and the next App step', async (
   assert.match(text, /Connected: Codex, Fleet/);
   assert.match(text, /Next: return to the Ours App in your browser/);
   assert.doesNotMatch(text, /setup-tunnel/);
+});
+
+
+test('retained Quadlet is not reselected or silently converted', async () => {
+  const root = `${home}/.ours-install`;
+  const containerBinding = { version: 1, uid: 1000, graphRoot: '/podman/graph', runRoot: '/podman/run', socket: '/podman/podman.sock', provider: '/usr/bin/podman-compose', driver: 'overlay', namespaceDigest: 'a'.repeat(64) };
+  const t = terminal({ roots: { [root]: installation(root, { containerEngine: 'podman', containerOrchestrator: 'quadlet', containerBinding }) } });
+  const result = await plan(t);
+  assert.equal(result.code, 0, result.text);
+  assert.match(result.text, /Podman orchestrator: quadlet/);
+  assert.ok(!t.asked.includes('How should Podman manage the services?'));
+  const mismatch = terminal({ roots: { [root]: installation(root, { containerEngine: 'podman', containerOrchestrator: 'quadlet', containerBinding }) } });
+  const code = await runSetup([...appArgv, '--mode', 'docker', '--container-engine', 'podman', '--container-orchestrator', 'compose', '--dry-run'], mismatch.effects);
+  assert.notEqual(code, 0);
+  assert.match(mismatch.transcript(), /orchestrator conflicts/i);
+  assert.deepEqual(mismatch.events, []);
 });

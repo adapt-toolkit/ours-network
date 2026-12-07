@@ -88,6 +88,8 @@ end-to-end-encrypted traffic; no account is needed for this layer.
 
 Full options, presets and requirements: **[installer README](packages/installer/README.md)**.
 
+An existing Linux container installation can preview an experimental move between Docker Compose, Podman Compose and Podman Quadlet. The installer guide covers downtime, recovery and retained volumes. [Backend migration](packages/installer/README.md#change-the-backend-of-an-existing-container-installation).
+
 ### Optional: Ours App
 
 To use the assembled application, create an account at

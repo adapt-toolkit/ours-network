@@ -105,3 +105,27 @@ test('failed legacy restart resumes rollback without requiring deleted candidate
   assert.deepEqual(JSON.parse(readFileSync(f.recordPath)),f.record);
   assert.deepEqual(JSON.parse(readFileSync(f.profilePath)),f.profile);
 });
+for(const fail of [false,true]) test('gateway preserves crashed desired-running and manual stop through '+(fail?'rollback':'success'),async t=>{
+  const f=fixture(t), io=realEffects({home:f.home,env:{}});
+  io.recordComposeIntent(f.record,'start',['messenger'],{});
+  io.recordComposeIntent(f.record,'stop',['telegram'],{});
+  const run=f.effects.serverLifecycle;
+  f.effects.serverLifecycle=async(r,op,services=r.services,options={})=>{
+    if(op!=='status')io.recordComposeIntent(r,op,services,options);
+    return run(r,op,services);
+  };
+  if(fail)f.effects.verifyGateway=async()=>{throw Error('fixture rollback');};
+  if(fail)await assert.rejects(enableGateway(f.record,{},f.effects),/restored/);
+  else await enableGateway(f.record,{},f.effects);
+  const intent=JSON.parse(readFileSync(join(f.root,'compose-intent.json'))).services;
+  assert.equal(intent.messenger,true);assert.equal(intent.telegram,false);
+});
+test('gateway-enable qualifies and updates the matching client when the retained port is omitted',async t=>{
+  const f=fixture(t);
+  delete f.record.port;
+  writeFileSync(f.recordPath,JSON.stringify(f.record),{mode:0o600});
+  assert.equal(f.profile.endpoint,'http://127.0.0.1:3050');
+  await enableGateway(f.record,{},f.effects);
+  assert.ok(f.events.includes('qualify-client'));
+  assert.equal(JSON.parse(readFileSync(f.profilePath)).endpoint,'http://127.0.0.1:3050/daemon');
+});

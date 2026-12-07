@@ -1,3 +1,5 @@
+import { readResetRecovery } from './daemon-reset-recovery.mjs';
+import { validateMigrationRecord, validateProtectedGenerations } from './migration-record.mjs';
 import { readableProject } from './project-names.mjs';
 import { validateContainerEngine } from './container-engine.mjs';
 import { gatewayAddress } from './gateway.mjs';
@@ -380,6 +382,7 @@ export function validateInstallation(record, root) {
     || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(record.instanceId ?? '')
     || !/^ours-[a-z0-9]+(?:-[0-9]+)?$/.test(record.project ?? '')
     || (record.projectNaming !== undefined && (record.projectNaming !== 1 || record.mode !== 'docker' || !readableProject(record.project)))
+    || (record.migrationImageFingerprint !== undefined && (!record.engineBinding || typeof record.migrationImageFingerprint!=='string' || !/^[0-9a-f]{64}$/.test(record.migrationImageFingerprint)))
     || (record.sourcePolicyHash !== undefined && !/^[0-9a-f]{64}$/.test(record.sourcePolicyHash))
     || !Array.isArray(record.services) || record.services[0] !== 'daemon' || new Set(record.services).size !== record.services.length || record.services.some(s => !SERVER_SERVICES.includes(s) && !(s === 'gateway' && record.gateway?.version === 1))) {
     throw new Error('Invalid or conflicting installation selection');
@@ -394,9 +397,12 @@ export function validateInstallation(record, root) {
     throw new Error('Invalid gateway installation selection');
   }
   if (record.gateway) gatewayAddress(record);
+  readResetRecovery(record);
+  validateProtectedGenerations(record);
+  if (record.migration !== undefined) validateMigrationRecord(record);
   if (record.buildTransition !== undefined) {
     const transition = record.buildTransition, candidate = transition?.candidate;
-    if (!candidate || candidate.buildTransition !== undefined
+    if (!candidate || candidate.migrationImageFingerprint !== undefined || candidate.buildTransition !== undefined
       || dirname(candidate.root ?? '') !== root || !/^\.build-[A-Za-z0-9]{6}$/.test(basename(candidate.root ?? ''))
       || !/^ours-build[0-9a-f]{32}$/.test(candidate.project ?? '')
       || !['update', 'rebuild'].includes(transition.operation)
@@ -409,7 +415,7 @@ export function validateInstallation(record, root) {
       throw new Error('Invalid server build transition');
     }
     validateInstallation(candidate, candidate.root);
-    for (const key of ['schema', 'mode', 'product', 'containerEngine', 'containerBinding', 'instanceId', 'services', 'gateway', 'port', 'coworkPort', 'messengerPort', 'messengerIdentity', 'uid', 'gid']) {
+    for (const key of ['schema', 'mode', 'product', 'containerEngine', 'containerOrchestrator', 'containerBinding', 'engineBinding', 'protectedGenerations', 'instanceId', 'services', 'gateway', 'port', 'coworkPort', 'messengerPort', 'messengerIdentity', 'uid', 'gid']) {
       if (JSON.stringify(candidate[key]) !== JSON.stringify(record[key])) throw new Error('Conflicting server build candidate');
     }
   }

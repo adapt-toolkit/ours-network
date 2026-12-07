@@ -469,13 +469,14 @@ export function searchFreePort(isTaken, { floor = FREE_PORT_FLOOR, reserved = IN
 export function parseNetworkArgs(argv) {
   if (!['server', 'client'].includes(argv[0])) return null;
   const [role, operation] = argv;
-  const operations = role === 'client' ? ['install'] : ['install', 'status', 'start', 'stop', 'restart', 'uninstall', 'access-issue', 'access-replace', 'backup', 'restore', 'reset', 'update', 'rebuild', 'gateway-enable'];
+  const operations = role === 'client' ? ['install'] : ['install', 'status', 'start', 'stop', 'restart', 'uninstall', 'access-issue', 'access-replace', 'backup', 'restore', 'reset', 'recover', 'update', 'rebuild', 'gateway-enable'];
   if (!operations.includes(operation)) throw new InstallUsageError(`Unsupported ${role} operation: ${operation ?? '(missing)'}`);
   const allowed = role === 'client' ? ['config'] : ['state-dir'];
-  if (role === 'server' && operation === 'install') allowed.push('mode', 'sources', 'migrate', 'container-engine');
+  if (role === 'server' && operation === 'install') allowed.push('mode', 'sources', 'migrate', 'container-engine', 'container-orchestrator');
   if (role === 'server' && ['install', 'gateway-enable'].includes(operation)) allowed.push('server-url');
+  if (operation === 'recover') allowed.push('identity-name', 'root-cid', 'messenger-identity');
   if (operation === 'access-issue') allowed.push('output');
-  if (['access-replace', 'reset'].includes(operation)) allowed.push('confirm');
+  if (['access-replace', 'reset', 'recover'].includes(operation)) allowed.push('confirm');
   if (['restore', 'update'].includes(operation)) allowed.push('compatible');
   if (operation === 'update') allowed.push('sources');
   const result = { role, operation };
@@ -503,14 +504,15 @@ export function parseNetworkArgs(argv) {
     } else {
       const value = inline ?? argv[++i];
       if (!value || value.startsWith('--')) throw new InstallUsageError(`--${name} requires a value`);
-      result[key] = ['mode', 'container-engine'].includes(name) ? value : name === 'server-url' ? serverBase(value) : resolve(value);
+      result[key] = ['mode', 'container-engine', 'container-orchestrator', 'identity-name', 'root-cid', 'messenger-identity'].includes(name) ? value : name === 'server-url' ? serverBase(value) : resolve(value);
     }
   }
   const required = role === 'client' ? [] : ['stateDir'];
   if (operation === 'access-issue') required.push('output');
-  if (['access-replace', 'reset'].includes(operation)) required.push('confirm');
+  if (['access-replace', 'reset', 'recover'].includes(operation)) required.push('confirm');
   for (const key of required) if (!result[key]) throw new InstallUsageError(`${operation} requires --${key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}`);
   if (result.containerEngine !== undefined && (result.mode !== 'docker' || !['docker', 'podman'].includes(result.containerEngine))) throw new InstallUsageError('--container-engine docker|podman requires --mode docker');
+  if (result.containerOrchestrator !== undefined && (result.mode !== 'docker' || result.containerEngine !== 'podman' || !['compose', 'quadlet'].includes(result.containerOrchestrator))) throw new InstallUsageError('--container-orchestrator compose|quadlet requires Podman container mode');
   if (result.mode && !['packages', 'docker'].includes(result.mode)) throw new InstallUsageError('--mode must be packages or docker');
   return result;
 }

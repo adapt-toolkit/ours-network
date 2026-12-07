@@ -95,6 +95,13 @@ test('reconciliation changes only owned long-running containers, without start/r
   await reconcileDockerRecovery(record,effects);
   assert.deepEqual(calls.at(-1),['update','--restart','unless-stopped','a','b']);
   assert(!calls.flat().some(x=>['start','up','restart','rm'].includes(x)));
+  record.daemonResetRecovery={version:1,phase:'pending',originalRootCid:'prior',bindings:{cowork:null}};
+  rows[1].HostConfig.RestartPolicy.Name='unless-stopped';
+  calls.length=0;
+  await reconcileDockerRecovery(record,effects);
+  assert.deepEqual(calls.filter(args=>args[0]==='update').sort(),[
+    ['update','--restart','no','b'],['update','--restart','unless-stopped','a'],
+  ]);
   rows[0].Config.Labels['com.docker.compose.project']='another';
   await assert.rejects(reconcileDockerRecovery(record,effects),/ownership differs/);
 });

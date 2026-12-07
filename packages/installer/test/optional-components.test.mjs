@@ -63,6 +63,13 @@ test('enable reuses credentials and starts Telegram when daemon is running; stop
   assert.deepEqual(f.events.filter(e=>e[0]==='start'),running?[['start',['telegram']],['start',['gateway']]]:[]);
  }
 });
+test('configure refuses failed server preflight without changing selection or services',async()=>{
+ const f=fixture({enabled:false});
+ f.effects.serverPreflight=async()=>{throw Error('test capability unavailable');};
+ await assert.rejects(runConfigure(['--state-dir',root,'--enable=telegram'],f.effects),/test capability unavailable/);
+ assert.deepEqual(selectedOptionalComponents(f.files.get(root+'/installation.json')),[]);
+ assert.deepEqual(f.events.filter(e=>['start','removeServices','prepare','write'].includes(e[0])),[]);
+});
 test('configure reports a service failure without introducing a recovery journal',async()=>{
  const f=fixture({enabled:false});
  f.effects.serverLifecycle=async(_r,op)=>{if(op==='status')return ['daemon','cowork','messenger','gateway'];throw new Error('test startup failure');};
@@ -155,4 +162,24 @@ test('configure uses real generated overlays and lifecycle without changing reta
   assert.equal(compose.filter(a=>a[0]==='run'&&a.includes('prepare')).length,1);
   assert(!compose.some(a=>['stop','rm'].includes(a[0])&&a.some(v=>['daemon','cowork','messenger'].includes(v))));
  }
+});
+
+test('interactive configure defaults to the existing optional component flow', async () => {
+ const f=fixture();
+ f.effects.interactive=true;
+ let choseAction=false;
+ f.effects.select=async(_question, choices, defaultValue)=>{
+  choseAction=true;
+  assert.equal(defaultValue,'components');
+  assert(choices.some(c=>c.value==='backend'));
+  return defaultValue;
+ };
+ f.effects.multiselect=async(_question,choices,defaults)=>{
+  assert.deepEqual(choices.map(c=>c.value),['telegram']);
+  assert.deepEqual(defaults,['telegram']);
+  return [];
+ };
+ assert.equal(await runConfigure(['--state-dir',root,'--dry-run'],f.effects),0);
+ assert.equal(choseAction,true);
+ assert(!f.events.some(e=>['write','prepare','removeServices'].includes(e[0])));
 });
