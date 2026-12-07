@@ -44,6 +44,13 @@ PROFILE
   sudo install -m 644 "$prefix/podman.apparmor" "$profile"
   sudo apparmor_parser -r "$profile"
   echo 'Registered the pinned CI Podman path for restricted user namespaces'
+  # Ubuntu 26.04's pasta profile omits termination from Podman (runner-images#15182).
+  # Grant only SIGTERM receipt from this named CI executable profile.
+  if [[ -f /etc/apparmor.d/usr.bin.pasta ]]; then
+    sudo sed -i '$ i\  signal (receive) set=(term) peer=ours-ci-podman,' /etc/apparmor.d/usr.bin.pasta
+    sudo apparmor_parser -r /etc/apparmor.d/usr.bin.pasta
+    echo 'Allowed pasta SIGTERM receipt from the pinned CI Podman profile'
+  fi
 fi
 export PATH="$prefix/bin:$PATH"
 export PODMAN_COMPOSE_PROVIDER="$prefix/bin/docker-compose"
