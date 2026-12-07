@@ -70,6 +70,8 @@ helper_binaries_dir=["$prefix/libexec","/usr/libexec/podman","/usr/libexec","/us
 init_path="$(command -v catatonit)"
 [network]
 network_backend="netavark"
+# Netavark 2 no longer accepts an inherited distro iptables selection.
+firewall_driver="nftables"
 CONFIG
 install -m 644 "$src/contrib/systemd/user/podman.socket" "$HOME/.config/systemd/user/podman.socket"
 for unit in podman.service podman-restart.service; do
