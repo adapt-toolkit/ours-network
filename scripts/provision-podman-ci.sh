@@ -51,7 +51,7 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 # A fresh hosted runner has no retained Ours or Podman selection.
 mkdir -p "$HOME/.config/containers" "$HOME/.config/systemd/user"
-for path in "$HOME/.config/containers/storage.conf" "$HOME/.config/containers/containers.conf" "$HOME/.config/systemd/user/podman.socket" "$HOME/.config/systemd/user/podman.service" "$HOME/.config/systemd/user/podman-restart.service"; do
+for path in "$HOME/.config/containers/storage.conf" "$HOME/.config/containers/containers.conf" "$HOME/.config/containers/containers.conf.d" "$HOME/.config/systemd/user/podman.socket" "$HOME/.config/systemd/user/podman.service" "$HOME/.config/systemd/user/podman-restart.service"; do
   [[ ! -e $path ]] || { echo "Unexpected retained Podman configuration: $path" >&2; exit 1; }
 done
 # Podman 6 honors the distro graphroot even for a rootless invocation.
@@ -64,7 +64,10 @@ runroot="$XDG_RUNTIME_DIR/containers"
 [storage.options.overlay]
 mount_program="$(command -v fuse-overlayfs)"
 STORAGE
-cat > "$HOME/.config/containers/containers.conf" <<CONFIG
+# Podman 6 loads system drop-ins after the main user file. Use a late user
+# drop-in so inherited runner settings cannot replace this runtime selection.
+mkdir -p "$HOME/.config/containers/containers.conf.d"
+cat > "$HOME/.config/containers/containers.conf.d/zz-ours-ci.conf" <<CONFIG
 [engine]
 helper_binaries_dir=["$prefix/libexec","/usr/libexec/podman","/usr/libexec","/usr/lib"]
 init_path="$(command -v catatonit)"
@@ -82,6 +85,9 @@ sudo systemctl start "user@$(id -u).service"
 systemctl --user daemon-reload
 systemctl --user enable --now podman.socket
 systemctl --user enable podman-restart.service
+# The debug config loader reports loaded filenames; retain diagnostics without
+# printing the runner's inherited environment or credentials.
+podman --remote=false --log-level=debug info --format '{{.Host.Security.Rootless}}'
 podman --remote=false version
 podman --remote --url "unix://$XDG_RUNTIME_DIR/podman/podman.sock" version
 "$PODMAN_COMPOSE_PROVIDER" version --short
