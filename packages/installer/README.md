@@ -123,6 +123,10 @@ Setup uses the installed Fleet's participation commands and local native plugin.
 
 Inspect sessions with `ours-fleet participation ls --json`. Revoke access with `ours-fleet participation disable`; stop discovery with `systemctl --user disable --now ours-fleet-native-codex.service`. Existing identity creation and retirement remain owned by the native Ours hooks.
 
+Native setup also registers the separate `ours-fleet` MCP server alongside the existing `ours` server for each selected Claude/Codex client. It pins the installed Node/Fleet command and passes the same workspace profile, including non-default `CLAUDE_CONFIG_DIR` and `CODEX_HOME` locations. Restart or reload existing client sessions to load the new tools. Fleet statuses remain user-requested; registration does not grant a managed agent's identity.
+
+Rerunning setup updates only unchanged installer-owned registrations. A manual or modified `ours-fleet` entry is retained and reported as a conflict rather than overwritten. The installer stores ownership in `~/.ours-client-install/native-mcp.json`; removal checks that ownership again before removing these entries and leaves ordinary `ours`, other MCP servers and credentials in place.
+
 Each terminal session must already have an Ours identity bound through its native integration. Fleet does not create one. Fresh automatic identity creation was not observed with the default 2.0.5 hook packages; use their existing identity tools before participation. Existing customized hooks are retained.
 
 Nothing is prepared unless an Agent declares `managed_cli: [task-workflow]`. To opt agents in from the installer, name them:
