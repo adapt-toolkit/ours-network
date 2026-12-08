@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "stable",
-  "installerVersion": "2.4.1",
+  "installerVersion": "2.5.0",
   "packages": {
     "@ours.network/sdk": {
       "version": "6.2.1",
@@ -28,8 +28,8 @@
       "integrity": "sha512-vBfvMB8ttFzIeDZv9fVj7agtXIdg8b2m6ngTxYOXxl6R23+HIGybCzcLphirY+ITBAZ25jKOR5Z3DKCzwfa2OQ=="
     },
     "@ours.network/fleet": {
-      "version": "2.6.0",
-      "integrity": "sha512-yv92F0i/wQecp9I/zi0vsoI4Wk3jPaXnY6Tm2aSfidxiLgtOfKtt6+QQvbVfDTayc/5GRc0yYGS/a6QDkp+03A=="
+      "version": "2.6.1",
+      "integrity": "sha512-bCUUJPAxZVqNFIFE9BTliLlG5s9vOYN1rxVdKyhT3lRVh+QunDEZwL/79Tf5ipFKs+BEC6dkxoFd1w50iKAWeQ=="
     },
     "@ours.network/mcp": {
       "version": "2.0.9",
