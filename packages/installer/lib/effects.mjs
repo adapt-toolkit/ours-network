@@ -1,3 +1,4 @@
+import { DAEMON_STARTUP_ENGINE_SECONDS, DAEMON_STARTUP_COMMAND_MS } from '../assets/scripts/runtime/recover.mjs';
 import { recoverRoot, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
 import { fenceMigrationSource, verifyMigrationTarget, activateMigrationTarget, recoverMigrationSource, retireMigrationStaging, transferMigrationState, migrationStoragePaths, verifyMigrationMountIsolation, verifyStagedMigrationConfig, qualifyMigrationTarget, prepareMigration, prepareMigrationImages, reserveMigrationGeneration, transferMigrationImage, inspectMigration, planMigrationGeneration, measureMigrationSpace, readMigrationIntent, recordComposeIntent, serviceIntent, preserveObservedComposeIntent } from './migration-runtime.mjs';
 import { readQuadletIntent, syncQuadletConfiguration, quadletResumeSelection, qualifyQuadletGenerator, installQuadletDeployment, quadletLifecycle, requireQuadletCleanExit, removeQuadletServices, ownedQuadletContainer } from './quadlet-lifecycle.mjs';
@@ -1858,7 +1859,7 @@ export function networkEffects(effects) {
           effects.out(`Starting ${service}; waiting for readiness...`);
           // Gateway has no persistent state. Recreate its network endpoint on each
           // managed start, including retries after an interrupted/failed bind.
-          try { await compose(record, ['up', '-d', '--no-build', '--no-deps', ...(service === 'gateway' ? ['--force-recreate'] : []), '--wait', service]); }
+          try { await compose(record, ['up', '-d', '--no-build', '--no-deps', ...(service === 'gateway' ? ['--force-recreate'] : []), '--wait', ...(service === 'daemon' ? ['--wait-timeout', String(DAEMON_STARTUP_ENGINE_SECONDS)] : []), service], service === 'daemon' ? {timeout:DAEMON_STARTUP_COMMAND_MS} : undefined); }
           catch (cause) { throw await dockerStartupError(record, service, cause); }
           effects.out(`${service} is ready.`);
         };

@@ -13,7 +13,7 @@ const service = {
  command:null, entrypoint:null, healthcheck:{test:['CMD','node','/health.js'],interval:'5s',timeout:'4s',start_period:'30s',retries:12},
 };
 const config = { services: {
- daemon: service,
+ daemon: {...service, healthcheck:{...service.healthcheck,start_period:'1200s'}},
  telegram: {...service},
  gateway: {...service, image:'nginx:1.28', volumes:[], user:'101:101', init:false, entrypoint:['/bin/sh','-ec','echo "$$variable"\nexit 0'], ports:[{mode:'ingress',host_ip:'127.0.0.1',target:8080,published:'3050',protocol:'tcp'}]},
 }, volumes:{'server-storage':{name:'ours-workspace-2_server-storage'}}, networks:{ours:{name:'ours-workspace-2_ours',driver:'bridge',ipam:{}}}};
@@ -34,6 +34,10 @@ test('render only selected services, preserve immutable image/mount and runtime 
  assert.match(d,/DropCapability=ALL/);
  assert.match(d,/NoNewPrivileges=true/);
  assert.match(d,/Notify=healthy/);
+ assert.match(d,/HealthStartPeriod=1200s/);
+ assert.match(d,/TimeoutStartSec=1320s/);
+ assert.match(units.gateway.container,/HealthStartPeriod=30s/);
+ assert.match(units.gateway.container,/TimeoutStartSec=240s/);
  assert.match(d,/Restart=always/);
  assert.match(d,/--rm=false/);
  assert.match(d,/--replace=false/);

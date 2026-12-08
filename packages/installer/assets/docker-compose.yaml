@@ -95,7 +95,7 @@ services:
       test: [CMD, node, /opt/ours/docker/healthcheck.mjs]
       interval: 5s
       timeout: 4s
-      start_period: 30s
+      start_period: 1200s
       retries: 12
 
   access:
