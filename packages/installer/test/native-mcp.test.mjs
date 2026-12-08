@@ -114,3 +114,24 @@ test('removal retains programs for modified registrations and registrations used
   const shared = planRemoval({ installations: [], otherInstallations: [{ instanceId: 'other' }], generations: [], nativeMcp: record.registrations, nativeMcpRecord: nativeMcpRecordPath(f.effects.home) }, { home: f.effects.home });
   assert.ok(!shared.steps.some(s => s.type === 'native-mcp' || s.id === 'native-mcp-record'));
 });
+test('a generated block quoted as TOML example text is preserved during removal and upgrade', () => {
+  for (const quotes of ['"""', "'''"]) {
+    const f = fixture(); f.install(undefined, ['codex']);
+    const record = readNativeMcpRecord(f.files.get(nativeMcpRecordPath(f.effects.home)));
+    const registration = record.registrations[0], value = registration.values[0];
+    const example = `notes = ${quotes}\n${value}${quotes}\n`;
+    assert.equal(removeNativeMcp(example, registration), example);
+    // Both an example and a real owned block may exist. Only the real block is removed.
+    assert.equal(removeNativeMcp(example + value, registration), example);
+    f.files.set(f.paths.codex, example); f.install('/new/fleet', ['codex']);
+    assert.ok(f.files.get(f.paths.codex).startsWith(example));
+    assert.ok(f.files.get(f.paths.codex).slice(example.length).includes('/new/fleet'));
+  }
+});
+test('a field appended to the owned TOML environment after the marker is retained as a modification', () => {
+  const f = fixture(); f.install(undefined, ['codex']);
+  f.files.set(f.paths.codex, f.files.get(f.paths.codex) + 'CUSTOM = "keep"\n');
+  f.writes.length = 0;
+  assert.throws(f.install, /retained/);
+  assert.deepEqual(f.writes, []);
+});

@@ -206,11 +206,14 @@ function parseTomlHeader(line) {
  * strings or multi-line arrays/inline tables are never headers. Returns null
  * when the text cannot be scanned safely, so the caller edits nothing.
  */
-export function removeTomlTables(text, match, rejectAssignment = () => false) {
+export function removeTomlTables(text, match, rejectAssignment = () => false, topLevelLine = () => {}) {
   const out = [];
   const removed = [];
-  let skipping = false, multi = null, depth = 0, table = [];
+  let skipping = false, multi = null, depth = 0, table = [], offset = 0;
   for (const line of text.split('\n')) {
+    const lineOffset = offset;
+    if (!multi && depth === 0) topLevelLine(line, offset);
+    offset += line.length + 1;
     if (!multi && depth === 0 && /^\s*\[/.test(line)) {
       const header = parseTomlHeader(line);
       if (!header) return null;
@@ -224,7 +227,7 @@ export function removeTomlTables(text, match, rejectAssignment = () => false) {
       const assignment = /^\s*((?:"(?:\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+)(?:\s*\.\s*(?:"(?:\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+))*)\s*=/.exec(line);
       if (assignment) {
         const key = parseTomlHeader(`[${assignment[1]}]`);
-        if (!key || rejectAssignment([...table, ...key.parts])) return null;
+        if (!key || rejectAssignment([...table, ...key.parts], lineOffset)) return null;
       }
     }
     // Follow strings, comments and brackets of value lines across line breaks.

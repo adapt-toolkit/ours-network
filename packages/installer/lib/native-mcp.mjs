@@ -63,9 +63,17 @@ export function removeNativeMcp(text, registration) {
     return applyEdits(text, modify(text, ['mcpServers', 'ours-fleet'], undefined, {}));
   }
   const source = text ?? '';
-  const matches = registration.values.filter(v => typeof v === 'string' && source.includes(v));
-  if (matches.length > 1 || (matches.length === 1 && source.indexOf(matches[0]) !== source.lastIndexOf(matches[0]))) throw conflict(registration.path);
-  const rest = matches.length ? source.replace(matches[0], '') : source;
+  const starts = [];
+  // An example inside a multiline string/array is user data, not a registration.
+  if (!removeTomlTables(source, () => false, () => false, (line, offset) => { if (line === START) starts.push(offset); })) throw conflict(registration.path);
+  const matches = starts.flatMap(offset => registration.values.filter(v => typeof v === 'string' && source.startsWith(v, offset)).map(value => ({ offset, value })));
+  if (matches.length > 1) throw conflict(registration.path);
+  const match = matches[0];
+  // A field added after the end comment still belongs to the last TOML table.
+  // Removing the block must not silently move that field into another table.
+  if (!removeTomlTables(source, () => false, (parts, offset) => parts[0] === 'mcp_servers' && (parts.length === 1 || parts[1] === 'ours-fleet')
+    && !(match && offset >= match.offset && offset < match.offset + match.value.length))) throw conflict(registration.path);
+  const rest = match ? source.slice(0, match.offset) + source.slice(match.offset + match.value.length) : source;
   const scan = removeTomlTables(rest, parts => parts[0] === 'mcp_servers' && parts[1] === 'ours-fleet',
     parts => parts[0] === 'mcp_servers' && (parts.length === 1 || parts[1] === 'ours-fleet'));
   // Inline root tables and dotted assignments cannot safely be rewritten as a generated table.
