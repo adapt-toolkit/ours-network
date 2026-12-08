@@ -28,20 +28,20 @@
       "integrity": "sha512-vBfvMB8ttFzIeDZv9fVj7agtXIdg8b2m6ngTxYOXxl6R23+HIGybCzcLphirY+ITBAZ25jKOR5Z3DKCzwfa2OQ=="
     },
     "@ours.network/fleet": {
-      "version": "2.6.2",
-      "integrity": "sha512-GsiLCaO0XePqZXfTKnkCecwJ/wKNfZwD4IOUE0jlMw06sag5o/2TQbdEhVqsmijZ+ursCweo1yK8cUPixPsfTw=="
+      "version": "2.6.4",
+      "integrity": "sha512-ZXHAoBpQgH8qFE2DZ89iOIvWByXWZldR3cMbM+lGRF9IiAigxIuShyH67U3Bn0Mnb3Qbc970p5dMCaSmvuSODg=="
     },
     "@ours.network/mcp": {
-      "version": "2.0.9",
-      "integrity": "sha512-NoIMW0r8IKWdIxLuppFTupk1RaMPPm8uSowwhJTDobKiCBVxgwRRiXUv5GereHIxZlKy6EnN3Nv3wcQNDdzE5w=="
+      "version": "2.0.10",
+      "integrity": "sha512-Zhzs3dEP5ygdrarFuFO8ovs5BXmHhg3VgRCMiQCs3dHQidfYu9bDwQIN3T3SkzrEUNeL/DjWlDIsJEJDdHNGRQ=="
     },
     "@ours.network/codex": {
-      "version": "2.0.9",
-      "integrity": "sha512-eZut74tl948LVhjYStm6JWCfF7OPNWkQuiBSdFLr3DNKXO/sJN6+zmH0OBCmcolP1GOIZ8VFsSst3Q3mJLSs/w=="
+      "version": "2.0.10",
+      "integrity": "sha512-JdqpxoegPAyw3u2s8l4RXopmBg/e7yhAHF7fl0t1mSeMaHactruaq+AfT4NETTkdh+6X9AJB70beDVJ6tQ4E5w=="
     },
     "@ours.network/claude-code": {
-      "version": "2.0.9",
-      "integrity": "sha512-KHOt3fuFxEzQ1yuftRX+/Ot6oplJy8jHQq0Xwa8UCea/T9+DzsU1MsBcOv3cfnQn3nNnrdys8/aGKRS7EewPgw=="
+      "version": "2.0.10",
+      "integrity": "sha512-WaJrn9f6mGhQbj/+4gYuAhq/sW+CJnarinip3Ojef1LdlMj4EpKo5G6WBv8Pqtevf3dymEFh8SR9D0QhOmXpAg=="
     },
     "@ours.network/daemon": {
       "version": "6.2.1",
