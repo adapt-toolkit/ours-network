@@ -1,3 +1,4 @@
+import { DAEMON_STARTUP_COMMAND_MS } from '../assets/scripts/runtime/recover.mjs';
 import { resetResume } from './daemon-reset-recovery.mjs';
 import { closeSync, constants, fsyncSync, openSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -328,7 +329,7 @@ export async function quadletLifecycle(effects,record,operation,selected=record.
     const {paths,old}=await ownedFiles(effects,record,service,home);
     if(old===null) fail('unit not generated: '+service);
     const command=options.changed?.includes(service)||service==='gateway'?'restart':'start';
-    await sys(effects,[command,unit(record,service)],{timeout:300000});
+    await sys(effects,[command,unit(record,service)],{timeout:service === 'daemon' ? DAEMON_STARTUP_COMMAND_MS : 300000});
     const value=await ownedQuadletContainer(effects,record,service);
     if(value?.State?.Running!==true || value.State?.Health?.Status!=='healthy') fail('service not healthy: '+service);
   }

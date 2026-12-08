@@ -210,3 +210,21 @@ test('probe diagnostics keep only allowlisted classifications', async t => {
   assert.doesNotMatch(f.logs.text, /s3cr3t/);
   await stop(proc);
 });
+
+test('daemon startup progresses beyond legacy grace, then steady-state failure still restarts it', async t=>{
+  const f=fixture(t,{},false);
+  const progress=join(f.dir,'startup-progress.json');
+  rmSync(f.healthy);
+  const command=node(`const fs=require('fs'); const p=${JSON.stringify(progress)},h=${JSON.stringify(f.healthy)};
+    fs.appendFileSync(${JSON.stringify(f.count)},'x');
+    const startedAt=Date.now(),bootId=String(process.pid)+'-'+startedAt;
+    let completed=0; const write=()=>fs.writeFileSync(p,JSON.stringify({version:1,pid:process.pid,bootId,startedAt,updatedAt:Date.now(),phase:'identities',completed,total:8}),{mode:0o600});
+    write(); const timer=setInterval(()=>{completed++;write();if(completed===8){clearInterval(timer);fs.writeFileSync(h,'yes')}},220);
+    process.on('SIGTERM',()=>process.exit(0));setInterval(()=>{},1000);`);
+  const proc=f.launch({...f.config,command,startupProgressPath:progress,graceMs:600,startupStallMs:900,startupMaxMs:5000,probeTimeoutMs:500});
+  await until(()=>existsSync(f.healthy),6000);
+  assert.equal(read(f.count),'x');
+  await sleep(300); assert.equal(read(f.count),'x');
+  rmSync(f.healthy); await until(()=>read(f.count).length===2,6000);
+  await stop(proc);
+});

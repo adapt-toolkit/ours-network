@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, lstatSync } from 'node:fs';
 
 // Exit status after the recovery budget is spent: the container stops and its
 // restart policy, the only outer supervisor, starts a fresh one.
@@ -14,12 +14,71 @@ const probeClass = output => {
   return match && PROBE_CLASSES.has(match[1]) ? match[1] : null;
 };
 
+// SDK startup-progress.json is emitted by the locked daemon itself. Heartbeats
+// report event-loop activity, not advancement; only a new phase or count
+// extends the inactivity window. Neither progress nor a "ready" marker can
+// substitute for the authenticated health probe.
+const STARTUP_PHASES = ['initializing','wrapper','registrar','identities','reconciliation','server','ready','failed'];
+export const DAEMON_STARTUP_MAX_MS = 20 * 60_000;
+export const DAEMON_STARTUP_STALL_MS = 120_000;
+// Allow the engine to finish health probes, and the installer to collect their result.
+export const DAEMON_STARTUP_ENGINE_SECONDS = DAEMON_STARTUP_MAX_MS / 1000 + 120;
+export const DAEMON_STARTUP_COMMAND_MS = (DAEMON_STARTUP_ENGINE_SECONDS + 60) * 1000;
+
+function readStartupProgress(path, pid, launchedAt) {
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.size > 4096 || stat.uid !== process.getuid() || (stat.mode & 0o077)) return null;
+    const value = JSON.parse(readFileSync(path, 'utf8'));
+    if (value.version !== 1 || value.pid !== pid ||
+        typeof value.bootId !== 'string' || !value.bootId ||
+        !STARTUP_PHASES.includes(value.phase) ||
+        !Number.isFinite(value.startedAt) || value.startedAt < launchedAt ||
+        !Number.isFinite(value.updatedAt) || value.updatedAt < value.startedAt ||
+        value.updatedAt > Date.now() + 1000) return null;
+    if (value.completed !== undefined || value.total !== undefined) {
+      if (!Number.isSafeInteger(value.completed) || !Number.isSafeInteger(value.total) ||
+          value.completed < 0 || value.total < value.completed) return null;
+    }
+    return value;
+  } catch { return null; }
+}
+
+export function startupMonitor({ pid, launchedAt, started, legacyGraceMs, stallMs, maxMs, path }) {
+  let last = null, lastAdvance = started, heartbeat = -1;
+  return (now) => {
+    const value = readStartupProgress(path, pid, launchedAt);
+    if (value && (!last || value.bootId === last.bootId && value.startedAt === last.startedAt)) {
+      if (value.phase === 'failed') return 'reported failure';
+      const phase = STARTUP_PHASES.indexOf(value.phase);
+      const previous = last ? STARTUP_PHASES.indexOf(last.phase) : -1;
+      if (!last || phase > previous || (phase === previous && value.total === last.total &&
+          Number.isSafeInteger(value.completed) && value.completed > (last.completed ?? -1))) {
+        last = value;
+        lastAdvance = now;
+      } else if (value.phase === 'reconciliation' && last.phase === value.phase &&
+          value.completed === undefined && last.completed === undefined && value.updatedAt > heartbeat) {
+        // SDK 6.2.1 reports reconciliation as one phase, without counts.
+        // In this legacy phase only, a fresh heartbeat is the available
+        // activity signal; the absolute deadline still cannot be extended.
+        lastAdvance = now;
+      }
+      heartbeat = Math.max(heartbeat, value.updatedAt);
+    }
+    if (now - started >= maxMs) return 'absolute startup timeout';
+    if (last ? now - lastAdvance >= stallMs : now - started >= legacyGraceMs)
+      return last ? 'startup progress stalled' : 'no current startup progress';
+    return null;
+  };
+}
+
 // The container owns recovery; no Docker socket, host service or stored state is
 // accessed. Every launch re-enters the locked, provenance-checking entrypoint.
 export async function runRecovery({ command, health, dependency, graceMs = 90_000,
   intervalMs = 5_000, probeTimeoutMs = 15_000,
   killAfterMs = 20_000, retries = 3, failures = 3, healthyResetMs = 600_000,
-  maxBackoffMs = 300_000, ownerPidEnvironment, log = console.error }) {
+  maxBackoffMs = 300_000, ownerPidEnvironment, startupProgressPath,
+  startupMaxMs = DAEMON_STARTUP_MAX_MS, startupStallMs = DAEMON_STARTUP_STALL_MS, log = console.error }) {
   let stopping = false, active;
   const probes = new Set();
   const controller = new AbortController();
@@ -133,6 +192,7 @@ export async function runRecovery({ command, health, dependency, graceMs = 90_00
       }
       if (stopping) break;
       if (recoveries) log(`OURS recovery attempt ${recoveries}/${retries}`);
+      const launchedAt = Date.now(), started = performance.now();
       active = launch(command);
       let exited = false, monitoring = true;
       const generation = new AbortController();
@@ -141,7 +201,24 @@ export async function runRecovery({ command, health, dependency, graceMs = 90_00
       controller.signal.addEventListener('abort', cancel, { once: true });
       active.done.then(() => { exited = true; generation.abort(); });
       const watch = async () => {
-        await wait(graceMs);
+        if (startupProgressPath) {
+          const monitor = startupMonitor({pid:active.pid, launchedAt, started,
+            legacyGraceMs:graceMs, stallMs:startupStallMs, maxMs:startupMaxMs, path:startupProgressPath});
+          while (monitoring && !stopping && !exited) {
+            // Sample before the probe as well as after it: a short-lived phase
+            // transition can otherwise be missed while an HTTP probe waits.
+            const before = monitor(performance.now());
+            if (before === 'no current startup progress') break; // legacy daemon: retain normal failure budget
+            if (before) { log('OURS daemon ' + before + '; stopping children before recovery'); return; }
+            const result = await probe(health);
+            if (!monitoring || stopping || exited) return;
+            if (result.ok) break;
+            const after = monitor(performance.now());
+            if (after === 'no current startup progress') break;
+            if (after) { log('OURS daemon ' + after + '; stopping children before recovery'); return; }
+            await wait(intervalMs);
+          }
+        } else await wait(graceMs);
         let failed = 0, healthySince = null;
         while (monitoring && !stopping && !exited) {
           const result = await probe(health);
@@ -197,6 +274,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!health) throw new Error('Unknown recovery service');
   const entry = service === 'daemon' ? 'entrypoint.sh' : `start-${service}.sh`;
   await runRecovery({ command: ['/bin/sh', '-e', `${runtime}/docker/${entry}`], health,
+    ...(service === 'daemon' ? { startupProgressPath: '/var/lib/ours/startup-progress.json' } : {}),
     ...(service === 'cowork' ? { ownerPidEnvironment: 'OURS_COWORK_SUPERVISOR_PID' } : {}),
     ...(service !== 'daemon' ? { dependency: ['node', `${runtime}/docker/dependency-ready.mjs`, service] } : {}) });
 }

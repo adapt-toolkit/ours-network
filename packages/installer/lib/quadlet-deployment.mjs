@@ -1,3 +1,4 @@
+import { DAEMON_STARTUP_ENGINE_SECONDS } from '../assets/scripts/runtime/recover.mjs';
 import { projectLabels } from './project-names.mjs';
 
 const fail = message => { throw new Error('Quadlet deployment refused: ' + message); };
@@ -115,7 +116,7 @@ export function renderQuadletDeployment(record, config, imageIds) {
       check(dependency === 'daemon' && record.services.includes(dependency) && condition.condition === 'service_healthy' && condition.required === true, 'unsupported service dependency');
       lines.splice(2, 0, 'After='+quadletUnitName(record, dependency)+'.service');
     }
-    lines.push('', '[Service]', 'Restart=always', 'RestartSec=2s', 'TimeoutStartSec=240s', 'TimeoutStopSec='+String(Number(grace[1])+20)+'s', '');
+    lines.push('', '[Service]', 'Restart=always', 'RestartSec=2s', 'TimeoutStartSec='+(name === 'daemon' ? DAEMON_STARTUP_ENGINE_SECONDS : 240)+'s', 'TimeoutStopSec='+String(Number(grace[1])+20)+'s', '');
     result[name] = { unit, containerName:cName, stopTimeout:Number(grace[1]), network:network.name, volumes:[...new Set((s.volumes ?? []).map(v=>config.volumes[v.source].name))], image, container:lines.join('\n') };
   }
   return result;
