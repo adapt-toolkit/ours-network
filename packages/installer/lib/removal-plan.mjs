@@ -206,18 +206,29 @@ function parseTomlHeader(line) {
  * strings or multi-line arrays/inline tables are never headers. Returns null
  * when the text cannot be scanned safely, so the caller edits nothing.
  */
-export function removeTomlTables(text, match) {
+export function removeTomlTables(text, match, rejectAssignment = () => false, topLevelLine = () => {}) {
   const out = [];
   const removed = [];
-  let skipping = false, multi = null, depth = 0;
+  let skipping = false, multi = null, depth = 0, table = [], offset = 0;
   for (const line of text.split('\n')) {
+    const lineOffset = offset;
+    if (!multi && depth === 0) topLevelLine(line, offset);
+    offset += line.length + 1;
     if (!multi && depth === 0 && /^\s*\[/.test(line)) {
       const header = parseTomlHeader(line);
       if (!header) return null;
+      table = header.parts;
       skipping = match(header.parts);
       if (skipping) removed.push(header.parts.map(p => /^[A-Za-z0-9_-]+$/.test(p) ? p : JSON.stringify(p)).join('.'));
       else out.push(line);
       continue;
+    }
+    if (!multi && depth === 0) {
+      const assignment = /^\s*((?:"(?:\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+)(?:\s*\.\s*(?:"(?:\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+))*)\s*=/.exec(line);
+      if (assignment) {
+        const key = parseTomlHeader(`[${assignment[1]}]`);
+        if (!key || rejectAssignment([...table, ...key.parts], lineOffset)) return null;
+      }
     }
     // Follow strings, comments and brackets of value lines across line breaks.
     for (let i = 0; i < line.length; i++) {
@@ -286,6 +297,7 @@ export function planRemoval(found, { home }) {
     // Owner records: valid (owner IDs), absent (made before owner records) or invalid (damaged: never removed).
     const owners = generation.owners ?? { state: 'absent' };
     const label = `Downloaded Ours programs ${generation.path}`;
+    if (found.nativeMcpBlocked) { kept.push({ group: 'programs', label, residual: true, reason: 'a modified native Fleet MCP registration may still reference these programs; resolve that registration before removal' }); continue; }
     if (owners.state === 'invalid') { kept.push({ group: 'programs', label, residual: true, reason: `their owner record ${generation.path}/owners.json is damaged, so they are left in place; remove the folder yourself if no Ours installation uses it` }); continue; }
     const ownedHere = owners.state === 'valid'
       ? owners.instances.length > 0 && owners.instances.every(id => removedInstances.has(id) || clientInstances.has(id))
@@ -313,6 +325,14 @@ export function planRemoval(found, { home }) {
 
   // Agent app registrations that point into removed downloads.
   const apps = [];
+  let retainedNativeMcp = false;
+  for (const [index, registration] of (found.nativeMcp ?? []).entries()) {
+    if (othersRemain && !(clientBound && registration.profile === found.client.path)) {
+      retainedNativeMcp = true;
+      kept.push({ group: 'apps', label: `Fleet MCP in ${registration.path}`, reason: 'another Ours installation remains and this registration is not bound to the removed client profile' });
+    } else apps.push({ id: `native-mcp:${index}`, group: 'apps', label: `Fleet MCP in ${registration.path}`, type: 'native-mcp', registration });
+  }
+  if (found.nativeMcpRecord && !retainedNativeMcp) apps.push({ id: 'native-mcp-record', group: 'apps', label: 'Fleet MCP installer ownership record', type: 'file', path: found.nativeMcpRecord, after: apps.map(s => s.id) });
   const claude = found.claude;
   if (claude?.marketplace && !ownedMarketplace(claude.marketplace.path)) kept.push({ group: 'apps', label: `Claude Code marketplace "${CLAUDE_MARKETPLACE}"`, reason: `it points to ${claude.marketplace.path}, which this installer did not create` });
   else if (claude) {

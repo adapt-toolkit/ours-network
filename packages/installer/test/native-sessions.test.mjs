@@ -12,7 +12,7 @@ function fixture(fail, markets = [], marketplaceName = 'ours-fleet') {
     interactive: false, platform: { platform: 'linux' }, realpath: () => '/fleet/dist/cli.js',
     readText: path => path.endsWith('settings.json') ? JSON.stringify({ hooks: { SessionStart: [identityHook] }, userSetting: true })
       : path === '/fleet/contrib/.claude-plugin/marketplace.json' ? JSON.stringify({ name: marketplaceName }) : null,
-    writeJson: (path, text) => writes.push({ path, text }), out: () => {},
+    writeJson: (path, text) => writes.push({ path, text }), writeText: (path, text) => writes.push({ path, text }), out: () => {},
     run: async (cmd, args, options) => {
       calls.push({ cmd, args, options });
       if (cmd === 'claude' && args[1] === 'marketplace' && args[2] === 'list') return { stdout: JSON.stringify(markets) };

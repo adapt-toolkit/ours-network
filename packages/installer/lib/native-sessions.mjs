@@ -2,6 +2,7 @@ import { dirname, join, isAbsolute } from 'node:path';
 import { installerFailure } from './diagnostics.mjs';
 import { info, ok } from './ui.mjs';
 import { shellQuote } from './extras.mjs';
+import { prepareNativeMcp } from './native-mcp.mjs';
 
 export const NATIVE_CODEX_SERVICE = 'ours-fleet-native-codex.service';
 const marker = '# Ours Fleet native terminal discovery';
@@ -110,6 +111,8 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
     contrib = join(dirname(dirname(fleetEntry)), 'contrib');
     marketplace = await staleNativeMarketplaces(effects, contrib);
   }
+  // Preflight both registrations before granting participation or changing either config.
+  const installMcp = prepareNativeMcp(effects, { selected: [...(claude ? ['claude'] : []), ...(codex ? ['codex'] : [])], fleetEntry, configPath });
   // Fleet validates the selected root through the existing daemon. It owns the
   // participation grant; the installer does not create an identity.
   await cli(['participation', 'enable', '--human-cid', humanCid, '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
@@ -123,14 +126,15 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
     const installed = effects.readText(settingsPath);
     const settings = mergeNativeHooks(installed === null ? {} : JSON.parse(installed), generatedHooks);
     effects.writeJson(settingsPath, JSON.stringify(settings, null, 2) + '\n');
-    effects.out(ok('Native Claude plugin and participation hooks installed. Existing identity hooks were retained. Reload existing Claude sessions.'));
   }
+  installMcp();
+  if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Reload existing Claude sessions.'));
   if (codex) {
     effects.writeJson(unitPath, unit);
     await effects.run('systemctl', ['--user', 'daemon-reload']);
     await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_SERVICE]);
     await effects.run('systemctl', ['--user', 'restart', NATIVE_CODEX_SERVICE]);
-    effects.out(ok(`Codex discovery service enabled and restarts after a failure; inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}.`));
+    effects.out(ok(`Codex ours-fleet MCP registered alongside ours. Discovery service enabled and restarts after a failure; inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}. Reload existing Codex sessions.`));
   }
   } catch (error) {
     throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable. No automatic recovery was attempted.`);

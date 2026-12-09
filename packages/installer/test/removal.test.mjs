@@ -7,11 +7,30 @@ import { tmpdir } from 'node:os';
 import { executeRemoval, runRemoval, discoverFootprint } from '../lib/removal.mjs';
 import { planRemoval, projectForRoot, tombstoneFor } from '../lib/removal-plan.mjs';
 import { changedImages } from '../lib/ownership.mjs';
+import { prepareNativeMcp, nativeMcpRecordPath } from '../lib/native-mcp.mjs';
 import { networkEffects, __testables } from '../lib/effects.mjs';
 import { createServer } from 'node:http';
 
 const home = '/home/u';
 const A = '11111111-1111-1111-1111-111111111111';
+
+test('native MCP ownership is discovered and cleanup preserves ordinary MCP entries', async () => {
+  const files = { [`${home}/.claude.json`]: { type: 'file', text: '{"mcpServers":{"ours":{"command":"ours-mcp"}},"theme":"keep"}' } };
+  const f = fakeEffects(files);
+  prepareNativeMcp(f.effects, { selected: ['claude', 'codex'], fleetEntry: `${home}/.ours-client-install/${'a'.repeat(16)}/node_modules/@ours.network/fleet/dist/cli.js`, configPath: `${home}/.ours-client/profile.json` })();
+  const found = await discoverFootprint(f.effects);
+  assert.equal(found.nativeMcp.length, 2); assert.equal(found.nativeMcpRecord, nativeMcpRecordPath(home));
+  const plan = planRemoval(found, { home });
+  const nativeSteps = plan.steps.filter(s => s.type === 'native-mcp');
+  assert.equal(nativeSteps.length, 2);
+  const result = await executeRemoval({ steps: nativeSteps }, f.effects);
+  assert.ok([...result.values()].every(r => r.state === 'done'));
+  assert.deepEqual(JSON.parse(files[`${home}/.claude.json`].text), { mcpServers: { ours: { command: 'ours-mcp' } }, theme: 'keep' });
+  files[`${home}/.codex/config.toml`].text = '[mcp_servers.ours-fleet]\ncommand="custom"';
+  const changed = await discoverFootprint(f.effects);
+  assert.equal(changed.nativeMcpBlocked, true);
+  assert.equal(changed.nativeMcpRecord, undefined);
+});
 
 /** A fake filesystem of { path: { type, uid, mode, text } } and a log of every mutation. */
 function fakeEffects(files, extra = {}) {

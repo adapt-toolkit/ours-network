@@ -18,6 +18,7 @@ import { validateContainerEngine, runContainer } from './container-engine.mjs';
 import { classifyStateDir } from './detect.mjs';
 import { stripManagedBlock, YAML_BLOCK, MD_BLOCK } from './uninstall.mjs';
 import { readOwners } from './ownership.mjs';
+import { nativeMcpRecordPath, readNativeMcpRecord, removeNativeMcp, readNativeMcpText } from './native-mcp.mjs';
 import {
   JOURNAL, CONFIRMATION, IMAGE_TARGETS, CLAUDE_PLUGIN, CLAUDE_MARKETPLACE, CODEX_PLUGIN, CODEX_MARKETPLACE, FLEET_UNITS,
   within, unsafeTreeReason, journalInstallation, validateJournal, removeTomlTables, parseBuildCache, isOursCacheRecord, ownedContainer, isOursCodexTable, projectForRoot, validProjectIdentity, tombstoneFor, otherOursProjects,
@@ -137,6 +138,21 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
 
   // Downloaded client programs.
   const installRoot = join(home, '.ours-client-install');
+  found.nativeMcp = [];
+  const nativeRecordPath = nativeMcpRecordPath(home);
+  const nativeRecordText = effects.readText(nativeRecordPath);
+  if (nativeRecordText !== null) {
+    try {
+      const record = readNativeMcpRecord(readNativeMcpText(effects, nativeRecordPath));
+      for (const registration of record.registrations) {
+        try {
+          removeNativeMcp(readNativeMcpText(effects, registration.path), registration);
+          found.nativeMcp.push(registration);
+        } catch { found.nativeMcpBlocked = true; keep('apps', `Native Fleet MCP in ${registration.path}`, 'the registration was modified or cannot be read safely; it was retained', true); }
+      }
+      if (found.nativeMcp.length === record.registrations.length) found.nativeMcpRecord = nativeRecordPath;
+    } catch { found.nativeMcpBlocked = true; keep('apps', 'Native Fleet MCP registrations', 'the installer ownership record cannot be read safely; registrations were retained', true); }
+  }
   const generationNames = effects.list(installRoot) ?? [];
   for (const name of generationNames) {
     const path = join(installRoot, name);
@@ -400,6 +416,12 @@ const verifyTarget = (effects, path, expected) => effects.stat(path)?.type === '
 async function executeStep(step, effects, context) {
   const { home } = effects;
   switch (step.type) {
+    case 'native-mcp': {
+      const text = readNativeMcpText(effects, step.registration.path);
+      const next = removeNativeMcp(text, step.registration);
+      if (text !== null && next !== text) effects.writeText(step.registration.path, next);
+      return;
+    }
     case 'command': {
       try { await effects.run(step.command[0], step.command.slice(1), { timeout: 120_000 }); }
       catch (error) { if (!step.tolerate) throw error; }
