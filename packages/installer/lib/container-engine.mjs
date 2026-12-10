@@ -41,7 +41,10 @@ async function observeStore(effects, engine, endpoint) {
     const store = info.store;
     if (info.host?.security?.rootless !== true || !path(store?.graphRoot) || !path(store.runRoot) || !store.graphDriverName
       || !['amd64','x86_64'].includes(info.host.arch) || info.host.os !== 'linux') throw new Error('Cannot identify the rootless Linux amd64 Podman store');
-    identity = [engine, process.getuid(), store.graphRoot, store.runRoot, store.graphDriverName, namespaceDigest(info), effects.localStoreIdentity(store.graphRoot)];
+    // Podman has no durable store generation ID. Keep the serialized field only
+    // for compatibility with migration journals; local filesystem metadata is
+    // not identity across mounts or reboots.
+    return {engine, endpoint, storeId: '0'.repeat(64)};
   }
   return {engine, endpoint, storeId:createHash('sha256').update(JSON.stringify(identity)).digest('hex')};
 }
@@ -73,16 +76,19 @@ export async function inspectEngineBinding(effects, record) {
       throw new Error('Migration requires Docker Engine with volume subpath API support');
   }
   const observed = await observeStore(effects,engine,endpoint);
-  if (record.engineBinding && (record.engineBinding.storeId !== observed.storeId || record.engineBinding.endpoint !== endpoint))
+  if (record.engineBinding && (record.engineBinding.endpoint !== endpoint ||
+    (engine === 'docker' && record.engineBinding.storeId !== observed.storeId)))
     throw new Error('Retained engine store binding changed');
-  return observed;
+  return engine === 'podman' && record.engineBinding ? {...record.engineBinding} : observed;
 }
 
 export async function runBoundContainer(effects, binding, command, argv, options = {}) {
   validateEngineBinding(binding);
   if (command !== binding.engine) throw new Error('Command differs from retained engine');
-  const {storeId} = await observeStore(effects, command, binding.endpoint);
-  if (storeId !== binding.storeId) throw new Error('Retained engine store binding changed');
+  if (command === 'docker') {
+    const {storeId} = await observeStore(effects, command, binding.endpoint);
+    if (storeId !== binding.storeId) throw new Error('Retained engine store binding changed');
+  }
   const url = 'unix://' + binding.endpoint;
   const prefix = command === 'docker' ? ['--host', url] : ['--remote','--url',url];
   return effects.run(command, [...prefix, ...argv], {...options,env:{...options.env,...endpointOptions(binding.endpoint)}});
@@ -119,7 +125,7 @@ export async function runContainer(effects, record, args, options = {}) {
   let run;
   if (binding) {
     if (!effects.runBoundContainer) throw new Error('Bound engine execution is unavailable. Verify the retained engine binding before continuing.');
-    // The adapter must verify the live store ID and address the retained local endpoint for this command.
+    // Address the retained local endpoint; Docker also verifies its daemon store ID.
     run = effects.runBoundContainer.bind(effects, binding);
   } else run = (command, argv, options) => effects.run(command, argv, options);
   if (engineName(record) === 'docker') return run('docker', args, options);

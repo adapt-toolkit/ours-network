@@ -1182,11 +1182,6 @@ export function networkEffects(effects) {
       if (!lstatSync(endpoint).isSocket()) throw new Error('Engine endpoint is not a local socket');
       return endpoint;
     },
-    localStoreIdentity(path) {
-      const stat = lstatSync(path,{bigint:true});
-      if (!stat.isDirectory() || realpathSync(path) !== path || stat.uid !== BigInt(process.getuid())) throw new Error('Unproven rootless store directory');
-      return [String(stat.dev), String(stat.ino)];
-    },
     runBoundContainer: (binding, command, argv, options) => runBoundContainer(effects, binding, command, argv, options),
     credentialRefused: profile => retainedCredentialRefused(profile),
     ...createServerOnboarding(effects, { compose, localEnv, bin }),

@@ -280,7 +280,11 @@ function targetSelection(source,backend) {
   delete target.containerOrchestrator;
   if (backend.engine==='podman') {
     target.containerOrchestrator=backend.orchestrator;
-    if(engineName(source)==='podman') target.containerBinding=structuredClone(source.containerBinding);
+    if(engineName(source)==='podman') {
+      target.containerBinding=structuredClone(source.containerBinding);
+      // Same local backend: retain the legacy compatibility token in journals/pins.
+      if(source.engineBinding) target.engineBinding=structuredClone(source.engineBinding);
+    }
   }
   return target;
 }
@@ -1419,7 +1423,7 @@ function finishStageRetirement(j) {
   if (existsSync(stage)) {
     privatePath(stage,true);
     const st = lstatSync(stage,{bigint:true});
-    checked(token.inode === st.dev+':'+st.ino,'Staging directory replaced during retirement');
+    checked(String(token.inode).split(':').at(-1) === String(st.ino),'Staging directory replaced during retirement');
     rmSync(stage,{recursive:true});
     syncPath(j.source.root);
   }
@@ -1446,6 +1450,6 @@ export async function retireMigrationStaging(j,effects) {
       'Runtime changed before retirement');
   }
   const st = lstatSync(stage,{bigint:true});
-  writePrivateJson(stage+'.retiring.json',{id:j.id,instanceId:j.source.instanceId,inode:st.dev+':'+st.ino});
+  writePrivateJson(stage+'.retiring.json',{id:j.id,instanceId:j.source.instanceId,inode:String(st.ino)});
   finishStageRetirement(j);
 }
