@@ -3,7 +3,7 @@ import { closeSync, createReadStream, fstatSync, readSync, constants, cpSync, ex
 import { isDeepStrictEqual as equal } from 'node:util';
 import { request } from 'node:http';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { engineName, inspectEngineBinding, orchestratorName, runContainer } from './container-engine.mjs';
+import { sameEngineStore, engineName, inspectEngineBinding, orchestratorName, runContainer } from './container-engine.mjs';
 import { ownsProjectResource, projectLabels } from './project-names.mjs';
 import { amd64ImageManifest, configFromImageProof, installedImage, retainedMigrationImages, migrationPublishedGeneration, migrationReleaseFingerprint, policyHash, verifiedImageDescriptor } from './image-acquisition.mjs';
 import { validateMigrationRecord, targetAuthoritative, readMigrationSelection } from './migration-record.mjs';
@@ -294,7 +294,7 @@ function freshProject(source,all,binding) {
   for(let n=1;n<10000;n++) {
     const project=n===1?base:base+'-'+n;
     if(!projectObjects(all,project).length && !source.protectedGenerations?.some(g=>
-      g.binding.engine===binding.engine && g.binding.storeId===binding.storeId && g.project===project)) return project;
+      sameEngineStore(g.binding,binding) && g.project===project)) return project;
   }
   throw new Error('No available migration project');
 }

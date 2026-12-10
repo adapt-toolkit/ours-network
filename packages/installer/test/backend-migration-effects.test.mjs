@@ -31,3 +31,15 @@ test('scoped removal retains a former volume catalog through preview and retry a
   assert.ok(steps.filter(s=>['volumes','networks'].includes(s.type)).every(s=>s.project===active.project && s.protectedNames.includes(former.volumes.storage)));
   assert.throws(()=>planRemoval({...found,installations:[{...item,project}]},{home}),/overlaps a protected/);
 });
+
+test('removal protects legacy Podman names when compatibility IDs differ',()=>{
+ const home='/home/user',root=home+'/ours',instanceId='11111111-1111-4111-8111-111111111111';
+ const binding={engine:'podman',endpoint:'/run/user/1000/podman/podman.sock',storeId:'7'.repeat(64)};
+ const project='ours-workspace';
+ const former={binding,instanceId,project,network:project+'_ours',volumes:{storage:project+'_server-storage',locks:project+'_owner-locks'}};
+ const item={root,instanceId,mode:'docker',containerEngine:'podman',project:'ours-workspace-2',projectNaming:1,engineBinding:{...binding,storeId:'0'.repeat(64)},protectedGenerations:[former]};
+ const found={installations:[item],otherInstallations:[]};
+ const {steps}=planRemoval(found,{home});
+ assert.ok(steps.filter(s=>['volumes','networks'].includes(s.type)).every(s=>s.protectedNames.includes(former.volumes.storage)));
+ assert.throws(()=>planRemoval({...found,installations:[{...item,project}]},{home}),/protected/);
+});

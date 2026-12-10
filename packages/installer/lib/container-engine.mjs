@@ -3,6 +3,9 @@ import { isAbsolute, resolve } from 'node:path';
 
 export const engineName = record => record.containerEngine === undefined ? 'docker' : record.containerEngine;
 export const orchestratorName = record => record.containerOrchestrator ?? 'compose';
+// Podman store IDs are legacy metadata; the selected local endpoint scopes resources.
+export const sameEngineStore = (a,b) => a.engine === b.engine &&
+  (a.engine === 'podman' ? a.endpoint === b.endpoint : a.storeId === b.storeId);
 const path = value => typeof value === 'string' && isAbsolute(value) && resolve(value) === value && !/[\x00-\x1f]/.test(value);
 export function validateEngineBinding(binding, record) {
   if (!binding || !['docker', 'podman'].includes(binding.engine) || !path(binding.endpoint)

@@ -152,7 +152,7 @@ test('inspection stays read-only and pure planning avoids occupied and protected
   assert.match(generation.staging.custody,/^[0-9a-f]{64}$/);
   assert.deepEqual(l.e.planMigrationGeneration(plan,journalId),generation);
   assert.equal(l.calls.some(([,argv])=>argv.some(arg=>['create','run','up','pull','load','start','stop','rm','daemon-reload'].includes(arg))),false);
-  const protectedClaim={...generation.staging.target};
+  const protectedClaim={...generation.staging.target,binding:{...generation.staging.target.binding,storeId:'7'.repeat(64)}};
   l.record.protectedGenerations=[protectedClaim]; l.record.engineBinding=plan.sourceBinding;
   assert.equal(l.e.planMigrationGeneration(await inspect(l),journalId).target.project,'ours-workspace-3');
 });
