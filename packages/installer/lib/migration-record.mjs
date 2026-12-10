@@ -1,7 +1,7 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import { join } from 'node:path';
 import { validateInstallation } from './plan.mjs';
-import { orchestratorName, validateEngineBinding } from './container-engine.mjs';
+import { sameEngineStore, orchestratorName, validateEngineBinding } from './container-engine.mjs';
 import { readDurableSelection, replaceDurableSelection } from './config.mjs';
 
 const phases = ['prepared', 'source-fenced', 'target-verified', 'committed', 'activated'];
@@ -28,7 +28,7 @@ function generation(g, instanceId) {
   requireFact(g.instanceId === instanceId && /^ours-[a-z0-9]+(?:-[0-9]+)?$/.test(p)
     && g.network === p + '_ours' && equal(g.volumes, { storage: p + '_server-storage', locks: p + '_owner-locks' }), 'owned generation');
 }
-const sameGeneration = (a, b) => a.binding.engine === b.binding.engine && a.binding.storeId === b.binding.storeId && a.project === b.project;
+const sameGeneration = (a, b) => sameEngineStore(a.binding,b.binding) && a.project === b.project;
 
 export function validateProtectedGenerations(record) {
   if (record.protectedGenerations === undefined) return;

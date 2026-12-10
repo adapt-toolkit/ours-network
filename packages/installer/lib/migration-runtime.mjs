@@ -3,7 +3,7 @@ import { closeSync, createReadStream, fstatSync, readSync, constants, cpSync, ex
 import { isDeepStrictEqual as equal } from 'node:util';
 import { request } from 'node:http';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { engineName, inspectEngineBinding, orchestratorName, runContainer } from './container-engine.mjs';
+import { sameEngineStore, engineName, inspectEngineBinding, orchestratorName, runContainer } from './container-engine.mjs';
 import { ownsProjectResource, projectLabels } from './project-names.mjs';
 import { amd64ImageManifest, configFromImageProof, installedImage, retainedMigrationImages, migrationPublishedGeneration, migrationReleaseFingerprint, policyHash, verifiedImageDescriptor } from './image-acquisition.mjs';
 import { validateMigrationRecord, targetAuthoritative, readMigrationSelection } from './migration-record.mjs';
@@ -280,7 +280,11 @@ function targetSelection(source,backend) {
   delete target.containerOrchestrator;
   if (backend.engine==='podman') {
     target.containerOrchestrator=backend.orchestrator;
-    if(engineName(source)==='podman') target.containerBinding=structuredClone(source.containerBinding);
+    if(engineName(source)==='podman') {
+      target.containerBinding=structuredClone(source.containerBinding);
+      // Same local backend: retain the legacy compatibility token in journals/pins.
+      if(source.engineBinding) target.engineBinding=structuredClone(source.engineBinding);
+    }
   }
   return target;
 }
@@ -290,7 +294,7 @@ function freshProject(source,all,binding) {
   for(let n=1;n<10000;n++) {
     const project=n===1?base:base+'-'+n;
     if(!projectObjects(all,project).length && !source.protectedGenerations?.some(g=>
-      g.binding.engine===binding.engine && g.binding.storeId===binding.storeId && g.project===project)) return project;
+      sameEngineStore(g.binding,binding) && g.project===project)) return project;
   }
   throw new Error('No available migration project');
 }
@@ -1419,7 +1423,7 @@ function finishStageRetirement(j) {
   if (existsSync(stage)) {
     privatePath(stage,true);
     const st = lstatSync(stage,{bigint:true});
-    checked(token.inode === st.dev+':'+st.ino,'Staging directory replaced during retirement');
+    checked(String(token.inode).split(':').at(-1) === String(st.ino),'Staging directory replaced during retirement');
     rmSync(stage,{recursive:true});
     syncPath(j.source.root);
   }
@@ -1446,6 +1450,6 @@ export async function retireMigrationStaging(j,effects) {
       'Runtime changed before retirement');
   }
   const st = lstatSync(stage,{bigint:true});
-  writePrivateJson(stage+'.retiring.json',{id:j.id,instanceId:j.source.instanceId,inode:st.dev+':'+st.ino});
+  writePrivateJson(stage+'.retiring.json',{id:j.id,instanceId:j.source.instanceId,inode:String(st.ino)});
   finishStageRetirement(j);
 }

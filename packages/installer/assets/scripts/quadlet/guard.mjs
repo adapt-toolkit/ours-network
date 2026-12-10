@@ -2,7 +2,7 @@
 // It runs in the systemd user service, including boot and automatic restarts.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, realpathSync, readFileSync, writeFileSync, constants } from 'node:fs';
+import { lstatSync, readFileSync, writeFileSync, constants } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -79,13 +79,6 @@ function main([action,file]) {
   const maps=['uidmap','gidmap'].map(k=>info.host?.idMappings?.[k]?.map(r=>[r.container_id,r.host_id,r.size]).sort((a,b)=>a[0]-b[0]));
   if(info.host?.security?.rootless!==true || info.store?.graphRoot!==b.graphRoot || info.store?.runRoot!==b.runRoot || info.store?.graphDriverName!==b.driver ||
       createHash('sha256').update(JSON.stringify(maps)).digest('hex')!==b.namespaceDigest) refuse('rootless storage binding changed');
-  if (plan.record.engineBinding) {
-    const st=lstatSync(b.graphRoot,{bigint:true});
-    const identity=['podman',process.getuid(),b.graphRoot,b.runRoot,b.driver,b.namespaceDigest,[String(st.dev),String(st.ino)]];
-    if (!st.isDirectory() || st.uid !== BigInt(process.getuid()) || realpathSync(b.graphRoot) !== b.graphRoot ||
-      createHash('sha256').update(JSON.stringify(identity)).digest('hex') !== plan.record.engineBinding.storeId)
-      refuse('retained Podman generation changed');
-  }
   if(action==='start') {
     let selection;
     try { selection=JSON.parse(readFileSync(join(plan.record.root,'installation.json'),'utf8')); }

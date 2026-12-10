@@ -1,3 +1,4 @@
+import { sameEngineStore } from './container-engine.mjs';
 import { validateProtectedGenerations } from './migration-record.mjs';
 import { readableProject } from './project-names.mjs';
 // Complete removal of Ours from this computer — the pure half.
@@ -404,7 +405,7 @@ export function planRemoval(found, { home }) {
   const catalog = [...found.installations,...(found.otherInstallations ?? [])].flatMap(i=>i.protectedGenerations ?? []);
   for (const item of found.installations) {
     const sameEngine = catalog.filter(g=>g.binding.engine === (item.containerEngine ?? 'docker') &&
-      (!item.engineBinding || g.binding.storeId === item.engineBinding.storeId));
+      (!item.engineBinding || sameEngineStore(g.binding,item.engineBinding)));
     if (sameEngine.some(g=>[item.project,...(item.candidateProjects ?? [])].includes(g.project)))
       throw new Error('Removal selection overlaps a protected migration generation. Check the bound store and installation.');
     const protectedNames = sameEngine.flatMap(g=>[g.network,...Object.values(g.volumes)]);

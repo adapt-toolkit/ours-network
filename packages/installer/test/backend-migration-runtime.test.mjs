@@ -152,7 +152,7 @@ test('inspection stays read-only and pure planning avoids occupied and protected
   assert.match(generation.staging.custody,/^[0-9a-f]{64}$/);
   assert.deepEqual(l.e.planMigrationGeneration(plan,journalId),generation);
   assert.equal(l.calls.some(([,argv])=>argv.some(arg=>['create','run','up','pull','load','start','stop','rm','daemon-reload'].includes(arg))),false);
-  const protectedClaim={...generation.staging.target};
+  const protectedClaim={...generation.staging.target,binding:{...generation.staging.target.binding,storeId:'7'.repeat(64)}};
   l.record.protectedGenerations=[protectedClaim]; l.record.engineBinding=plan.sourceBinding;
   assert.equal(l.e.planMigrationGeneration(await inspect(l),journalId).target.project,'ours-workspace-3');
 });
@@ -870,6 +870,13 @@ test('configure effects cleanly fence the original container, publish only the c
   assert.equal(await l.e.activateMigrationTarget(j),true);
   assert.equal(log.filter(row=>Array.isArray(row)&&row[0]==='podman'&&row[1]==='start').length,attempts);
   save('activated');
+  // Resume a legacy receipt after remount: device changed, inode did not.
+  const {lstatSync} = await import('node:fs');
+  const st = lstatSync(j.staging.path,{bigint:true});
+  const receipt = j.staging.path+'.retiring.json';
+  writeFileSync(receipt,JSON.stringify({id:j.id,instanceId:j.source.instanceId,inode:(st.dev+1n)+':'+(st.ino+1n)}),{mode:0o600});
+  await assert.rejects(l.e.retireMigrationStaging(j),/Staging directory replaced/);
+  writeFileSync(receipt,JSON.stringify({id:j.id,instanceId:j.source.instanceId,inode:(st.dev+1n)+':'+st.ino}),{mode:0o600});
   await l.e.retireMigrationStaging(j);
   await l.e.retireMigrationStaging(j);
   assert.equal(existsSync(j.staging.path),false);
@@ -882,6 +889,8 @@ test('configure switches a deliberately stopped Quadlet installation to Compose 
   const l = lab(), {record,e} = l;
   const podman = (await inspect(l)).inventory.containerBinding;
   Object.assign(record,{containerEngine:'podman',containerOrchestrator:'quadlet',containerBinding:podman});
+  record.engineBinding={engine:'podman',endpoint:podman.socket,storeId:'7'.repeat(64)};
+  e.localStoreIdentity=()=>['30','530580819'];
   mkdirSync(record.workDir,{mode:0o700});
   const quadlet = join(record.root,'quadlet'), units = join(e.home,'.config/containers/systemd');
   mkdirSync(quadlet,{mode:0o700}); mkdirSync(units,{recursive:true,mode:0o700});
