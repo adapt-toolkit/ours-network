@@ -9,7 +9,15 @@ const keys = (object, allowed, what) => {
 };
 const safePath = value => typeof value === 'string' && /^\/[A-Za-z0-9_./-]+$/.test(value) && !value.split('/').includes('..');
 const safeName = value => typeof value === 'string' && /^[a-z0-9][a-z0-9_.-]*$/.test(value);
-const duration = value => typeof value === 'string' && /^(?:[1-9]\d*)(?:s|m|h)$/.test(value);
+// Compose config uses Go duration strings (for example 1200s becomes 20m0s).
+function durationSeconds(value) {
+  if (typeof value !== 'string' || !/^(?:(?:\d+(?:\.\d+)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))+$/.test(value)) return null;
+  const scale = {ns:1e-9,us:1e-6,'µs':1e-6,'μs':1e-6,ms:1e-3,s:1,m:60,h:3600};
+  const seconds = [...value.matchAll(/([\d.]+)(ns|us|µs|μs|ms|s|m|h)/g)]
+    .reduce((sum,part)=>sum+Number(part[1])*scale[part[2]],0);
+  return seconds > 0 && Number.isSafeInteger(Math.ceil(seconds)) ? seconds : null;
+}
+const duration = value => durationSeconds(value) !== null;
 // Quadlet uses systemd word parsing, then re-encodes ExecStart. Both layers
 // must preserve literal shell scripts, dollar signs, percent specifiers and newlines.
 export function quadletWord(value) {
@@ -102,9 +110,8 @@ export function renderQuadletDeployment(record, config, imageIds) {
       args.push('--entrypoint', JSON.stringify(s.entrypoint.map(composeValue)));
     }
     if (s.stop_signal) args.push('--stop-signal', s.stop_signal);
-    const grace = /^([1-9]\d*)s$/.exec(s.stop_grace_period);
-    check(grace, 'stop grace period must be seconds');
-    args.push('--stop-timeout', grace[1]);
+    const grace = Math.ceil(durationSeconds(s.stop_grace_period));
+    args.push('--stop-timeout', String(grace));
     lines.push('PodmanArgs='+args.map(quadletWord).join(' '));
     if (s.command !== undefined && s.command !== null) {
       check(stringArray(s.command) && s.command.length, 'unsupported command');
@@ -116,8 +123,8 @@ export function renderQuadletDeployment(record, config, imageIds) {
       check(dependency === 'daemon' && record.services.includes(dependency) && condition.condition === 'service_healthy' && condition.required === true, 'unsupported service dependency');
       lines.splice(2, 0, 'After='+quadletUnitName(record, dependency)+'.service');
     }
-    lines.push('', '[Service]', 'Restart=always', 'RestartSec=2s', 'TimeoutStartSec='+(name === 'daemon' ? DAEMON_STARTUP_ENGINE_SECONDS : 240)+'s', 'TimeoutStopSec='+String(Number(grace[1])+20)+'s', '');
-    result[name] = { unit, containerName:cName, stopTimeout:Number(grace[1]), network:network.name, volumes:[...new Set((s.volumes ?? []).map(v=>config.volumes[v.source].name))], image, container:lines.join('\n') };
+    lines.push('', '[Service]', 'Restart=always', 'RestartSec=2s', 'TimeoutStartSec='+(name === 'daemon' ? DAEMON_STARTUP_ENGINE_SECONDS : 240)+'s', 'TimeoutStopSec='+String(grace+20)+'s', '');
+    result[name] = { unit, containerName:cName, stopTimeout:grace, network:network.name, volumes:[...new Set((s.volumes ?? []).map(v=>config.volumes[v.source].name))], image, container:lines.join('\n') };
   }
   return result;
 }
