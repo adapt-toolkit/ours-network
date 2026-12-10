@@ -60,3 +60,31 @@ test('renderer rejects injected service keys and control characters in a unit ar
  assert.throws(()=>renderQuadletDeployment(record,{...config,services:{...config.services,daemon:{...service,environment:{BAD:'value\u0000'}}}},ids),/unsafe unit/);
  assert.throws(()=>renderQuadletDeployment(record,{...config,services:{...config.services,daemon:{...service,depends_on:{gateway:{condition:'service_healthy',required:true}}}}},ids),/dependency/);
 });
+
+test('Compose normalized compound and fractional durations render with correct stop seconds',()=>{
+ const resolved=structuredClone(config);
+ Object.assign(resolved.services.daemon.healthcheck,{start_period:'20m0s',interval:'1m5s',timeout:'500ms'});
+ resolved.services.daemon.stop_grace_period='1m0.5s';
+ const d=renderQuadletDeployment(record,resolved,ids).daemon;
+ assert.match(d.container,/HealthStartPeriod=20m0s/);
+ assert.match(d.container,/HealthInterval=1m5s/);
+ assert.match(d.container,/HealthTimeout=500ms/);
+ assert.match(d.container,/TimeoutStartSec=1320s/);
+ assert.match(d.container,/TimeoutStopSec=81s/);
+ assert.equal(d.stopTimeout,61);
+ assert.ok(d.container.includes('"--stop-timeout" "61"'));
+});
+test('malformed or nonpositive Compose durations are refused',()=>{
+ for(const value of ['20m0s garbage','20m\n0s','-1s','0s','1e3s','Infinitys','9'.repeat(310)+'h']) {
+  const resolved=structuredClone(config);resolved.services.daemon.healthcheck.timeout=value;
+  assert.throws(()=>renderQuadletDeployment(record,resolved,ids),/healthcheck/);
+ }
+});
+
+test('normalized daemon start period alone preserves the established startup deadline',()=>{
+ const resolved=structuredClone(config);resolved.services.daemon.healthcheck.start_period='20m0s';
+ const d=renderQuadletDeployment(record,resolved,ids).daemon;
+ assert.match(d.container,/HealthStartPeriod=20m0s/);
+ assert.match(d.container,/TimeoutStartSec=1320s/);
+ assert.equal(d.stopTimeout,30);
+});
