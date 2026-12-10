@@ -135,3 +135,34 @@ test('a field appended to the owned TOML environment after the marker is retaine
   assert.throws(f.install, /retained/);
   assert.deepEqual(f.writes, []);
 });
+
+const fleetEnd = '# <<< ours.network native Fleet MCP';
+const marketplace = '[marketplaces.ours-codex-marketplace]\nsource_type = "local"\nsource = "/new/generation/marketplaces/codex"\n';
+for(const when of ['before preflight','during plugin setup']) {
+ test(`Codex marketplace inside Fleet markers survives update ${when} and later removal`,()=>{
+  const f=fixture();f.install(undefined,['codex']);
+  const contaminate=()=>f.files.set(f.paths.codex,f.files.get(f.paths.codex).replace(fleetEnd,'\n'+marketplace+fleetEnd));
+  if(when==='before preflight')contaminate();
+  const apply=prepareNativeMcp(f.effects,{selected:['codex'],fleetEntry:'/new/fleet',configPath:'/private/profile space.json'});
+  if(when==='during plugin setup')contaminate();
+  apply();
+  const updated=f.files.get(f.paths.codex);assert.ok(updated.includes(marketplace));assert.ok(updated.includes('/new/fleet'));assert.ok(!updated.includes('generation one'));
+  f.install('/new/fleet',['codex']);assert.equal(f.files.get(f.paths.codex),updated);
+  const r=readNativeMcpRecord(f.files.get(nativeMcpRecordPath(f.effects.home))).registrations[0];
+  const removed=removeNativeMcp(updated,r);assert.ok(removed.includes(marketplace));assert.ok(!removed.includes('[mcp_servers.ours-fleet]'));assert.ok(!removed.includes(fleetEnd));
+ });
+}
+test('removing an already contaminated legacy Fleet block preserves the marketplace exactly',()=>{
+ const f=fixture();f.install(undefined,['codex']);
+ const r=readNativeMcpRecord(f.files.get(nativeMcpRecordPath(f.effects.home))).registrations[0];
+ const contaminated=f.files.get(f.paths.codex).replace(fleetEnd,marketplace+fleetEnd);
+ const removed=removeNativeMcp(contaminated,r);
+ assert.ok(removed.endsWith(marketplace));assert.ok(!removed.includes('native Fleet MCP'));
+});
+test('unrelated table additions cannot hide a changed or duplicate Fleet entry',()=>{
+ for(const change of [s=>s.replace('participation','modified'),s=>s+'[mcp_servers.ours-fleet]\ncommand="other"\n']) {
+  const f=fixture();f.install(undefined,['codex']);
+  f.files.set(f.paths.codex,change(f.files.get(f.paths.codex).replace(fleetEnd,marketplace+fleetEnd)));f.writes.length=0;
+  assert.throws(f.install,/retained/);assert.deepEqual(f.writes,[]);
+ }
+});
