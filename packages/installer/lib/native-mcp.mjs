@@ -52,6 +52,31 @@ export function nativeMcpValue(harness, fleetEntry, profile, env = {}) {
   if (harness === 'claude') return server;
   return `${START}\n[mcp_servers.ours-fleet]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\n[mcp_servers.ours-fleet.env]\n${Object.entries(server.env).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')}\n${END}\n`;
 }
+// Marker comments are not TOML boundaries: Codex may insert another table before
+// the closing comment. Scope ownership to the Fleet tables, not that whole span.
+function codexMcpTables(source) {
+  const headers = [], markers = [];
+  let lineOffset = 0, owned = false;
+  const fleet = parts => parts[0] === 'mcp_servers' && parts[1] === 'ours-fleet';
+  const scan = removeTomlTables(source, parts => {
+    owned = fleet(parts);
+    headers.push({ start: lineOffset, owned });
+    return false;
+  }, parts => (parts[0] === 'mcp_servers' && parts.length === 1) || (fleet(parts) && !owned),
+  (line, offset) => {
+    lineOffset = offset;
+    if (line === START || line === END) markers.push({ start: offset, end: Math.min(source.length, offset + line.length + 1) });
+  });
+  if (!scan) return null;
+  const tables = headers.flatMap((header,i) => header.owned ? [{start:header.start,end:headers[i+1]?.start ?? source.length}] : []);
+  const withoutMarkers = range => {
+    let text = source.slice(range.start,range.end);
+    for (const marker of markers.filter(m=>m.start>=range.start && m.end<=range.end).reverse())
+      text = text.slice(0,marker.start-range.start) + text.slice(marker.end-range.start);
+    return text.trim();
+  };
+  return { tables, markers, values:tables.map(withoutMarkers) };
+}
 // Used both when updating and when removing: never delete a modified/manual entry.
 export function removeNativeMcp(text, registration) {
   if (registration.harness === 'claude') {
@@ -63,22 +88,19 @@ export function removeNativeMcp(text, registration) {
     return applyEdits(text, modify(text, ['mcpServers', 'ours-fleet'], undefined, {}));
   }
   const source = text ?? '';
-  const starts = [];
-  // An example inside a multiline string/array is user data, not a registration.
-  if (!removeTomlTables(source, () => false, () => false, (line, offset) => { if (line === START) starts.push(offset); })) throw conflict(registration.path);
-  const matches = starts.flatMap(offset => registration.values.filter(v => typeof v === 'string' && source.startsWith(v, offset)).map(value => ({ offset, value })));
-  if (matches.length > 1) throw conflict(registration.path);
-  const match = matches[0];
-  // A field added after the end comment still belongs to the last TOML table.
-  // Removing the block must not silently move that field into another table.
-  if (!removeTomlTables(source, () => false, (parts, offset) => parts[0] === 'mcp_servers' && (parts.length === 1 || parts[1] === 'ours-fleet')
-    && !(match && offset >= match.offset && offset < match.offset + match.value.length))) throw conflict(registration.path);
-  const rest = match ? source.slice(0, match.offset) + source.slice(match.offset + match.value.length) : source;
-  const scan = removeTomlTables(rest, parts => parts[0] === 'mcp_servers' && parts[1] === 'ours-fleet',
-    parts => parts[0] === 'mcp_servers' && (parts.length === 1 || parts[1] === 'ours-fleet'));
-  // Inline root tables and dotted assignments cannot safely be rewritten as a generated table.
-  if (!scan || scan.removed.length) throw conflict(registration.path);
-  return rest;
+  const current = codexMcpTables(source);
+  if (!current) throw conflict(registration.path);
+  if (!current.tables.length) return source;
+  if (!registration.values.some(value => equal(codexMcpTables(value)?.values,current.values))) throw conflict(registration.path);
+  // Remove only the proven tables and our own comment lines. Marketplace and
+  // other tables retain their original bytes, even inside old marker comments.
+  const ranges = [...current.tables,...current.markers].sort((a,b)=>a.start-b.start);
+  let rest = '', end = 0;
+  for (const range of ranges) {
+    if (range.start > end) rest += source.slice(end,range.start);
+    end = Math.max(end,range.end);
+  }
+  return rest + source.slice(end);
 }
 export function planNativeMcp(text, old, registration) {
   const absent = { ...registration, values: [] };

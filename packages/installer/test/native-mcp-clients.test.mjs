@@ -24,6 +24,22 @@ for (const harness of ['claude', 'codex']) {
           const server = JSON.parse(output).transport;
           assert.equal(server.command, process.execPath); assert.deepEqual(server.args, [fleetEntry, 'participation', 'mcp']);
           assert.equal(server.env.OURS_CONFIG, join(root, 'profile space.json'));
+          if (generation === 'one') {
+            // Actual Codex edits TOML above the trailing managed END comment.
+            for (const name of ['old', 'new']) {
+              const market = join(root, name, '.agents/plugins');
+              mkdirSync(market, { recursive: true });
+              writeFileSync(join(market, 'marketplace.json'), JSON.stringify({name:'ours-codex-marketplace',plugins:[]}));
+            }
+            for (const args of [['add',join(root,'old')],['remove','ours-codex-marketplace'],['add',join(root,'new')]])
+              execFileSync(executable, ['plugin','marketplace',...args], {env,cwd:root,timeout:15_000,stdio:['ignore','pipe','pipe']});
+            const changed = readFileSync(join(env.CODEX_HOME,'config.toml'),'utf8');
+            assert.ok(changed.indexOf('[marketplaces.ours-codex-marketplace]') < changed.indexOf('# <<< ours.network native Fleet MCP'));
+          } else {
+            const changed = readFileSync(join(env.CODEX_HOME,'config.toml'),'utf8');
+            assert.ok(changed.includes('[marketplaces.ours-codex-marketplace]'));
+            assert.ok(changed.includes(join(root,'new')));
+          }
         } else {
           assert.ok(output.includes(fleetEntry), output); assert.ok(output.includes('participation mcp'), output);
         }
