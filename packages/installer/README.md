@@ -1074,10 +1074,10 @@ request to create a second installation. Existing recorded projects are unchange
 there is no automatic project-name migration.
 
 
-Fresh workspace setup asks which optional components to enable, starting with the
-Telegram bridge (unselected by default). For unattended setup use
-`--optional-components telegram` or `--optional-components none`. Existing
-installations keep their selected services on update and repair.
+Fresh workspace setup enables the optional Telegram bridge without asking. Choose
+explicitly with `--optional-components telegram` or opt out with
+`--optional-components none`. Existing installations keep their selected services
+on update and repair, so an earlier opt-out is not overwritten.
 
 Run `ours-install configure` to change optional components later, or use
 `ours-install configure --enable telegram` / `ours-install configure --disable telegram`.

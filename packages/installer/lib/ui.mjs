@@ -12,6 +12,11 @@ const E = {
   cyan: '\x1b[36m', green: '\x1b[32m', yellow: '\x1b[33m',
   red: '\x1b[31m', blue: '\x1b[34m', magenta: '\x1b[35m', gray: '\x1b[90m',
 };
+// The live line (spinner replaced in place by the outcome) needs a real, colour-capable terminal:
+// redirected output, NO_COLOR and TERM=dumb get plain outcome lines without cursor control.
+export function liveTerminal(env = process.env, stream = process.stdout) {
+  return !!stream.isTTY && !env.NO_COLOR && env.TERM !== 'dumb' && COLOR;
+}
 function wrap(code, s) { return COLOR ? code + s + E.reset : String(s); }
 export const c = {
   bold: (s) => wrap(E.bold, s), dim: (s) => wrap(E.dim, s), gray: (s) => wrap(E.gray, s),

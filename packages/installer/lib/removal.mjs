@@ -24,7 +24,8 @@ import {
   within, unsafeTreeReason, journalInstallation, validateJournal, removeTomlTables, parseBuildCache, isOursCacheRecord, ownedContainer, isOursCodexTable, projectForRoot, validProjectIdentity, tombstoneFor, otherOursProjects,
   planRemoval, describePlan,
 } from './removal-plan.mjs';
-import { ok, info, warn, heading, progress } from './ui.mjs';
+import { ok, info, warn, heading } from './ui.mjs';
+import { activity } from './reporter.mjs';
 
 export const EXIT_OK = 0;
 export const EXIT_INCOMPLETE = 1;
@@ -684,7 +685,6 @@ export async function executeRemoval(plan, effects, { journal, saveJournal } = {
   for (const step of ordered) {
     index += 1;
     const blocked = (step.after ?? []).filter(id => results.has(id) && results.get(id).state === 'failed');
-    effects.out(progress(index - 1, ordered.length, step.label, ''));
     if (blocked.length) {
       results.set(step.id, { state: 'failed', reason: 'skipped because an earlier step it depends on did not finish' });
       effects.out(warn(`Not removed yet: ${step.label} (it depends on a step that did not finish)`));
@@ -696,12 +696,12 @@ export async function executeRemoval(plan, effects, { journal, saveJournal } = {
       continue;
     }
     try {
-      await executeStep(step, effects, context);
+      await activity(effects, `Removing ${step.label}`, () => executeStep(step, effects, context),
+        { detail: `${index}/${ordered.length}`, done: `Removed: ${step.label}`, failed: `Could not remove: ${step.label}` });
       results.set(step.id, { state: 'done' });
-      effects.out(ok(`Removed: ${step.label}`));
     } catch (error) {
       results.set(step.id, { state: 'failed', reason: error instanceof Error ? error.message : String(error) });
-      effects.out(warn(`Could not remove: ${step.label} — ${error instanceof Error ? error.message : String(error)}`));
+      effects.out(info(`  ${error instanceof Error ? error.message : String(error)}`));
     }
     if (context.reloadUnits && !ordered.slice(index).some(s => s.type === 'user-unit')) {
       try { await effects.run('systemctl', ['--user', 'daemon-reload']); } catch { /* reported by verification */ }

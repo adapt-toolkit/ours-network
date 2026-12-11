@@ -36,8 +36,10 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
     ours-install remove [--state-dir PATH] [--dry-run]
 
   Install now, configure Fleet agents in the App after linking:
-    ours-install --name Alex --surname Taylor --disable-fleet-agents-setup
+    ours-install --scope all --name Alex --surname Taylor --disable-fleet-agents-setup \\
+      --optional-components telegram --return-to-app https://example.com/
     Remaining installation choices are prompted on a terminal. No enrollment credentials or expiry.
+    When it finishes, the terminal directs you back to the App (the given address, display only).
 
   Full stack, with every required answer preset (no prompts):
     ours-install --mode docker --state-dir /private/ours --integrations codex,fleet --fleet-settings /private/fleet.json
@@ -63,7 +65,8 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
   --name NAME               Messenger given name
   --surname SURNAME         Messenger family name
   --disable-fleet-agents-setup  install Fleet CLI without its roles/model wizard
-  --optional-components LIST  telegram or none; fresh installs default to none, updates retain selection
+  --return-to-app URL       App-guided setup: App address to show when done (https, ends in /)
+  --optional-components LIST  telegram or none; fresh installs enable telegram, updates retain selection
   --integrations LIST       codex,claude-code,fleet; use none to skip clients explicitly
   --fleet-settings PATH     JSON settings for Fleet; required unless Fleet agents setup is disabled
   --fleet-task-workflow A[,B]  let these Fleet agents run Fleet task commands outside their command sandbox

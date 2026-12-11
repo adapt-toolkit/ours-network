@@ -2,7 +2,7 @@ import { DAEMON_STARTUP_ENGINE_SECONDS, DAEMON_STARTUP_COMMAND_MS } from '../ass
 import { recoverPrincipal, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
 import { fenceMigrationSource, verifyMigrationTarget, activateMigrationTarget, recoverMigrationSource, retireMigrationStaging, transferMigrationState, migrationStoragePaths, verifyMigrationMountIsolation, verifyStagedMigrationConfig, qualifyMigrationTarget, prepareMigration, prepareMigrationImages, reserveMigrationGeneration, transferMigrationImage, inspectMigration, planMigrationGeneration, measureMigrationSpace, readMigrationIntent, recordComposeIntent, serviceIntent, preserveObservedComposeIntent } from './migration-runtime.mjs';
 import { readQuadletIntent, syncQuadletConfiguration, quadletResumeSelection, qualifyQuadletGenerator, installQuadletDeployment, quadletLifecycle, requireQuadletCleanExit, removeQuadletServices, ownedQuadletContainer } from './quadlet-lifecycle.mjs';
-import { validateOptionalComponents, telegramEnabled } from './optional-components.mjs';
+import { validateOptionalComponents, telegramEnabled, DEFAULT_OPTIONAL_COMPONENTS } from './optional-components.mjs';
 import { selectProjectName } from './project-names.mjs';
 import { effectiveServerPorts, selectServerPorts } from './server-ports.mjs';
 import { qualifyPodman } from './podman-preflight.mjs';
@@ -22,6 +22,8 @@ import { engineName, orchestratorName, bindPodman, inspectEngineBinding, runCont
 
 import { publishClientCli } from './client-cli.mjs';
 import { commandFailure } from './diagnostics.mjs';
+import { createReporter, activity } from './reporter.mjs';
+import { liveTerminal } from './ui.mjs';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo, platform as osPlatform, release as osRelease, arch as osArch } from 'node:os';
@@ -339,8 +341,11 @@ function knownStateDirsIn(home) {
  * Build the real effects. `write` and `ttyFd` come from the caller's UI layer so
  * the orchestrator never reaches for a terminal itself.
  */
-export function realEffects({ write, ttyFd, env = process.env, home = homedir(), out, version = null } = {}) {
+export function realEffects({ write, ttyFd, env = process.env, home = homedir(), out, version = null, reporter } = {}) {
   const npmBin = env.OURS_NPM?.trim() || 'npm';
+  // One live line on a colour terminal; outcome lines only when redirected or NO_COLOR.
+  reporter ??= out ? createReporter({ write: (text) => { for (const line of text.replace(/\n$/, '').split('\n')) out(line); } }) : createReporter({ live: liveTerminal(env) });
+  const terminal = (fn) => reporter.suspend(fn);
   let installationLockFd = null;
   const effects = {
     async withInstallationLock(root, operation) {
@@ -480,14 +485,15 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
       delete childEnv.OURS_INSTALLER_LOCK_FD;
       if (installationLockFd !== null) childEnv.OURS_INSTALLER_LOCK_FD = '3';
       const executable = cmd === 'npm' ? npmBin : cmd;
-      const r = spawnSync(executable, args, {
+      // A streamed child writes to this terminal itself: take the live line down first.
+      const r = (stream ? reporter.suspendSync : (fn) => fn())(() => spawnSync(executable, args, {
         cwd,
         timeout,
         encoding: 'utf8',
         input,
         stdio: [...(stream ? [input === undefined ? 'ignore' : 'pipe', 'inherit', 'inherit'] : [stdinFd ?? (input === undefined ? 'ignore' : 'pipe'), stdoutFd ?? 'pipe', 'pipe']), ...(installationLockFd === null ? [] : [installationLockFd])],
         env: childEnv,
-      });
+      }));
       if (r.error) {
         const error = commandFailure(executable, args, r, { sensitive, cwd, env: childEnv });
         error.code = r.error.code;
@@ -507,7 +513,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
       const childEnv = { ...env, ...(extraEnv ?? {}) };
       delete childEnv.OURS_INSTALLER_LOCK_FD;
       if (installationLockFd !== null) childEnv.OURS_INSTALLER_LOCK_FD = '3';
-      const r = spawnSync(cmd, args, { stdio: ['inherit', 'inherit', 'inherit', ...(installationLockFd === null ? [] : [installationLockFd])], env: childEnv });
+      const r = reporter.suspendSync(() => spawnSync(cmd, args, { stdio: ['inherit', 'inherit', 'inherit', ...(installationLockFd === null ? [] : [installationLockFd])], env: childEnv }));
       if (r.error || r.status !== 0) throw commandFailure(cmd, args, r, { env: childEnv });
       return { ok: true, code: r.status };
     },
@@ -516,12 +522,15 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     resolvePackageVersion: (pkg, channel) => resolvePackageVersion(pkg, channel, npmBin),
     codexMarketplace,
     hasClaudePlugin,
-    out: out ?? ((line) => process.stdout.write(`${line}\n`)),
+    out: out ?? reporter.out,
+    activity: reporter.activity,
+    closeReporter: reporter.close,
+    // A question takes the terminal's focus: no live line competes with it.
     // Never called when assumeYes: the orchestrator takes the default itself.
-    select: async (question, choices, def) => selectOnTty(write, ttyFd, question, choices, def),
-    multiselect: async (question, choices, defaults = []) => multiselectOnTty(write, ttyFd, question, choices, defaults),
-    ask: async (question, def = false) => selectOnTty(write, ttyFd, question, [{ value: true, label: 'Yes' }, { value: false, label: 'No' }], def),
-    askLine: async (prompt, def = '') => (ttyFd == null ? def : askLineOnTty(write, ttyFd, `  ${prompt}  `, def)),
+    select: async (question, choices, def) => terminal(() => selectOnTty(write, ttyFd, question, choices, def)),
+    multiselect: async (question, choices, defaults = []) => terminal(() => multiselectOnTty(write, ttyFd, question, choices, defaults)),
+    ask: async (question, def = false) => terminal(() => selectOnTty(write, ttyFd, question, [{ value: true, label: 'Yes' }, { value: false, label: 'No' }], def)),
+    askLine: async (prompt, def = '') => (ttyFd == null ? def : terminal(() => askLineOnTty(write, ttyFd, `  ${prompt}  `, def))),
   };
   return Object.assign(effects, networkEffects(effects));
 }
@@ -1212,7 +1221,7 @@ export function networkEffects(effects) {
         return version;
       });
     },
-    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, optionalComponents = [] } = {}) {
+    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, optionalComponents = DEFAULT_OPTIONAL_COMPONENTS } = {}) {
       if (existsSync(root)) {
         privateDirectory(root);
         if (readdirSync(root).some(name => name !== '.operation.lock')) throw new Error('Installation root is not empty and has no selection record');
@@ -1851,14 +1860,13 @@ export function networkEffects(effects) {
         }
         if (!options.migration && existsSync(record.workDir)) atomicWriteConfig(join(record.workDir, 'compose.recovery.json'), JSON.stringify(recoveryCompose(record)));
         await reconcileDockerRecovery(record, effects);
-        const start = async service => {
-          effects.out(`Starting ${service}; waiting for readiness...`);
+        // One line per service while it starts; inside a stage only a failure stays on screen.
+        const start = service => activity(effects, `Starting ${service}`, async () => {
           // Gateway has no persistent state. Recreate its network endpoint on each
           // managed start, including retries after an interrupted/failed bind.
           try { await compose(record, ['up', '-d', '--no-build', '--no-deps', ...(service === 'gateway' ? ['--force-recreate'] : []), '--wait', ...(service === 'daemon' ? ['--wait-timeout', String(DAEMON_STARTUP_ENGINE_SECONDS)] : []), service], service === 'daemon' ? {timeout:DAEMON_STARTUP_COMMAND_MS} : undefined); }
           catch (cause) { throw await dockerStartupError(record, service, cause); }
-          effects.out(`${service} is ready.`);
-        };
+        }, { detail: 'waiting for readiness', done: `${service} ready`, failed: `${service} did not become ready`, quiet: true });
         if (selected.includes('daemon')) await start('daemon');
         const failures = [];
         for (const service of selected.filter(s => s !== 'daemon')) {

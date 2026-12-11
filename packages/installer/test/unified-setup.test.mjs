@@ -36,7 +36,8 @@ test('public executable invokes the unified setup entry', () => {
   const entry = readFileSync(new URL('../install.mjs', import.meta.url), 'utf8');
   assert.match(entry, /import \{ runSetup \} from '\.\/lib\/setup\.mjs'/);
   assert.match(entry, /const execute=workspace \? .* : runSetup/);
-  assert.match(entry, /await execute\(args, realEffects/);
+  assert.match(entry, /await execute\(args, \(effects = realEffects/);
+  assert.match(entry, /effects\?\.closeReporter\?\.\(\)/, 'the live line is cleared on every exit path');
 });
 
 test('incomplete CLI presets refuse before reads, locks or prompts', async () => {

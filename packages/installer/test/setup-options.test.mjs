@@ -106,7 +106,8 @@ test('recommended wizard flow uses menus and multiselect and collects the Messen
   assert.deepEqual([options.name, options.surname], ['Taylor', 'Example']);
   assert.deepEqual(options.integrations, ['codex', 'fleet']); assert.deepEqual(options.explicitPorts, []);
   assert.deepEqual(f.questions.filter(row => row[2] === 'text').map(row => row[0]), ['Name: ', 'Surname: ']);
-  assert.equal(f.questions.filter(row => row[2] === 'multiselect').length, 2);
+  assert.deepEqual(f.questions.filter(row => row[2] === 'multiselect').map(row => row[0]), ['Which integrations should be configured?'], 'no Telegram question');
+  assert.deepEqual(options.optionalComponents, ['telegram']);
   assert.equal(options.fleetSettingsPath, undefined);
   assert(f.output.some(line => line.includes('keeps its programs and data')));
   assert.equal(f.questions.at(-1)[0], 'Continue with this setup?');
