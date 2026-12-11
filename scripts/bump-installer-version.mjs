@@ -47,17 +47,29 @@ function numbers(version, pattern) {
   return result;
 }
 
-export function nextVersion({ mode, localVersion, latest, versions, level = 'patch' }) {
+const greater = (a, b) => { const i = a.findIndex((v, j) => v !== b[j]); return i >= 0 && a[i] > b[i]; };
+
+/**
+ * `nextMajor` (nightly only) selects the next major line over the published stable release:
+ * stable 2.5.8 gives 3.0.0-nightly.N, counting on from the highest published 3.0.0 nightly.
+ */
+export function nextVersion({ mode, localVersion, latest, versions, level = 'patch', nextMajor = false }) {
   if (!['stable', 'nightly'].includes(mode)) throw new Error('Mode must be stable or nightly');
+  if (nextMajor && mode !== 'nightly') throw new Error('The next-major line is a nightly option');
   const local = numbers(localVersion, LOCAL);
   const published = numbers(latest, STABLE);
   if (!Array.isArray(versions) || !versions.every(v => typeof v === 'string')) throw new Error('Invalid published versions');
-  const difference = local.findIndex((v, i) => v !== published[i]);
-  const base = difference < 0 || local[difference] > published[difference] ? local : published;
-  const index = mode === 'nightly' ? 2 : { major: 0, minor: 1, patch: 2 }[level];
-  if (index === undefined) throw new Error('Invalid bump level');
-  base[index] += 1;
-  for (let i = index + 1; i < 3; i++) base[i] = 0;
+  let base;
+  if (nextMajor) {
+    base = [published[0] + 1, 0, 0];
+    if (greater(local, base)) throw new Error(`Local version ${localVersion} is beyond the next major line ${base.join('.')}`);
+  } else {
+    base = greater(published, local) ? published : local;
+    const index = mode === 'nightly' ? 2 : { major: 0, minor: 1, patch: 2 }[level];
+    if (index === undefined) throw new Error('Invalid bump level');
+    base[index] += 1;
+    for (let i = index + 1; i < 3; i++) base[i] = 0;
+  }
   if (!base.every(Number.isSafeInteger)) throw new Error('Version overflow');
   const core = base.join('.');
   if (mode === 'stable') {
@@ -82,8 +94,9 @@ export async function registryMetadata(fetcher = fetch) {
   return { latest, versions: Object.keys(metadata.versions) };
 }
 
-export async function bumpInstaller({ mode, commit = false, root = process.cwd(), env = process.env, git, readRegistry = registryMetadata }) {
-  if (!['stable', 'nightly'].includes(mode) || (commit && mode !== 'stable')) throw new Error('Use stable [--commit] or nightly; nightly never commits');
+export async function bumpInstaller({ mode, commit = false, nextMajor = false, root = process.cwd(), env = process.env, git, readRegistry = registryMetadata }) {
+  if (!['stable', 'nightly'].includes(mode) || (commit && mode !== 'stable')) throw new Error('Use stable [--commit] or nightly [--next-major]; nightly never commits');
+  if (nextMajor && mode !== 'nightly') throw new Error('--next-major is a nightly option');
   git ??= args => execFileSync('git', args, { cwd: root, encoding: 'utf8', env }).trim();
   const branch = env.GITHUB_REF_NAME || git(['branch', '--show-current']);
   if (branch !== (mode === 'stable' ? 'main' : 'prerelease') || env.GITHUB_EVENT_NAME?.startsWith('pull_request')) throw new Error(`Refusing ${mode} version bump on branch/event ${branch}/${env.GITHUB_EVENT_NAME ?? 'local'}`);
@@ -105,7 +118,7 @@ export async function bumpInstaller({ mode, commit = false, root = process.cwd()
   const level = mode === 'stable' ? introducedCommitLevel({ before: env.BEFORE_SHA, after: env.GITHUB_SHA, head: sha, git }) : 'patch';
   if (!level) return emit({ bumped: false, 'new-sha': sha, version: pkg.version });
   const metadata = await readRegistry();
-  const version = nextVersion({ mode, localVersion: pkg.version, ...metadata, level });
+  const version = nextVersion({ mode, localVersion: pkg.version, ...metadata, level, nextMajor });
   // Validate the complete preselected channel without changing any component pins.
   const candidate = { ...release, installerVersion: version };
   if (candidate.channel !== mode) throw new Error('Selected release manifest has the wrong channel');
@@ -133,6 +146,6 @@ export async function bumpInstaller({ mode, commit = false, root = process.cwd()
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [mode, ...flags] = process.argv.slice(2);
-  if (flags.some(flag => flag !== '--commit') || flags.length > 1) throw new Error('Usage: bump-installer-version.mjs stable [--commit] | nightly');
-  bumpInstaller({ mode, commit: flags.includes('--commit') }).then(result => console.log(JSON.stringify(result))).catch(error => { console.error(error); process.exitCode = 1; });
+  if (flags.length > 1 || flags.some(flag => flag !== (mode === 'nightly' ? '--next-major' : '--commit'))) throw new Error('Usage: bump-installer-version.mjs stable [--commit] | nightly [--next-major]');
+  bumpInstaller({ mode, commit: flags.includes('--commit'), nextMajor: flags.includes('--next-major') }).then(result => console.log(JSON.stringify(result))).catch(error => { console.error(error); process.exitCode = 1; });
 }

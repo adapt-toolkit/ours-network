@@ -185,7 +185,8 @@ jobs:
         with:
           node-version: '22.23.4'
       - name: Compute ephemeral nightly installer version
-        run: node scripts/bump-installer-version.mjs nightly
+        # Principal identities ship on a new major nightly line (MSN-45 spec D2): 3.0.0-nightly.N.
+        run: node scripts/bump-installer-version.mjs nightly --next-major
       - uses: actions/upload-artifact@v4
         with:
           name: release-files

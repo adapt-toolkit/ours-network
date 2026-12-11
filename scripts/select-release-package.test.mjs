@@ -43,6 +43,27 @@ if(process.argv[2]==='view'){
   return { dir, run, read, manifest, published };
 }
 
+test('a prerelease checkout selects exact new-major nightly versions with --channel nightly', () => {
+  const f = fixture('valid');
+  try {
+    // The prerelease branch keeps the committed stable installer version; nightly versions are computed at publication.
+    writeFileSync(join(f.dir, 'packages/installer/package.json'), JSON.stringify({ version: '2.5.8' }));
+    const before = f.read('releases/nightly.json');
+    const refused = f.run(fleet, '7.0.0-nightly.1');
+    assert.notEqual(refused.status, 0);
+    assert.equal(f.read('releases/nightly.json'), before, 'without --channel the stable channel is selected and nothing is written');
+    for (const [name, version] of [['@ours.network/sdk', '7.0.0-nightly.1'], ['@ours.network/mcp', '3.0.0-nightly.2'], ['@ours.network/cowork', '3.0.0-nightly.20261211.abcdef1']]) {
+      const r = f.run('--channel', 'nightly', name, version);
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(JSON.parse(f.read('releases/nightly.json')).packages[name], { version, integrity: f.published });
+    }
+    assert.equal(JSON.parse(f.read('releases/nightly.json')).installerVersion, '1.2.0-nightly.3', 'the installer version is left to the publication bump');
+    assert.equal(f.read('packages/installer/assets/sources.json'), 'stale\n', 'the embedded policy of the stable checkout is not replaced by a nightly selection');
+    assert.notEqual(f.run('--channel', 'nightly', fleet, '7.0.0').status, 0, 'a stable version is not a nightly selection');
+    assert.notEqual(f.run('--channel', 'beta', fleet, '7.0.0-nightly.1').status, 0);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
 test('selects a published component with the registry integrity and regenerates the embedded policy', () => {
   const f = fixture('valid');
   try {
