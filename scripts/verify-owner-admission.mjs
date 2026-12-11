@@ -98,7 +98,7 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
 
   // The person's Messenger can reach the room's identity. Identities of one principal talk directly,
   // without contacts. So a room hosted on Messenger's own principal must be one of that principal's
-  // identities. A room on another principal must be one of Messenger's contacts, under the room's name.
+  // identities. A room on another principal must be one of Messenger's contacts, by its full address.
   const roomAddress = ADDRESS.exec(String(room.room_identity_cid));
   assert.ok(roomAddress, `the room identity is a full identity address (${room.room_identity_cid})`);
   if (same(roomAddress[2], identity.principalCid)) {
@@ -118,11 +118,12 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
       if (!contact) await wait(1000);
     }
     assert.ok(contact, 'the room appears among the Messenger contacts of the admitted identity');
-    assert.equal(contact.name, `ours-cowork:${name}`);
+    // The contact's remote name is the room identity's exact (case-sensitive) name; `name` is only a display alias.
+    assert.equal(contact.remote, roomAddress[1], 'the contact is the room identity by its exact name');
   }
 
-  // The check is real: with another identity of the same principal written as Owner, the same invitation is
-  // refused for that reason, and the room Fleet keeps for it has no Owner and never becomes active.
+  // The check is real: with another identity of the same principal written as Owner (`<name>-other`, which
+  // does not exist), the room gets no Owner and never becomes active, and Messenger is not seated in its place.
   const other = fleetHome('fleet-sibling-owner', sibling), otherName = `owner-gate-sibling-${randomBytes(4).toString('hex')}`;
   const refused = fleet(other, ['room', 'create', '--name', otherName, '--goal', 'Owner admission check', '--json']);
   assert.equal(refused.signal, null, `the refused creation ran to its end (${refused.brief})`);
@@ -130,11 +131,16 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
   const [kept, ...others] = listed(other, otherName);
   console.log('Room kept after expecting another identity as Owner:', JSON.stringify(roomFacts(kept)));
   assert.equal(others.length, 0); assert.ok(kept, 'Fleet keeps the room it could not give an Owner');
-  assert.equal(roomFacts(kept).provisioning_detail, 'owner_cid_mismatch', 'the refusal is the Owner identity mismatch');
+  // A cross-Principal Owner is admitted through Messenger's invitation, and Cowork refuses an inviter other than the
+  // expected one (owner_cid_mismatch). A same-Principal Owner is admitted locally by its exact address, with no
+  // invitation, so an Owner that does not exist is simply never admitted. Fleet does not report that as a mismatch.
+  if (!same(roomAddress[2], identity.principalCid))
+    assert.equal(roomFacts(kept).provisioning_detail, 'owner_cid_mismatch', 'the refusal is the Owner identity mismatch');
   assert.notEqual(kept.state, 'active');
   const refusedSeats = members(other, kept.room_id).members;
   console.log('Its members:', JSON.stringify(refusedSeats.map(seatFacts)));
   assert.ok(!refusedSeats.some(member => member.seat_state === 'active' && member.role === 'Owner'), 'that room has no active Owner');
   assert.ok(!refusedSeats.some(member => same(member.identity_cid, sibling)), 'the other identity is not seated there either');
+  assert.ok(!refusedSeats.some(member => same(member.identity_cid, owner)), 'Messenger is not seated in a room that expects another Owner');
   return { owner, room: roomId };
 }
