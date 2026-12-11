@@ -35,11 +35,11 @@ Use Node.js 22+ and a working Docker Compose installation.
 ```sh
 npm install -g @ours.network/install@nightly
 ours-install all install --mode docker \
-  --state-dir "$HOME/ours-server" --identity-name "Your Name" \
+  --state-dir "$HOME/ours-server" \
   --port 4050 --integrations codex,claude-code
 ```
 
-The installer starts the server, retains or creates its Human identity, issues a
+The installer starts the server, retains or creates its Messenger identity, issues a
 separate client credential, and imports the connection into `~/.ours-client`.
 For Fleet, add `fleet` to `--integrations` and provide
 `--fleet-settings /absolute/path/fleet-settings.json`; see the Fleet settings
