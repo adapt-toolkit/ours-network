@@ -11,10 +11,18 @@ function fixture(mode, failAt, { live = false } = {}) {
   const events = [];
   const failure = new Error('fixture stage failed');
   const sources = { packages: {} };
+  // Live frames (\r ESC[K spinner label) and clears are the transient line; everything else stays.
   const reporter = createReporter({
     live, columns: () => 200,
-    write: text => { for (const line of text.replace(/\n$/, '').split('\n')) events.push({ type: 'out', text: plain(line) }); },
-    draw: (text, { cleared } = {}) => { if (!cleared) events.push({ type: 'live', text: plain(text) }); },
+    write: text => {
+      const clean = plain(text);
+      if (clean.startsWith('\r\x1b[K')) {
+        const rest = clean.slice(4);
+        if (rest && !rest.includes('\n')) { events.push({ type: 'live', text: rest }); return; }
+        if (!rest) return;
+      }
+      for (const line of clean.replace(/^\r\x1b\[K/, '').replace(/\n$/, '').split('\n')) events.push({ type: 'out', text: line });
+    },
   });
   const stage = async label => {
     if (live) {

@@ -1,52 +1,20 @@
 // Focused terminal reporting: every operation occupies ONE logical line.
 //
-// On a real colour terminal the running operation is a live line, an animated spinner beside the
-// current action, that is replaced in place by its outcome (✓ done / ✗ failed). Anything else
-// printed meanwhile (a warning, a heading, a prompt, a streamed child such as an image pull)
-// first clears the live line, so nothing overlaps; the live line is redrawn afterwards.
+// On a real colour terminal the running operation is a live line, a spinner beside the current
+// action, that is replaced in place by its outcome (✓ done / ✗ failed). Anything else printed
+// meanwhile (a warning, a heading, a prompt, a streamed child such as an image pull) first clears
+// the live line, so nothing overlaps; the live line is redrawn afterwards.
 //
 // Redirected/NO_COLOR output never contains cursor control: an operation prints exactly one line
 // when it ends, so logs read as a concise list of outcomes.
 //
-// Child processes run through spawnSync, which blocks this thread's event loop for their whole
-// duration. The spinner is therefore drawn by a small worker thread that shares only a byte
-// buffer with this one; the main thread stops it synchronously before writing anything itself.
-import { Worker } from 'node:worker_threads';
-import { writeSync } from 'node:fs';
+// Everything runs on this one thread. The first frame is drawn synchronously when an operation
+// starts, so the line is visibly busy even while a blocking child (spawnSync) holds the event loop;
+// the spinner advances whenever the loop runs. stop() clears the timer and the line synchronously,
+// and a tick queued before that sees a newer generation and draws nothing.
 import { c } from './ui.mjs';
 
-const LABEL_BYTES = 1024;
-// Shared Int32 slots. The terminal has one owner at a time: LOCK is FREE only while this thread has
-// handed the live line to the worker. The worker draws only while holding LOCK (claimed by
-// compare-exchange), so once this thread has re-taken LOCK no write of the worker is in flight or
-// can start until the line is handed back.
-const LOCK = 0, DRAWN = 1, LENGTH = 2, RETIRED = 3;
-const FREE = 0, MAIN = 1, WORKER = 2;
-const SPINNER = `
-const { workerData } = require('node:worker_threads');
-const { writeSync } = require('node:fs');
-const state = new Int32Array(workerData.state), label = new Uint8Array(workerData.label);
-const frames = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
-let i = 0;
-const tick = () => {
-  if (Atomics.compareExchange(state, ${LOCK}, ${FREE}, ${WORKER}) !== ${FREE}) return;
-  try {
-    if (Atomics.load(state, ${RETIRED}) === 1) { clearInterval(timer); return; }
-    const text = Buffer.from(label.slice(0, Atomics.load(state, ${LENGTH}))).toString('utf8');
-    i = (i + 1) % frames.length;
-    Atomics.store(state, ${DRAWN}, 1);
-    try { writeSync(workerData.fd, '\\r\\x1b[K  ' + workerData.color + frames[i] + '\\x1b[0m ' + text); } catch {}
-  } finally {
-    Atomics.store(state, ${LOCK}, ${FREE});
-    Atomics.notify(state, ${LOCK});
-  }
-};
-const timer = setInterval(tick, workerData.interval);
-`;
-// A worker holds LOCK for one frame write. Should it not give it back in time, it is retired: RETIRED
-// makes any later claim of LOCK draw nothing, it is terminated, and this thread never hands it the
-// line again. LOCK itself is left alone, so a late release cannot reopen it. Outcome lines continue.
-const TAKE_BACK_MS = 2000;
+const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
 // Visible width of a terminal string: escape sequences take no columns.
 const plain = (s) => String(s).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
@@ -60,70 +28,36 @@ function fit(text, columns) {
  * @param {object} [options]
  * @param {(text: string) => void} [options.write] raw writer for the output stream
  * @param {boolean} [options.live] draw a live line (real colour terminal only)
- * @param {number} [options.fd] descriptor the spinner worker draws on (live only)
  * @param {() => number} [options.columns]
- * @param {(text: string, state: object) => void} [options.draw] test hook replacing the worker
- * @param {number} [options.interval] spinner frame interval in ms (tests shorten it to provoke races)
- * @param {number} [options.takeBackMs] how long to wait for the worker to give the line back
- * @param {string} [options.spinnerSource] test hook: worker source honouring the same protocol
+ * @param {number} [options.interval] spinner frame interval in ms
  */
-export const SPINNER_PROTOCOL = Object.freeze({ LOCK, DRAWN, LENGTH, RETIRED, FREE, MAIN, WORKER });
-
-export function createReporter({ write = (s) => process.stdout.write(s), live = false, fd = 1, columns = () => process.stdout.columns || 80, draw, interval = 80, takeBackMs = TAKE_BACK_MS, spinnerSource = SPINNER } = {}) {
+export function createReporter({ write = (s) => process.stdout.write(s), live = false, columns = () => process.stdout.columns || 80, interval = 80 } = {}) {
   const stack = [];
   let suspended = 0;
-  let spinner = null;
-  let unavailable = false;
-  const state = new Int32Array(new SharedArrayBuffer(16));
-  state[LOCK] = MAIN;
-  const label = new Uint8Array(new SharedArrayBuffer(LABEL_BYTES));
-  let lent = false;
+  let timer = null;
+  let generation = 0;
+  let drawn = false;
+  let frame = 0;
 
-  const ensureWorker = () => {
-    if (spinner || unavailable || draw) return;
-    // Own execArgv: the spinner is plain CommonJS whatever flags started the installer.
-    spinner = new Worker(spinnerSource, { eval: true, execArgv: [], workerData: { state: state.buffer, label: label.buffer, fd, color: '\x1b[36m', interval } });
-    spinner.unref();
-    // Without the worker the outcome lines still appear; the animation is not retried.
-    spinner.on('error', () => { spinner = null; unavailable = true; });
+  const paint = (text) => {
+    frame = (frame + 1) % FRAMES.length;
+    write(`\r\x1b[K  ${c.cyan(FRAMES[frame])} ${text}`);
+    drawn = true;
   };
-  // Take the terminal back from the worker (waiting out a frame being written) and clear its line.
+  // Take the line back: no timer remains, no queued tick can draw, and the line is clear.
   const stop = () => {
     if (!live) return;
-    if (draw) { if (state[DRAWN]) { draw('', { cleared: true }); state[DRAWN] = 0; } lent = false; return; }
-    if (lent) {
-      const deadline = Date.now() + takeBackMs;
-      for (;;) {
-        const held = Atomics.compareExchange(state, LOCK, FREE, MAIN);
-        if (held === FREE) break;
-        const left = deadline - Date.now();
-        if (left <= 0) {
-          Atomics.store(state, RETIRED, 1);
-          unavailable = true;
-          spinner?.terminate();
-          spinner = null;
-          break;
-        }
-        Atomics.wait(state, LOCK, held, left);
-      }
-      lent = false;
-    }
-    if (Atomics.load(state, DRAWN) === 1) { Atomics.store(state, DRAWN, 0); write('\r\x1b[K'); }
+    generation += 1;
+    if (timer) { clearInterval(timer); timer = null; }
+    if (drawn) { write('\r\x1b[K'); drawn = false; }
   };
-  // Hand the live line (with its current label) to the worker.
   const start = () => {
     if (!live || suspended || !stack.length) return;
-    const top = stack.at(-1);
-    const text = fit(top.live, columns());
-    if (draw) { state[DRAWN] = 1; lent = true; draw(text, {}); return; }
-    ensureWorker();
-    if (!spinner) return;
-    const bytes = Buffer.from(text, 'utf8').subarray(0, LABEL_BYTES);
-    label.fill(0);
-    label.set(bytes);
-    Atomics.store(state, LENGTH, bytes.length);
-    lent = true;
-    Atomics.store(state, LOCK, FREE);
+    const text = fit(stack.at(-1).live, columns());
+    const mine = ++generation;
+    paint(text);
+    timer = setInterval(() => { if (mine === generation) paint(text); }, interval);
+    timer.unref();
   };
   const out = (line) => {
     stop();
@@ -175,7 +109,7 @@ export function createReporter({ write = (s) => process.stdout.write(s), live = 
     start();
     return result;
   };
-  const close = () => { stop(); stack.length = 0; if (spinner) { spinner.terminate(); spinner = null; } };
+  const close = () => { stop(); stack.length = 0; };
   return { out, activity, suspend, suspendSync, close, get active() { return stack.length; } };
 }
 
