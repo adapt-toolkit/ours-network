@@ -32,8 +32,8 @@ function messengerIdentity(record) {
 const token = readFileSync('/credentials/messenger/daemon-token', 'utf8').trim();
 const response = await fetch('http://127.0.0.1:8420/api/identity', { headers: { 'X-Ours-Api-Token': token }, redirect: 'error', signal: AbortSignal.timeout(15000) });
 if (!response.ok) throw new Error('Messenger identity read failed (HTTP ' + response.status + ')');
-const { name, cid, humanProfile } = await response.json();
-process.stdout.write(JSON.stringify({ name, cid, humanProfile }));`;
+const { name, principalCid, address, humanProfile } = await response.json();
+process.stdout.write(JSON.stringify({ name, principalCid, address, humanProfile }));`;
   return JSON.parse(execFileSync('docker', ['exec', `${record.project}-messenger-1`, 'node', '--input-type=module', '-e', script], { encoding: 'utf8' }));
 }
 /** The daemon's own identity list, read through the installed installer. */
@@ -59,10 +59,11 @@ try {
   const stored = messengerIdentity(record);
   console.log('Messenger identity after fresh installation:', JSON.stringify(stored));
   assert.deepEqual({ name: stored.humanProfile?.name, surname: stored.humanProfile?.surname }, { name: 'Ada', surname: 'Lovelace' });
-  assert.match(String(stored.cid), /^[0-9A-Fa-f]{64}$/);
+  assert.match(String(stored.principalCid), /^[0-9A-Fa-f]{64}$/);
+  assert.equal(stored.address, `messenger@${stored.principalCid}`, 'Messenger reports its full identity address');
   // Messenger runs as the `messenger` identity (actor type application) of the default principal; no root exists.
   const listed = await identities(record);
-  assert.ok(listed.some(row => row.name === 'messenger' && row.type === 'application' && row.principal === 'default' && row.principalCid === stored.cid), 'Messenger identity is in the default principal');
+  assert.ok(listed.some(row => row.name === 'messenger' && row.type === 'application' && row.principal === 'default' && row.principalCid?.toLowerCase() === stored.principalCid.toLowerCase()), 'Messenger identity is in the default principal');
   // Supplied profile values are used without being echoed back.
   assert.doesNotMatch(first, /Ada Lovelace/);
   assert.doesNotMatch(first, /Human identity/); assert.match(first, /Your Messenger identity is ready\./);
@@ -72,7 +73,7 @@ try {
   assert.doesNotMatch(again, /Messenger Name and Surname initialized\./);
   assert.equal(readRecord().instanceId, record.instanceId, 'repeat retains the installation');
   const retained = messengerIdentity(readRecord());
-  assert.equal(retained.cid, stored.cid, 'repeat retains the same identity');
+  assert.equal(retained.address, stored.address, 'repeat retains the same identity');
   assert.match(again, /Retained your Messenger identity\./); assert.doesNotMatch(again, /Creating your Messenger identity/);
   assert.equal(readRecord().messengerIdentity, 'messenger'); assert.equal(retained.name, 'messenger');
   assert.deepEqual(retained.humanProfile, stored.humanProfile, 'repeat retains the stored profile');
@@ -82,9 +83,9 @@ try {
   process.stdout.write(check.stdout); process.stderr.write(check.stderr);
   assert.notEqual(check.status, 0, 'prerequisite check fails on a host without the tunnel prerequisites');
   assert.match(check.stdout + check.stderr, /Nothing was changed and this host was not bound\./);
-  const admitted = await verifyOwnerAdmission({ env, prefix, root, expectedCid: retained.cid });
+  const admitted = await verifyOwnerAdmission({ env, prefix, root, expectedAddress: retained.address });
   // The admitted identity is still the installation's choice afterwards.
-  assert.equal(messengerIdentity(readRecord()).cid, retained.cid);
+  assert.equal(messengerIdentity(readRecord()).address, retained.address);
   console.log('Owner admission:', JSON.stringify(admitted));
   failed = false;
   console.log('HUMAN_SETUP_E2E_PASS: packed installer, real Docker gateway stack, Messenger stores the requested Name and Surname, identity and profile retained on repeat, installed Fleet offers setup-tunnel and its prerequisite check refuses an unprepared host, a room created by the installed Fleet seats that Messenger identity as its only active Owner. No tunnel, device link, task or browser exercised.');
