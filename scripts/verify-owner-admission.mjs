@@ -96,15 +96,30 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
   assert.equal(duplicates.length, 0); assert.equal(stored?.room_id, roomId);
   assert.equal(stored.state, 'active', 'the room is active once its Owner is seated');
 
-  // The person's Messenger now holds the room as a contact, under the room's own name.
-  let contact;
-  for (let attempt = 0; attempt < 60 && !contact; attempt++) {
-    // The room identity may be reported as a full address or as its principal CID.
-    contact = (await messenger('contacts')).contacts.find(entry => same(entry.address, room.room_identity_cid) || same(entry.principalCid, room.room_identity_cid));
-    if (!contact) await wait(1000);
+  // The person's Messenger can reach the room's identity. Identities of one principal talk directly,
+  // without contacts. So a room hosted on Messenger's own principal must be one of that principal's
+  // identities. A room on another principal must be one of Messenger's contacts, under the room's name.
+  const roomAddress = ADDRESS.exec(String(room.room_identity_cid));
+  assert.ok(roomAddress, `the room identity is a full identity address (${room.room_identity_cid})`);
+  if (same(roomAddress[2], identity.principalCid)) {
+    let sibling;
+    for (let attempt = 0; attempt < 60 && !sibling; attempt++) {
+      const listed = await messenger('identities');
+      const rows = Array.isArray(listed) ? listed : listed.identities ?? [];
+      sibling = rows.find(row => row.name === roomAddress[1] && same(row.principalCid, identity.principalCid));
+      if (!sibling) await wait(1000);
+    }
+    assert.ok(sibling, 'the room identity is an identity of the Messenger principal');
+    console.log('Room identity on the Messenger principal:', JSON.stringify({ name: sibling.name, type: sibling.type, principal: sibling.principal }));
+  } else {
+    let contact;
+    for (let attempt = 0; attempt < 60 && !contact; attempt++) {
+      contact = (await messenger('contacts')).contacts.find(entry => same(entry.address, room.room_identity_cid));
+      if (!contact) await wait(1000);
+    }
+    assert.ok(contact, 'the room appears among the Messenger contacts of the admitted identity');
+    assert.equal(contact.name, `ours-cowork:${name}`);
   }
-  assert.ok(contact, 'the room appears among the Messenger contacts of the admitted identity');
-  assert.equal(contact.name, `ours-cowork:${name}`);
 
   // The check is real: with another identity of the same principal written as Owner, the same invitation is
   // refused for that reason, and the room Fleet keeps for it has no Owner and never becomes active.
