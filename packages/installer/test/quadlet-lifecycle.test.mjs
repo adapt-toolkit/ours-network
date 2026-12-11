@@ -55,7 +55,7 @@ test('resuming a pending reset leaves an ineligible Quadlet consumer suspended a
  try {
    // No eligible service was running; maintenance must only release daemon's suspension.
    const record={root,services:['daemon','messenger'],mode:'docker',containerOrchestrator:'quadlet',
-     daemonResetRecovery:{version:1,phase:'pending',originalRootCid:'prior',bindings:{messenger:null}}};
+     daemonResetRecovery:{version:1,phase:'pending',originalPrincipalCid:'prior',bindings:{messenger:null}}};
    const file=join(root,'quadlet','intent.json');
    mkdirSync(join(root,'quadlet'),{mode:0o700});
    writeFileSync(file,JSON.stringify({desired:['messenger'],suspended:record.services,resumeRunning:['messenger']}),{mode:0o600});

@@ -30,7 +30,7 @@ import { enableGateway } from './gateway-transition.mjs';
 
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseNetworkArgs, validateHostProfile, parseInstallArgs, resolveTarget, resolveProfileSelection, profileEnv, InstallUsageError } from './target.mjs';
-import { NOTIFICATIONS_PRODUCER_FILE } from './server-onboarding.mjs';
+import { DEFAULT_MESSENGER_IDENTITY, NOTIFICATIONS_PRODUCER_FILE } from './server-onboarding.mjs';
 import { clientPackageNames, selectSourcePackages, validateInstallation, refuseOldLayout, MIGRATE_FROM_UNSUPPORTED, SERVER_SERVICES, planDaemonConfig, planServiceInstall, serviceInstallCommand } from './plan.mjs';
 import {
   COMPONENTS,
@@ -808,53 +808,6 @@ export function runPreflight(effects) {
 }
 
 /**
- * The human identity: `ours identity create-root`.
- *
- * It needs the operator CLI and a reachable daemon. Already-exists is a friendly keep, never an error, and
- * an unreachable daemon gets the exact retry command rather than "ask your agent
- * later"; the hand-off's identity step is the fallback for both failures.
- */
-export async function runIdentityPhase(args, effects, { target, mcpReady }) {
-  effects.out(heading('Your human identity'));
-  if (!mcpReady) {
-    effects.out(info('this needs the MCP server, which this run did not install — re-run ours-install to add both.'));
-    return { key: 'identity', label: 'Human identity', state: 'skipped', note: 'no MCP server' };
-  }
-  effects.out(info('This is you — the human. Your agents act on your behalf, and it lets you message'));
-  effects.out(info('people. (Internally this is your ours root; you just give it a name.)'));
-
-  const fallback = effects.username();
-  const name = (args.assumeYes
-    ? fallback
-    : String(await effects.askLine(`What name should others see?  [${fallback}]: `, fallback) || fallback)).trim() || fallback;
-
-  const env = daemonEnv(target.stateDir, target.port);
-  if (args.dryRun) {
-    effects.out(info(wouldPrefix(`ours identity create-root --name "${name}"`)));
-    return { key: 'identity', label: 'Human identity', state: 'installed', note: name };
-  }
-  try {
-    await effects.run('ours', ['identity', 'create-root', '--name', name, '--json'], { env });
-    effects.out(ok(`Your human identity "${name}" is created.`));
-    return { key: 'identity', label: 'Human identity', state: 'installed', note: name };
-  } catch (error) {
-    const text = reason(error);
-    if (/already exists/.test(text)) {
-      effects.out(ok('You already have a human identity — keeping it.'));
-      return { key: 'identity', label: 'Human identity', state: 'current', note: 'existing identity kept' };
-    }
-    if (/not running|not reachable|ECONNREFUSED|connect/i.test(text)) {
-      effects.out(warn("The daemon isn't reachable yet — couldn't create your human identity."));
-      effects.out(info(`Fix: run 'ours-daemon start --config ${env.OURS_CONFIG}', then 'ours identity create-root --config ${env.OURS_CONFIG} --name "${name}"'.`));
-      return { key: 'identity', label: 'Human identity', state: 'failed', note: 'daemon not reachable' };
-    }
-    effects.out(warn(`Couldn't create your human identity: ${text.split('\n')[0]}`));
-    effects.out(info(`Retry any time: 'ours identity create-root --config ${env.OURS_CONFIG} --name "${name}"'.`));
-    return { key: 'identity', label: 'Human identity', state: 'failed', note: 'create-root failed' };
-  }
-}
-
-/**
  * Install harness plugins after the daemon and components are ready.
  *
  * Two things this phase must never do, both inherited rules rather than new
@@ -1353,7 +1306,6 @@ export async function endScreen(args, effects, { summary, target, isDefaultState
   }
 
   const { text, empty } = buildHandoffPromptV3({
-    identity: !has('identity'),
     fleet: has('fleet'),
     telegram: has('tg'),
     stateDir: target.stateDir,
@@ -1381,13 +1333,13 @@ export async function endScreen(args, effects, { summary, target, isDefaultState
  *
  * The order is not arbitrary and is the one thing here worth reading twice:
  *
- *   daemon → components → identity → harness plugins → ours-fleet → voice
+ *   daemon → components → harness plugins → ours-fleet → voice
  *
  * The daemon comes first because everything else attaches to one. The COMPONENTS
- * come second because `ours-mcp` is what the identity step and the voice step
- * both invoke, and under v3 it is a component rather than the daemon — so
+ * come second because `ours-mcp` is what the voice step invokes, and under v3
+ * it is a component rather than the daemon — so
  * anything that shells out to it has to wait for this phase, which is exactly
- * why v2's placement of those two steps could not simply be carried across.
+ * why v2's placement of that step could not simply be carried across.
  *
  * Every refusal in this specification applies unchanged in non-interactive mode
  * and exits 2 without writing anything — OURS_ASSUME_YES suppresses questions,
@@ -1442,7 +1394,7 @@ export async function runInstall(argv, effects) {
   effects.out(banner());
   effects.out(heading(`ours: target ${args.stateDir}${args.portExplicit ? `, port ${args.port}` : ''}`));
   if (args.dryRun) effects.out(info('dry-run: nothing will be installed or changed'));
-  effects.out(progress(1, 8, 'Check the host', 'Verify the platform and Node.js before changing anything.'));
+  effects.out(progress(1, 7, 'Check the host', 'Verify the platform and Node.js before changing anything.'));
 
   // An unsupported platform is not a refusal of an incoherent selection, it is a
   // machine this cannot run on. v2 exited 0 there and so does this, so a script
@@ -1492,11 +1444,11 @@ export async function runInstall(argv, effects) {
 
   // Which daemon, before anything is decided about it. Only args.stateDir can
   // change here; every refusal downstream is unaffected.
-  effects.out(progress(2, 8, 'Choose one daemon', 'Reuse the only detected daemon or create one coherent shared target.'));
+  effects.out(progress(2, 7, 'Choose one daemon', 'Reuse the only detected daemon or create one coherent shared target.'));
   const selection = await runSelectionPhase(args, effects);
   if (selection.action === 'refuse') return EXIT_REFUSED;
 
-  effects.out(progress(3, 8, 'Prepare the shared daemon', 'Install the CLI, write config, start it, and enable boot persistence.'));
+  effects.out(progress(3, 7, 'Prepare the shared daemon', 'Install the CLI, write config, start it, and enable boot persistence.'));
   const daemon = await runDaemonPhase(args, effects, exactSuite);
   if (daemon.refused) return EXIT_REFUSED;
   const target = daemon.target;
@@ -1519,7 +1471,7 @@ export async function runInstall(argv, effects) {
     });
   }
 
-  effects.out(progress(4, 8, 'Install the complete stack', 'Attach MCP, Telegram, and cowork to the same daemon; run both shims as durable services.'));
+  effects.out(progress(4, 7, 'Install the complete stack', 'Attach MCP, Telegram, and cowork to the same daemon; run both shims as durable services.'));
   const components = await runComponentPhase(args, effects, target, exactSuite);
   for (const component of COMPONENTS) {
     const state = components.installed.includes(component.key) ? 'installed'
@@ -1536,11 +1488,9 @@ export async function runInstall(argv, effects) {
   }
   const mcpReady = components.installed.includes('mcp');
 
-  effects.out(progress(5, 8, 'Create the Human identity', 'Create the daemon root identity once, or keep the existing one.'));
-  summary.push(await runIdentityPhase(args, effects, { target, mcpReady }));
-  effects.out(progress(6, 8, 'Wire detected harnesses', 'Install the ours plugin into each safe Claude Code, Codex, or Hermes installation.'));
+  effects.out(progress(5, 7, 'Wire detected harnesses', 'Install the ours plugin into each safe Claude Code, Codex, or Hermes installation.'));
   summary.push(...await runHarnessPhase(args, effects, { target, isDefaultStateDir, exactSuite }));
-  effects.out(progress(7, 8, 'Configure the fleet', 'Install Fleet and run its native configuration wizard; roles remain stopped.'));
+  effects.out(progress(6, 7, 'Configure the fleet', 'Install Fleet and run its native configuration wizard; roles remain stopped.'));
   summary.push(await runFleetPhase(args, effects, { target, isDefaultStateDir }));
   summary.push(await runVoicePhase(args, effects, { target, mcpReady }));
 
@@ -1551,7 +1501,7 @@ export async function runInstall(argv, effects) {
   for (const failure of components.failed) {
     effects.out(warn(`${failure.key} did not install: ${failure.reason}`));
   }
-  effects.out(progress(8, 8, 'Finish', 'Summarize what is running, what is stopped, and the exact next commands.'));
+  effects.out(progress(7, 7, 'Finish', 'Summarize what is running, what is stopped, and the exact next commands.'));
   await endScreen(args, effects, { summary, target, isDefaultStateDir, brokerUrl: args.brokerUrl });
   return EXIT_OK;
 }
@@ -1614,8 +1564,7 @@ async function executeServerCommand(args, effects) {
     throw new Error(`Server build activation is incomplete; repeat server ${record.buildTransition.operation} before other mutations`);
   }
   const showInstallProgress = args.operation === 'install';
-  const installStageCount = (existing ? 7 : 9) + (args.identityName ? 2 : 0)
-    + (args.identityName && args.name && args.surname && (!existing || [undefined, null, args.identityName, `${args.name} ${args.surname}`].includes(record.messengerIdentity)) ? 1 : 0);
+  const installStageCount = (existing ? 7 : 9) + (record.services.includes('messenger') ? 2 : 0);
   let completedInstallStages = 0;
   const installStage = async (label, explanation, action) => {
     if (!showInstallProgress) return action();
@@ -1638,7 +1587,7 @@ async function executeServerCommand(args, effects) {
   }
   if (!existing && args.sources) record.sourcePolicyHash = effects.sourcePolicyHash(args.sources);
   await installStage('Prerequisite checks', record.mode === 'docker' ? record.containerEngine === 'podman' ? (record.containerOrchestrator === 'quadlet' ? 'Check rootless Podman, Compose provider and Quadlet user generator.' : 'Check rootless Podman and Compose provider.') : 'Check Docker Engine and Docker Compose.' : 'Check native tools and the user service manager.', () => effects.serverPreflight(record, args.operation, {
-    existing, sourcePath: args.sources ?? record.sourcesPath, sourceManifest: args.resolvedSources, identityName: args.identityName, explicitPorts: args.explicitPorts,
+    existing, sourcePath: args.sources ?? record.sourcesPath, sourceManifest: args.resolvedSources, explicitPorts: args.explicitPorts,
   }));
   if (record.daemonResetRecovery?.verified && ['start','restart'].includes(args.operation)) {
     await effects.checkResetLifecycle(record);
@@ -1656,20 +1605,12 @@ async function executeServerCommand(args, effects) {
     await installStage('Credential initialization', 'Initialize or retain the installation credentials.', () => effects.serverAccess(record, 'access-init', { migrate: !!args.migrate }));
     await installStage('Credential delivery', 'Prepare access for the selected services.', () => effects.serverAccess(record, 'access-issue'));
     await installStage('Build verification', 'Record the installed runtime and selected package versions.', () => effects.recordInstallationBuild(record));
-    if (args.identityName) {
+    if (record.services.includes('messenger')) {
       await installStage('Daemon startup', 'Start the daemon and restore its retained identities.', () => effects.serverLifecycle(record, 'start', ['daemon']));
-      const identity = await installStage('Human identity', 'Keep the existing Human identity, or create it on a fresh daemon.', () => effects.serverEnsureIdentity(record, args.identityName));
-      // Messenger runs as the person's own identity under the Human identity when Name and Surname are known.
-      // An installation whose Messenger already runs as some other identity under it keeps that identity.
-      const person = args.name && args.surname ? `${args.name} ${args.surname}` : undefined;
-      const selected = existing ? record.messengerIdentity : undefined;
-      if (person && (!selected || selected === identity.name || selected === person)) {
-        const own = await installStage('Messenger identity', 'Keep or create your own identity under the Human identity; Messenger runs as it.', () => effects.serverEnsureMessengerIdentity(record, person));
-        record.messengerIdentity = own.name;
-      } else if (selected && selected !== identity.name
-          && (await effects.serverListIdentities(record)).some(row => row.name === selected && row.kind === 'role' && row.temp === null)) {
-        record.messengerIdentity = selected;
-      } else record.messengerIdentity = identity.name;
+      // Messenger runs as one identity of the daemon's default principal. A retained selection is kept.
+      const name = record.messengerIdentity ?? DEFAULT_MESSENGER_IDENTITY;
+      const own = await installStage('Messenger identity', 'Keep or create the identity Messenger runs as.', () => effects.serverEnsureMessengerIdentity(record, name));
+      record.messengerIdentity = own.name;
       effects.writeJson(recordPath, JSON.stringify(record, null, 2) + '\n');
       await installStage('Application startup', 'Start the selected applications and check readiness.', () => effects.serverLifecycle(record, 'start', record.services.filter(name => name !== 'daemon')));
     } else {
@@ -1712,7 +1653,7 @@ async function executeServerCommand(args, effects) {
       ...(record.buildTransition ? { buildTransition: record.buildTransition.phase } : {}),
       ...(record.daemonResetRecovery ? {daemonResetRecovery:{
         phase:record.daemonResetRecovery.phase, backupLabel:record.daemonResetRecovery.backupLabel,
-        originalRootCid:record.daemonResetRecovery.originalRootCid, registeredRootCid:record.daemonResetRecovery.registration?.cid,
+        originalPrincipalCid:record.daemonResetRecovery.originalPrincipalCid, confirmedPrincipalCid:record.daemonResetRecovery.confirmedPrincipalCid,
         blocked:resetEligibility(record).blocked,
         ...(['prepared','fenced'].includes(record.daemonResetRecovery.phase)
           ? {restoreOriginal:['server','restore','daemon','LABEL','--state-dir',record.root]} : {}),
@@ -1804,7 +1745,7 @@ export async function runClientCommand(command, effects) {
       effects.out(warn(`Terminal session setup could not finish because these integrations are incomplete: ${incomplete.join(', ')}. Existing sharing settings were retained; finish those integrations, then re-run the same setup command.`));
     if (!incomplete.length && integrations.some(name => ['codex', 'claude-code'].includes(name))) {
       phase = 'Configure terminal session sharing';
-      await setupNativeSessions(command, effects, { fleetBin: exactSuite.fleetBin, cliBin: exactSuite.cliBin, configPath: imported.configPath, integrations });
+      await setupNativeSessions(command, effects, { fleetBin: exactSuite.fleetBin, configPath: imported.configPath, integrations });
     }
     if (effects.env.OURS_CONFIG && resolve(effects.env.OURS_CONFIG) !== imported.configPath)
       effects.out(warn('This shell has an explicit OURS_CONFIG override. Unset it for new clients to use the saved default; installer did not edit your shell.'));

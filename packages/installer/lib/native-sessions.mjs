@@ -63,24 +63,10 @@ export async function staleNativeMarketplaces(effects, contrib) {
   return { name, stale };
 }
 
-// Called after a complete client installation. Resolve the Human from the same
-// installed profile; users never need to find or enter an internal CID.
-export async function setupNativeSessions(command, effects, { fleetBin, cliBin, configPath, integrations }) {
+// Called after a complete client installation, with the same installed profile.
+export async function setupNativeSessions(command, effects, { fleetBin, configPath, integrations }) {
   const selected = integrations.filter(name => name === 'claude-code' || name === 'codex');
   if (!selected.length) return { state: 'skipped' };
-  let identities;
-  try {
-    const result = await effects.run(cliBin, ['identity', 'list', '--json'], { env: { OURS_CONFIG: configPath } });
-    if (result.code !== undefined && result.code !== 0) throw new Error('identity lookup failed');
-    identities = JSON.parse(result.stdout);
-  } catch (error) {
-    throw new Error(`Cannot read the Human identity for terminal sessions from ${configPath}: ${installerFailure(error)}. Check the saved workspace connection and complete workspace setup, then run the installer again.`);
-  }
-  if (!Array.isArray(identities)) throw new Error('The saved workspace returned an invalid identity list. Check the workspace connection, then run the installer again.');
-  const roots = identities.filter(row => row?.kind === 'root');
-  if (roots.length !== 1 || typeof roots[0].cid !== 'string' || !/^[0-9a-f]{64}$/i.test(roots[0].cid))
-    throw new Error(`Terminal sessions require one Human identity in the saved workspace; found ${roots.length}. Complete Human identity setup for this workspace, then run the installer again.`);
-  const humanCid = roots[0].cid;
   const fleetEntry = effects.realpath(fleetBin);
   if (!fleetEntry || !isAbsolute(fleetEntry)) throw new Error('Cannot locate the installed Fleet executable for native session setup.');
   const env = { OURS_CONFIG: configPath };
@@ -113,9 +99,8 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
   }
   // Preflight both registrations before granting participation or changing either config.
   const installMcp = prepareNativeMcp(effects, { selected: [...(claude ? ['claude'] : []), ...(codex ? ['codex'] : [])], fleetEntry, configPath });
-  // Fleet validates the selected root through the existing daemon. It owns the
-  // participation grant; the installer does not create an identity.
-  await cli(['participation', 'enable', '--human-cid', humanCid, '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
+  // Fleet owns the participation grant through the existing daemon; the installer does not create an identity.
+  await cli(['participation', 'enable', '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
   try {
   if (claude) {
     // Removing a marketplace also uninstalls its plugin; the install below adds both back from this release.

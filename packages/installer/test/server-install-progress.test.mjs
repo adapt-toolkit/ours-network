@@ -19,7 +19,7 @@ function fixture(mode, failAt) {
     out: text => events.push({ type: 'out', text: String(text).replace(/\x1b\[[0-9;]*m/g, '') }),
     withInstallationLock: async (_root, action) => action(),
     readJson: () => null,
-    newInstallation: (root, selectedMode) => ({ schema: 2, root, mode: selectedMode, sourcesPath: `${root}/sources.json` }),
+    newInstallation: (root, selectedMode) => ({ schema: 2, root, mode: selectedMode, services: ['daemon'], sourcesPath: `${root}/sources.json` }),
     packagedSourcePolicy: () => sources,
     resolveSourcePolicy: async () => { await stage(labels[0]); return sources; },
     serverPreflight: async () => stage(labels[1]),

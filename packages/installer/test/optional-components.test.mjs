@@ -9,7 +9,7 @@ import { retainOptionalComponents, selectedOptionalComponents } from '../lib/opt
 import { runSetup } from '../lib/setup.mjs';
 const root='/home/u/ours';
 const record=()=>({schema:2,root,mode:'docker',project:'ours-workspace',projectNaming:1,instanceId:'11111111-1111-1111-1111-111111111111',workDir:root+'/runtime',sourcesPath:root+'/sources.json',configPath:root+'/storage/state/daemon/config.json',services:['daemon','telegram','cowork','messenger','gateway'],gateway:{version:1},port:3050,coworkPort:3052,messengerPort:8420});
-const args=['server','--mode=docker','--state-dir='+root,'--identity-name=Human'];
+const args=['server','--mode=docker','--state-dir='+root];
 test('setup accepts only explicit valid server optional components',()=>{
  assert.deepEqual(parseSetupArgs([...args,'--optional-components=none']).optionalComponents,[]);
  assert.deepEqual(parseSetupArgs([...args,'--optional-components=telegram']).optionalComponents,['telegram']);
@@ -93,7 +93,7 @@ test('installer asks optional selection in the fresh wizard and respects both an
   const questions=[];
   const effects={home:'/home/u',interactive:true,readJson:()=>null,out:()=>{},select:async(_q,_c,d)=>d,ask:async()=>true,
     multiselect:async(q,choices,defaults)=>{questions.push(q);assert.deepEqual(defaults,[]);assert.equal(choices[0].value,'telegram');return selected;}};
-  const options=await collectSetupOptions(effects,{scope:'server',mode:'docker',stateDir:root,identityName:'Human'});
+  const options=await collectSetupOptions(effects,{scope:'server',mode:'docker',stateDir:root,name:'Ada',surname:'Lovelace'});
   assert.deepEqual(options.optionalComponents,selected);assert.equal(questions.length,1);
  }
 });

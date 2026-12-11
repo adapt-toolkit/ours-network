@@ -5,7 +5,12 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServerOnboarding, retainedCredentialRefused } from '../lib/server-onboarding.mjs';
 
-const rootRow = { name: 'Existing Human', cid: 'existing-cid', kind: 'root', temp: null, session: 'other-live' };
+const P = 'p'.repeat(64);
+// listIdentities rows of a daemon with principal identities.
+const row = (name, over = {}) => ({ name, displayName: name, type: 'application', principal: 'default', principalCid: P, exposed: false, temporary: false, ...over });
+const messenger = row('messenger');
+const created = (over = {}) => ({ info: { name: messenger.name, type: 'application', principal: 'default', principalCid: P, ...over } });
+
 function fixture(t, rows = [[]]) {
   const root = mkdtempSync(join(tmpdir(), 'ours-server-onboarding-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -23,146 +28,128 @@ function fixture(t, rows = [[]]) {
   };
   return { root, record, calls, messages, effects, deps, helper: () => createServerOnboarding(effects, deps) };
 }
-test('existing root is retained without binding, renaming or creation', async t => {
-  const f = fixture(t, [[rootRow, { name: 'Role', cid: 'role-cid', kind: 'role' }]]);
-  assert.deepEqual(await f.helper().serverEnsureIdentity(f.record, 'Requested Human'), { name: rootRow.name, cid: rootRow.cid, created: false });
+test('an existing permanent identity of the default principal is the Messenger identity, without creation', async t => {
+  const f = fixture(t, [[messenger, row('planner', { type: 'agent' })]]);
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, created: false });
   assert.equal(f.calls.length, 1); assert.equal(JSON.parse(f.calls[0].args.at(-1)).operation, 'list');
-  assert.match(f.messages.join('\n'), /2/);
+  assert.match(f.messages.join('\n'), /Retained your Messenger identity/);
 });
-test('fresh native server uses supported create-root arguments and rereads root', async t => {
-  const created = { ...rootRow, name: 'New Human', cid: 'new-cid', session: null };
-  const f = fixture(t, [[], { info: { name: created.name, cid: created.cid }, hierarchy: 'root' }, [created]]);
-  assert.deepEqual(await f.helper().serverEnsureIdentity(f.record, created.name), { name: created.name, cid: created.cid, created: true });
+test('an existing identity of any actor type is retained as it is; the type is never changed', async t => {
+  const f = fixture(t, [[row('Ada Lovelace', { type: 'human' })]]);
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'Ada Lovelace'), { name: 'Ada Lovelace', cid: P, created: false });
+  assert.equal(f.calls.length, 1);
+});
+test('a missing Messenger identity is created as an application in the default principal and reread', async t => {
+  const f = fixture(t, [[], created(), [messenger]]);
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, created: true });
   const call = f.calls[1];
   assert.equal(call.command, process.execPath);
   assert.deepEqual(call.args.slice(0, 2), ['--input-type=module', '-e']);
   const selection = JSON.parse(call.args.at(-1));
-  assert.equal(selection.operation, 'create-root'); assert.equal(selection.name, 'New Human');
-  // Supplied names are not echoed; the status still reports the result.
-  assert.ok(!f.messages.some(line => line.includes('New Human'))); assert.match(f.messages.join('\n'), /Your Human identity is ready/);
+  assert.deepEqual([selection.operation, selection.name, selection.type, selection.principal], ['create', 'messenger', 'application', undefined]);
+  assert.match(f.messages.join('\n'), /Your Messenger identity is ready/);
   assert.equal(selection.endpoint, 'http://127.0.0.1:3050');
   assert.equal(selection.instanceId, f.record.instanceId);
   assert.equal(selection.credentialPath, join(f.root, 'storage/state/daemon/daemon-token'));
   assert.equal(selection.anchor, join(f.record.workDir, 'package.json'));
   assert.equal(selection.leaseToken, undefined); assert.match(call.args[2], /leaseToken: randomUUID\(\)/);
-  assert.equal(call.options.sensitive,true);
-  assert.match(call.args[2], /skipIfRootExists: true/);
+  assert.equal(call.options.sensitive, true);
+  assert.match(call.args[2], /createIdentity\(\{ name: selection.name, type: selection.type, bio: '' \}\)/);
+  assert.doesNotMatch(call.args[2], /createRootIdentity|skipIfRootExists|exposeLocal|localAutoAccept|chooseIdentity/);
   assert.match(call.args[2], /releaseLease/); assert.match(call.args[2], /env: \{\}/);
-  assert.equal(call.args.includes('--force'), false);
   assert.equal(call.options.env.OURS_DAEMON_ID, f.record.instanceId);
+  assert.equal(JSON.parse(f.calls[2].args.at(-1)).operation, 'list');
 });
 test('Docker identity operations execute inside the running daemon container', async t => {
-  const f = fixture(t, [[rootRow]]); f.record.mode = 'docker';
-  await f.helper().serverEnsureIdentity(f.record, 'Human');
+  const f = fixture(t, [[messenger]]); f.record.mode = 'docker';
+  await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger');
   assert.deepEqual(f.calls[0].args.slice(0, 5), ['exec', '-T', 'daemon', 'node', '--input-type=module']);
   const selection = JSON.parse(f.calls[0].args.at(-1));
   assert.equal(selection.endpoint, 'http://127.0.0.1:3050');
   assert.equal(selection.credentialPath, '/var/lib/ours/daemon-token');
   assert.equal(selection.instanceId, f.record.instanceId);
   assert.equal(selection.anchor, '/opt/ours/package.json');
-
 });
-for (const name of ['', '../Human', 'contact-book', 'root.json', 'e\u0301', 'a'.repeat(65)]) test('invalid identity fails before owner effects: ' + JSON.stringify(name), async t => {
-  const f = fixture(t); await assert.rejects(f.helper().serverEnsureIdentity(f.record, name), /identity name/i); assert.equal(f.calls.length, 0);
+for (const name of ['', '../Ada', 'contact-book', 'root.json', 'e\u0301', 'a'.repeat(65)]) test('invalid Messenger identity name fails before owner effects: ' + JSON.stringify(name), async t => {
+  const f = fixture(t); await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, name), /identity name/i); assert.equal(f.calls.length, 0);
 });
-test('root creation failure is retained only if another root is now visible', async t => {
-  const f = fixture(t); let n = 0;
-  f.effects.run = async () => { n++; if (n === 2) throw Object.assign(Error('root already created'), { code: 'ROOT_EXISTS' }); return { stdout: JSON.stringify(n === 1 ? [] : [rootRow]) }; };
-  assert.deepEqual(await f.helper().serverEnsureIdentity(f.record, 'Human'), { name: rootRow.name, cid: rootRow.cid, created: false });
-});
-test('malformed list never triggers identity creation', async t => {
-  const f = fixture(t, [{ identities: [] }]); await assert.rejects(f.helper().serverEnsureIdentity(f.record, 'Human'), /identity list/i); assert.equal(f.calls.length, 1);
-});
-test('name collision with a non-root identity fails without mutating it', async t => {
-  const f = fixture(t, [[{ name: 'Human', cid: 'role-cid', kind: 'role' }]]);
-  await assert.rejects(f.helper().serverEnsureIdentity(f.record, 'Human'), /already exists/i); assert.equal(f.calls.length, 1);
-});
-const own = { name: 'Ada Lovelace', cid: 'own-cid', kind: 'role', temp: null, session: null };
-// What the daemon describes for the identity while it is bound: a permanent role of the retained root.
-const described = (over = {}) => ({ current: { name: own.name, cid: own.cid, temporary: false, isRoot: false, described: true, roleId: 'role-1', rootCid: rootRow.cid.toUpperCase(), rootName: rootRow.name, ...over } });
-const createdAs = (over = {}) => ({ created: { info: { name: own.name, cid: own.cid }, hierarchy: 'role', underRoot: rootRow.name, ...over }, ...described() });
-test('an existing permanent identity of that name, described by the daemon under the retained root, is the Messenger identity', async t => {
-  const f = fixture(t, [[rootRow, own, { name: 'Role', cid: 'role-cid', kind: 'role', temp: null }], described()]);
-  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, own.name), { name: own.name, cid: own.cid, created: false });
-  assert.deepEqual(f.calls.map(call => JSON.parse(call.args.at(-1)).operation), ['list', 'describe-role']);
-  assert.match(f.calls[1].args[2], /chooseIdentity\(\{ name: selection\.name, force: false \}\)/); assert.match(f.calls[1].args[2], /releaseLease/);
-});
-for (const [label, over] of [['another root', { rootCid: 'other-root' }], ['no described root', { rootCid: '' }], ['not described', { described: false }], ['no role', { roleId: '' }],
-  ['a temporary identity', { temporary: true }], ['the root itself', { isRoot: true }], ['another identity', { cid: 'someone-else' }], ['another name', { name: 'Someone Else' }]])
-  test('an existing identity of that name that the daemon describes as ' + label + ' is refused', async t => {
-    const f = fixture(t, [[rootRow, own], described(over)]);
-    await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, own.name), /already used by another identity/); assert.equal(f.calls.length, 2);
+for (const [label, taken] of [['a temporary identity', row('messenger', { temporary: true })], ['an identity of another principal', row('messenger', { principal: 'secure', principalCid: 'q'.repeat(64) })]])
+  test('a Messenger name used by ' + label + ' is refused without mutation', async t => {
+    const f = fixture(t, [[taken]]);
+    await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), /already used/); assert.equal(f.calls.length, 1);
   });
-test('a missing Messenger identity is created as a role under the retained root, described and reread', async t => {
-  const f = fixture(t, [[rootRow], createdAs(), [rootRow, own]]);
-  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, own.name), { name: own.name, cid: own.cid, created: true });
-  const selection = JSON.parse(f.calls[1].args.at(-1));
-  assert.equal(selection.operation, 'create-role'); assert.equal(selection.name, own.name);
-  assert.ok(!f.messages.some(line => line.includes(own.name))); assert.match(f.messages.join('\n'), /Your Messenger identity is ready/);
-  assert.match(f.calls[1].args[2], /createIdentity\(/); assert.match(f.calls[1].args[2], /currentIdentity\(\)/); assert.match(f.calls[1].args[2], /releaseLease/);
-  assert.equal(f.calls[1].options.sensitive, true); assert.equal(f.calls.length, 3);
-});
-for (const [label, taken] of [['the root', { ...rootRow, name: own.name }], ['a temporary identity', { ...own, temp: { state: 'other-live', ownerPid: 1 } }], ['a quarantined identity', { name: own.name, status: 'awaiting-root' }], ['an identity without a stated lifetime', { name: own.name, cid: own.cid, kind: 'role' }]])
-  test('a name held by ' + label + ' is refused without binding, creating or changing anything', async t => {
-    const f = fixture(t, [[...(taken.kind === 'root' ? [] : [rootRow]), taken]]);
-    await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, own.name), /already used by another identity/); assert.equal(f.calls.length, 1);
+for (const [label, rows] of [['an object', { identities: [] }], ['a root/role tree row', [{ name: 'Human', cid: P, kind: 'root', temp: null }]], ['a row without principal CID', [row('x', { principalCid: undefined })]], ['a row without lifetime', [row('x', { temporary: undefined })]]])
+  test('a malformed identity list never triggers identity creation: ' + label, async t => {
+    const f = fixture(t, [rows]); await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), /identity list/i); assert.equal(f.calls.length, 1);
   });
-test('no Messenger identity is created on a host without a Human identity', async t => {
-  const f = fixture(t, [[]]);
-  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, own.name), /requires the Human identity/); assert.equal(f.calls.length, 1);
+for (const [label, result, after] of [
+  ['the result names another principal CID', created({ principalCid: 'q'.repeat(64) }), [messenger]],
+  ['the result names another identity', created({ name: 'other' }), [messenger]],
+  ['the reread list lacks it', created(), []],
+  ['the reread list shows it temporary', created(), [row('messenger', { temporary: true })]],
+]) test('creation is not accepted when ' + label, async t => {
+  const f = fixture(t, [[], result, after]);
+  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), /without a usable identity/);
 });
-for (const [label, created, after] of [
-  ['became a root', createdAs({ hierarchy: 'root', underRoot: null }), [rootRow, own]],
-  ['was delegated under another root', createdAs({ underRoot: 'Someone Else' }), [rootRow, own]],
-  ['is another identity than the one reread', createdAs({ info: { name: own.name, cid: 'another-cid' } }), [rootRow, own]],
-  ['is described under another root', { ...createdAs(), ...described({ rootCid: 'other-root' }) }, [rootRow, own]],
-  ['left the root changed', createdAs(), [{ ...rootRow, cid: 'other-root' }, own]],
-  ['is not listed afterwards', createdAs(), [rootRow]],
-]) test('a creation that ' + label + ' is not accepted', async t => {
-  const f = fixture(t, [[rootRow], created, after]);
-  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, own.name), /without a usable identity/);
+test('a concurrent creator of the same name is accepted only when the reread list shows a usable identity', async t => {
+  const winner = fixture(t, [[], { onboardingError: 'NAME_TAKEN' }, [messenger]]);
+  assert.deepEqual(await winner.helper().serverEnsureMessengerIdentity(winner.record, 'messenger'), { name: 'messenger', cid: P, created: false });
+  const temporary = fixture(t, [[], { onboardingError: 'NAME_TAKEN' }, [row('messenger', { temporary: true })]]);
+  await assert.rejects(temporary.helper().serverEnsureMessengerIdentity(temporary.record, 'messenger'), /already used/);
+  const absent = fixture(t, [[], { onboardingError: 'NAME_TAKEN' }, []]);
+  await assert.rejects(absent.helper().serverEnsureMessengerIdentity(absent.record, 'messenger'), error => error.code === 'NAME_TAKEN');
 });
-for (const [label, after, description, expected] of [
-  ['a winner the daemon describes under the same root is used', [rootRow, own], described(), { name: own.name, cid: own.cid, created: false }],
-  ['a winner described under another root is refused', [rootRow, own], described({ rootCid: 'other-root' }), /already used by another identity/],
-  ['a temporary winner is refused', [rootRow, { ...own, temp: { state: 'other-live', ownerPid: 1 } }], undefined, /already used by another identity/],
-  ['a winner beside a changed root is refused', [{ ...rootRow, cid: 'other-root' }, own], undefined, /already used by another identity/],
-  ['no winner keeps the original failure', [rootRow], undefined, error => error.code === 'NAME_TAKEN'],
-]) test('concurrent creation of the Messenger identity: ' + label, async t => {
-  const f = fixture(t); let n = 0;
-  f.effects.run = async () => { n++; if (n === 2) throw Object.assign(Error('create failed'), { code: 'NAME_TAKEN' }); return { stdout: JSON.stringify(n === 1 ? [rootRow] : n === 3 ? after : description) }; };
-  const result = f.helper().serverEnsureMessengerIdentity(f.record, own.name);
-  if (expected instanceof RegExp || typeof expected === 'function') await assert.rejects(result, expected); else assert.deepEqual(await result, expected);
-  assert.equal(n, description ? 4 : 3);
+test('permission and lifecycle failures never trigger a reread or retry', async t => {
+  for (const code of ['UNAUTHORIZED', 'BINDING_REASSIGNED', 'INVALID_ACTOR_TYPE', 'LEASE_RELEASE_INCOMPLETE', 'OWNER_OPERATION_FAILED']) {
+    const f = fixture(t, [[], { onboardingError: code }]);
+    await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), error => error.code === code);
+    assert.equal(f.calls.length, 2);
+  }
 });
-for (const code of ['IDENTITY_IN_USE', 'PROVISION_FAILED', 'LEASE_RELEASE_INCOMPLETE', 'OWNER_OPERATION_FAILED'])
-  test('a creation failure that is not a name collision is reported and never adopts a visible identity: ' + code, async t => {
-    const f = fixture(t, [[rootRow], { onboardingError: code }, [rootRow, own], described()]);
-    await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, own.name), error => error.code === code);
-    assert.equal(f.calls.length, 2, 'nothing is listed or bound after the failure');
-  });
-test('an incomplete lease release after describing an existing identity is a failure, not a selection', async t => {
-  const f = fixture(t, [[rootRow, own], { onboardingError: 'LEASE_RELEASE_INCOMPLETE' }]);
-  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, own.name), error => error.code === 'LEASE_RELEASE_INCOMPLETE');
+test('the default principal CID is read from the principal list', async t => {
+  const f = fixture(t, [[{ name: 'secure', cid: 'q'.repeat(64), routable: true, identities: 1 }, { name: 'default', cid: P, routable: false, identities: 0 }]]);
+  assert.equal(await f.helper().serverDefaultPrincipal(f.record), P);
+  assert.equal(JSON.parse(f.calls[0].args.at(-1)).operation, 'principals');
+  assert.match(f.calls[0].args[2], /client\.listPrincipals\(\)/);
+  for (const rows of [[], [{ name: 'secure', cid: P }], [{ name: 'default', cid: P }, { name: 'default', cid: P }], [{ name: 'default' }], { principals: [] }]) {
+    const bad = fixture(t, [rows]);
+    await assert.rejects(bad.helper().serverDefaultPrincipal(bad.record), /principal list/);
+  }
+});
+test('explicit Messenger recovery verifies an existing permanent identity of the given principal without creation', async t => {
+  for (const [rows, expected] of [
+    [[messenger], { name: 'messenger', cid: P }],
+    [[row('messenger', { principalCid: 'q'.repeat(64) })], null],
+    [[row('messenger', { temporary: true })], null],
+    [[], null],
+  ]) {
+    const f = fixture(t, [rows]);
+    assert.deepEqual(await f.helper().serverVerifyMessengerIdentity(f.record, 'messenger', P), expected);
+    assert.ok(f.calls.every(c => JSON.parse(c.args.at(-1)).operation === 'list'));
+  }
+});
+test('ordinary setup refuses a pending reset before contacting the owner; explicit recovery may proceed', async t => {
+  const f = fixture(t, [[messenger]]);
+  f.record.daemonResetRecovery = { version: 1, phase: 'pending', originalPrincipalCid: P, bindings: {} };
+  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), /server recover/);
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger', { recover: true }), { name: 'messenger', cid: P, created: false });
 });
 test('the identity script releases its lease once, reports an incomplete release, and keeps the first failure', async t => {
-  const f = fixture(t, [[rootRow]]); await f.helper().serverListIdentities(f.record);
+  const f = fixture(t, [[messenger]]); await f.helper().serverListIdentities(f.record);
   const script = f.calls[0].args[2];
   // Run the script's own lease handling against stand-in clients; only the client import is replaced.
   const body = script.slice(script.indexOf('let output, released = false;')).replace('process.stdout.write(JSON.stringify(output));', 'return output;');
   const run = (client, selection) => new (Object.getPrototypeOf(async function () {}).constructor)('client', 'selection', body)(client, selection);
-  const client = over => { const calls = []; return { calls, listIdentities: async () => { calls.push('list'); return [rootRow]; }, releaseLease: async () => { calls.push('release'); return { released: 1, failed: 0 }; }, close: async () => { calls.push('close'); }, ...over(calls) }; };
+  const client = over => { const calls = []; return { calls, listIdentities: async () => { calls.push('list'); return [messenger]; }, releaseLease: async () => { calls.push('release'); return { released: 1, failed: 0 }; }, close: async () => { calls.push('close'); }, ...over(calls) }; };
   let c = client(() => ({}));
-  assert.deepEqual(await run(c, { operation: 'list' }), [rootRow]); assert.deepEqual(c.calls, ['list', 'release', 'close']);
+  assert.deepEqual(await run(c, { operation: 'list' }), [messenger]); assert.deepEqual(c.calls, ['list', 'release', 'close']);
   c = client(calls => ({ releaseLease: async () => { calls.push('release'); return { released: 0, failed: 1 }; } }));
   assert.deepEqual(await run(c, { operation: 'list' }), { onboardingError: 'LEASE_RELEASE_INCOMPLETE' }); assert.deepEqual(c.calls, ['list', 'release', 'close']);
   c = client(calls => ({ releaseLease: async () => { calls.push('release'); throw Object.assign(Error('refused'), { code: 'RELEASE_REFUSED' }); } }));
   assert.deepEqual(await run(c, { operation: 'list' }), { onboardingError: 'RELEASE_REFUSED' }); assert.deepEqual(c.calls, ['list', 'release', 'close']);
   c = client(calls => ({ listIdentities: async () => { calls.push('list'); throw Object.assign(Error('down'), { code: 'DAEMON_DOWN' }); }, releaseLease: async () => { calls.push('release'); throw Error('refused'); } }));
   assert.deepEqual(await run(c, { operation: 'list' }), { onboardingError: 'DAEMON_DOWN' }); assert.deepEqual(c.calls, ['list', 'release', 'close']);
-});
-for (const name of ['', '../Ada', 'a'.repeat(65)]) test('invalid Messenger identity name fails before owner effects: ' + JSON.stringify(name), async t => {
-  const f = fixture(t); await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, name), /identity name/i); assert.equal(f.calls.length, 0);
 });
 test('client handoff atomically publishes private profile and a separately issued credential', async t => {
   const f = fixture(t), settings = join(f.root, 'fleet.json'); writeFileSync(settings, '{}');
@@ -236,15 +223,7 @@ test('gateway handoff binds the Fleet notification producer credential to this s
   await assert.rejects(f.helper().prepareLocalClient(f.record, ['fleet']), /producer credential is invalid/);
 });
 
-test('permission and lifecycle failures never trigger root reread or retry', async t => {
-  for (const code of ['UNAUTHORIZED', 'BINDING_REASSIGNED', 'OWNER_OPERATION_FAILED']) {
-    const f=fixture(t,[[], {onboardingError:code}]);
-    await assert.rejects(f.helper().serverEnsureIdentity(f.record,'Human'), error=>error.code===code);
-    assert.equal(f.calls.length,2);
-  }
-});
-
-test('Messenger profile handoff preserves retained root and profile bytes through the executed helper', async t => {
+test('Messenger profile handoff preserves a retained profile byte for byte through the executed helper', async t => {
   const { createServer } = await import('node:http');
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
@@ -259,14 +238,14 @@ test('Messenger profile handoff preserves retained root and profile bytes throug
   const server=createServer((req,res)=>{
     calls.push(req.method+' '+req.url);assert.equal(req.headers['x-ours-api-token'],'fixture-token');
     assert.equal(req.method,'GET','existing profile must never be rewritten');assert.equal(req.url,'/api/identity');
-    res.setHeader('Content-Type','application/json');res.end(JSON.stringify({cid,name:'Existing Root',humanProfile:JSON.parse(readFileSync(profilePath,'utf8'))}));
+    res.setHeader('Content-Type','application/json');res.end(JSON.stringify({cid,name:'messenger',humanProfile:JSON.parse(readFileSync(profilePath,'utf8'))}));
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
   f.record.messengerPort=server.address().port;
   f.effects.run=async (command,args,options)=>{const result=await exec(command,args,{env:{...process.env,...options.env}});return {code:0,stdout:result.stdout};};
   await f.helper().serverEnsureHumanProfile(f.record,{name:'Requested',surname:'Replacement'});
   assert.deepEqual(calls,['GET /api/identity']);assert.equal(readFileSync(profilePath,'utf8'),original);
-  assert.equal(f.calls.length,0,'no daemon root identity operation, credential issuance or Compose mutation');
+  assert.equal(f.calls.length,0,'no daemon identity operation, credential issuance or Compose mutation');
 });
 
 test('Messenger profile handoff uses the gateway origin for a Docker gateway installation', async t => {
@@ -313,30 +292,3 @@ test('a rerun replaces a saved credential this server refuses, and keeps one it 
   assert.match(f.messages.join('\n'), /no longer accepted/);
 });
 
-test('same-name concurrent root is retained unless the creation result proves the listed CID', async t => {
-  for (const result of [{hierarchy:'role',info:rootRow}, {hierarchy:'root',info:{...rootRow,cid:'other'}}]) {
-    const f = fixture(t, [[], result, [rootRow]]);
-    assert.equal((await f.helper().serverEnsureIdentity(f.record,rootRow.name)).created,false);
-  }
-});
-
-test('explicit Messenger recovery selects an existing root or a proven permanent role without creation', async t=>{
-  for (const [name,replies,expected] of [
-    [rootRow.name, [[rootRow]], {name:rootRow.name,cid:rootRow.cid}],
-    [own.name, [[rootRow,own], described()], {name:own.name,cid:own.cid}],
-    [own.name, [[rootRow,own], described({rootCid:'different'})], null],
-    [own.name, [[rootRow]], null]
-  ]) {
-    const f=fixture(t,replies);
-    assert.deepEqual(await f.helper().serverVerifyMessengerIdentity(f.record,name,rootRow.cid),expected);
-    assert.ok(f.calls.every(c=>['list','describe-role'].includes(JSON.parse(c.args.at(-1)).operation)));
-  }
-});
-
-test('ordinary setup and update identity helpers refuse pending reset before contacting the owner', async t=>{
-  const f=fixture(t);
-  f.record.daemonResetRecovery={version:1,phase:'pending',registration:{name:'Alex'}};
-  await assert.rejects(f.helper().serverEnsureIdentity(f.record,'Alex'),/server recover/);
-  await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record,'Alex'),/server recover/);
-  assert.equal(f.calls.length,0);
-});

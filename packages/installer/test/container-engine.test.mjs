@@ -65,8 +65,8 @@ test('native build retains platform, targets and secret reference, never value',
 test('engine is accepted on both command paths and rejected for native/client installs',()=>{
   const args=['--mode','docker','--container-engine','podman','--state-dir','/tmp/server'];
   assert.equal(parseNetworkArgs(['server','install',...args]).containerEngine,'podman');
-  assert.equal(parseSetupArgs(['server','install',...args,'--identity-name','Test']).containerEngine,'podman');
-  assert.throws(()=>parseSetupArgs(['server','install','--mode','packages','--container-engine','podman','--state-dir','/tmp/server','--identity-name','Test']),/container-engine/);
+  assert.equal(parseSetupArgs(['server','install',...args]).containerEngine,'podman');
+  assert.throws(()=>parseSetupArgs(['server','install','--mode','packages','--container-engine','podman','--state-dir','/tmp/server']),/container-engine/);
   assert.throws(()=>parseNetworkArgs(['server','install',...args.slice(0,2),'--container-engine','other','--state-dir','/tmp/server']),/container-engine/);
 });
 test('native image IDs are normalized at the adapter boundary',async()=>{
@@ -210,9 +210,9 @@ test('Quadlet selection is explicit and only valid for Podman servers', async ()
  const {orchestratorName} = await import('../lib/container-engine.mjs');
  assert.equal(orchestratorName(record), 'compose');
  assert.equal(parseNetworkArgs([...args,'--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
- assert.equal(parseSetupArgs([...args,'--identity-name','Test','--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
+ assert.equal(parseSetupArgs([...args,'--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
  for (const engine of ['docker','other']) assert.throws(()=>parseNetworkArgs([...args.slice(0,5),engine,...args.slice(6),'--container-orchestrator','quadlet']),/container-engine|container-orchestrator/);
- assert.throws(()=>parseSetupArgs(['server','install','--mode','docker','--state-dir','/tmp/server','--identity-name','Test','--container-orchestrator','quadlet']),/container-orchestrator/);
+ assert.throws(()=>parseSetupArgs(['server','install','--mode','docker','--state-dir','/tmp/server','--container-orchestrator','quadlet']),/container-orchestrator/);
  assert.throws(()=>validateContainerEngine({...record,containerOrchestrator:'other'}),/orchestrator/);
  assert.throws(()=>validateContainerEngine({mode:'docker',containerOrchestrator:'quadlet'}),/orchestrator/);
  assert.doesNotThrow(()=>validateContainerEngine({...record,containerOrchestrator:'quadlet'}));

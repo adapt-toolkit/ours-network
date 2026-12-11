@@ -127,7 +127,7 @@ test('an update moves the Codex plugin source from an earlier download folder, a
   const runs = [];
   const moved = fixture();
   moved.effects.codexMarketplace = async () => ({ name: 'ours-codex-marketplace', marketplaceSource: { sourceType: 'local', source: `${moved.effects.home}/.ours-client-install/aaaaaaaaaaaaaaaa/marketplaces/codex` } });
-  moved.effects.run = async (cmd, args) => { runs.push([cmd, ...args].join(' ')); return { ok: true, code: 0, stdout: cmd === '/exact/ours' ? JSON.stringify([{kind:'root',cid:'A'.repeat(64)}]) : '' }; };
+  moved.effects.run = async (cmd, args) => { runs.push([cmd, ...args].join(' ')); return { ok: true, code: 0, stdout: '' }; };
   assert.equal(await runClientCommand({ operation: 'install' }, moved.effects), 0);
   const codex = runs.filter(line => line.startsWith('codex plugin'));
   assert.deepEqual(codex.slice(0, 2), ['codex plugin marketplace remove ours-codex-marketplace', 'codex plugin marketplace add /private/marketplace']);

@@ -208,7 +208,7 @@ test('setup cannot verify identities or issue a local handoff after migration st
 
 test('pending daemon reset excludes competing operations before inspection or mutation', async t => {
   const f = fixture(t);
-  const pending = { ...f.source, daemonResetRecovery: { version: 1, phase: 'pending', originalRootCid: 'former', bindings: { messenger: null } } };
+  const pending = { ...f.source, daemonResetRecovery: { version: 1, phase: 'pending', originalPrincipalCid: 'former', bindings: { messenger: null } } };
   const recover = /server recover/i;
   const startReset = () => f.save(pending);
   const plan = { stateDir: f.root, operation: 'update', mode: 'docker', scope: 'server' };

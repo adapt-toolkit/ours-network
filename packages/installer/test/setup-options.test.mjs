@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSetupArgs, collectSetupOptions, validateSetupOptions, recommendedMode, defaultHostname } from '../lib/setup-options.mjs';
+import { parseSetupArgs, collectSetupOptions, validateSetupOptions, recommendedMode } from '../lib/setup-options.mjs';
 import { parseNetworkArgs, InstallUsageError } from '../lib/target.mjs';
 import { MIGRATE_FROM_UNSUPPORTED, UNSUPPORTED_LAYOUT } from '../lib/plan.mjs';
 
-const server = ['--mode', 'native', '--state-dir', '/private/ours', '--identity-name', 'Taylor'];
+const server = ['--mode', 'native', '--state-dir', '/private/ours'];
 const parse = argv => parseSetupArgs(argv, { home: '/home/fixture' });
 
 test('CLI all preset normalizes native and requires explicit integration selection', () => {
@@ -25,7 +25,8 @@ test('server shortcut and explicit scope/action support fully specified noninter
 });
 
 test('missing CLI answers are listed together without collecting defaults interactively', () => {
-  assert.throws(() => parse(['all']), error => ['--mode', '--state-dir', '--identity-name', '--integrations'].every(flag => error.message.includes(flag)));
+  assert.throws(() => parse(['all']), error => ['--mode', '--state-dir', '--integrations'].every(flag => error.message.includes(flag)) && !error.message.includes('identity'));
+  for (const removed of ['--identity-name', '--username', '--hostname']) assert.throws(() => parse(['server', ...server, removed, 'x']), new RegExp('Unknown setup flag: ' + removed));
   assert.throws(() => parse(['server', 'update', ...server]), /--compatible/);
   assert.throws(() => parse(['client', '--integrations=fleet', '--config=/private/profile.json']), /--fleet-settings/);
 });
@@ -52,11 +53,11 @@ test('unknown, duplicate, conflicting and malformed CLI values fail closed', () 
 });
 
 test('validation is pure and distinguishes interactive Fleet wizard from strict CLI settings', () => {
-  const input = { scope: 'all', mode: 'native', stateDir: '/private/ours', identityName: ' Taylor ', integrations: ['fleet'] };
+  const input = { scope: 'all', mode: 'native', stateDir: '/private/ours', name: ' Taylor ', surname: 'Example', integrations: ['fleet'] };
   const snapshot = structuredClone(input);
   assert.throws(() => validateSetupOptions(input, { interactive: false }), /--fleet-settings/);
   const result = validateSetupOptions(input, { interactive: true });
-  assert.equal(result.identityName, 'Taylor'); assert.equal(result.mode, 'packages');
+  assert.equal(result.name, 'Taylor'); assert.equal(result.mode, 'packages');
   assert.deepEqual(input, snapshot); assert.notEqual(result.integrations, input.integrations);
 });
 
@@ -98,12 +99,13 @@ function interactiveFixture({ existing = null, lines = {}, selections = {}, chos
   return { effects, questions, output, reads };
 }
 
-test('recommended wizard flow uses menus and multiselect, collects local username, human profile and optional host name', async () => {
+test('recommended wizard flow uses menus and multiselect and collects the Messenger profile', async () => {
   const f = interactiveFixture(); const options = await collectSetupOptions(f.effects);
   assert.equal(options.scope, 'all'); assert.equal(options.mode, 'docker');
-  assert.equal(options.stateDir, '/home/fixture/.ours-install'); assert.equal(options.identityName, `taylor@${defaultHostname()}`);
+  assert.equal(options.stateDir, '/home/fixture/.ours-install'); assert.equal(options.identityName, undefined);
+  assert.deepEqual([options.name, options.surname], ['Taylor', 'Example']);
   assert.deepEqual(options.integrations, ['codex', 'fleet']); assert.deepEqual(options.explicitPorts, []);
-  assert.deepEqual(f.questions.filter(row => row[2] === 'text').map(row => row[0]), ['Local username: ', 'Name: ', 'Surname: ', 'Host / machine name (optional): ']);
+  assert.deepEqual(f.questions.filter(row => row[2] === 'text').map(row => row[0]), ['Name: ', 'Surname: ']);
   assert.equal(f.questions.filter(row => row[2] === 'multiselect').length, 2);
   assert.equal(options.fleetSettingsPath, undefined);
   assert(f.output.some(line => line.includes('keeps its programs and data')));
@@ -160,7 +162,7 @@ test('--migrate-from is refused by name as unsupported in every entry point', ()
     assert.throws(() => parse(args), refused);
     assert.throws(() => parseSetupArgs(args, { home: '/home/fixture', validate: false }), refused);
   }
-  assert.throws(() => validateSetupOptions({ scope: 'server', mode: 'docker', stateDir: '/private/ours', identityName: 'Taylor', migrateFrom: '/private/old/config.json' }), refused);
+  assert.throws(() => validateSetupOptions({ scope: 'server', mode: 'docker', stateDir: '/private/ours', migrateFrom: '/private/old/config.json' }), refused);
   assert.throws(() => parseNetworkArgs(['server', 'install', '--state-dir', '/srv/ours', '--mode', 'docker', '--migrate-from=/private/old/config.json']), refused);
   assert.match(MIGRATE_FROM_UNSUPPORTED, /^--migrate-from is no longer supported.*install fresh into a new folder; existing data was not changed\.$/i);
   assert.equal(parse(['server', ...server, '--migrate']).migrate, true, 'daemon credential migration stays available');
@@ -171,7 +173,7 @@ test('a leftover ~/.ours is neither offered for migration nor read; setup procee
     const f = interactiveFixture({ legacy });
     const options = await collectSetupOptions(f.effects);
     assert.equal(options.operation, 'install'); assert.equal(options.migrateFrom, undefined);
-    assert.equal(options.identityName, `taylor@${defaultHostname()}`);
+    assert.equal(options.name, 'Taylor');
     assert(!f.reads.some(path => path.startsWith('/home/fixture/.ours/')), 'old files are not read');
     assert(!f.questions.some(row => /existing ours|brought over|migrat/i.test(row[0])));
     assert(!f.output.some(line => /migrat/i.test(line)));
@@ -191,19 +193,19 @@ test('a selected folder with an old layout or unfinished import is refused befor
 
 test('permanent partial command presets survive remaining prompts and skip Fleet model questions',async()=>{
  const f=interactiveFixture();
- const presets=parseSetupArgs(['--username','alex','--name','Alex','--surname','Taylor','--disable-fleet-agents-setup'],{home:f.effects.home,validate:false});
+ const presets=parseSetupArgs(['--name','Alex','--surname','Taylor','--disable-fleet-agents-setup'],{home:f.effects.home,validate:false});
  const options=await collectSetupOptions(f.effects,presets);
- assert.equal(options.identityName,`alex@${defaultHostname()}`);assert.equal(options.disableFleetAgentsSetup,true);
+ assert.equal(options.disableFleetAgentsSetup,true);
  assert.deepEqual([options.name,options.surname],['Alex','Taylor']);
- assert(!f.questions.some(row=>['Local username: ','Name: ','Surname: ','How should Fleet be configured?'].includes(row[0])));
+ assert(!f.questions.some(row=>['Name: ','Surname: ','How should Fleet be configured?'].includes(row[0])));
  assert(f.questions.some(row=>row[0]==='How should the server run?'));
 });
 
 test('complete permanent presets support unattended Fleet CLI installation without settings',()=>{
- const options=parse(['--mode=docker','--state-dir=/private/ours','--username=alex','--name=Alex','--surname=Taylor','--hostname=work','--integrations=fleet','--disable-fleet-agents-setup']);
- assert.equal(options.identityName,'alex@work');assert.equal(options.fleetSettingsPath,undefined);
- assert.throws(()=>parse(['--mode=docker','--state-dir=/private/ours','--username=alex','--name=Alex','--surname=Taylor','--integrations=fleet']),/--fleet-settings/);
- assert.throws(()=>parse(['--mode=docker','--state-dir=/private/ours','--username=alex','--name=Alex','--surname=Taylor','--integrations=fleet','--disable-fleet-agents-setup','--fleet-settings=/private/settings']),/conflicts/);
+ const options=parse(['--mode=docker','--state-dir=/private/ours','--name=Alex','--surname=Taylor','--integrations=fleet','--disable-fleet-agents-setup']);
+ assert.equal(options.name,'Alex');assert.equal(options.fleetSettingsPath,undefined);
+ assert.throws(()=>parse(['--mode=docker','--state-dir=/private/ours','--name=Alex','--surname=Taylor','--integrations=fleet']),/--fleet-settings/);
+ assert.throws(()=>parse(['--mode=docker','--state-dir=/private/ours','--name=Alex','--surname=Taylor','--integrations=fleet','--disable-fleet-agents-setup','--fleet-settings=/private/settings']),/conflicts/);
 });
 
 test('full setup offers only runtimes that can finish; native stays for server-only setup',async()=>{
@@ -227,23 +229,22 @@ test('Podman selection uses the container plan and retained engine',async()=>{
 });
 
 
-test('partial username collects missing profile inputs on a retained installation',async()=>{
- const f=interactiveFixture({existing:{mode:'docker',messengerIdentity:'Different Existing Root'},answers:{'Proceed with this update and keep a recovery backup?':true}});
- const options=await collectSetupOptions(f.effects,{localUsername:'alex',disableFleetAgentsSetup:true});
- assert.equal(options.name,'Taylor');assert.equal(options.surname,'Example');
- assert(f.questions.some(row=>row[0]==='Name: '));assert(f.questions.some(row=>row[0]==='Surname: '));
+test('a retained Messenger asks no profile questions unless profile inputs are supplied',async()=>{
+ const f=interactiveFixture({existing:{mode:'docker',messengerIdentity:'messenger'},answers:{'Proceed with this update and keep a recovery backup?':true}});
+ const options=await collectSetupOptions(f.effects,{disableFleetAgentsSetup:true});
+ assert.equal(options.name,undefined);
+ assert(!f.questions.some(row=>['Name: ','Surname: '].includes(row[0])));
 });
 
-test('permanent profile presets name a fresh installation beside a leftover ~/.ours',async()=>{
+test('permanent profile presets apply to a fresh installation beside a leftover ~/.ours',async()=>{
  const f=interactiveFixture({legacy:{stateDir:'/private/old'}});
- const options=await collectSetupOptions(f.effects,{localUsername:'alex',name:'Alex',surname:'Taylor',disableFleetAgentsSetup:true});
- assert.equal(options.identityName,`alex@${defaultHostname()}`);assert.equal(options.migrateFrom,undefined);assert.equal(options.name,'Alex');
+ const options=await collectSetupOptions(f.effects,{name:'Alex',surname:'Taylor',disableFleetAgentsSetup:true});
+ assert.equal(options.migrateFrom,undefined);assert.equal(options.name,'Alex');
 });
 
 
 for(const key of ['name','surname'])for(const fresh of [false,true])test(`${key}-only presets collect remaining human fields on ${fresh?'fresh':'retained'} path`,async()=>{
  const f=interactiveFixture({existing:fresh?null:{mode:'docker',messengerIdentity:'Existing Root'},legacy:fresh?{stateDir:'/private/old'}:null,answers:{'Proceed with this update and keep a recovery backup?':true}});
  const options=await collectSetupOptions(f.effects,{[key]:'Supplied',disableFleetAgentsSetup:true});
- assert.equal(options[key],'Supplied');assert.equal(options.localUsername,'Taylor'.toLowerCase());assert(options.name);assert(options.surname);
- if(fresh)assert.equal(options.identityName,`taylor@${defaultHostname()}`);
+ assert.equal(options[key],'Supplied');assert(options.name);assert(options.surname);
 });

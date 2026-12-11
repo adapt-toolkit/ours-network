@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { decodeWorkspacePayload,extractWorkspaceArgs } from '../lib/workspace-setup.mjs';
-const now=Date.now(),payload={version:1,appOrigin:'https://app.ours.network',hostname:'alice-home.ours-tunnel.com',rootName:'alice@home',name:'Alice',surname:'Tester',connectorToken:'scoped-fixture',invitation:'fixture-invite',serverCid:'a'.repeat(64),challenge:{accountId:'a'.repeat(43),workspaceId:'w'.repeat(43),nonce:'n'.repeat(43),expiresAt:now+600000}};
+const now=Date.now(),payload={version:1,appOrigin:'https://app.ours.network',hostname:'alice-home.ours-tunnel.com',name:'Alice',surname:'Tester',connectorToken:'scoped-fixture',challenge:{accountId:'a'.repeat(43),workspaceId:'w'.repeat(43),nonce:'n'.repeat(43),expiresAt:now+600000}};
 const trusted={OURS_ACCOUNT_ORIGIN:payload.appOrigin,OURS_WORKSPACE_HOST:payload.hostname};
 const encode=p=>Buffer.from(JSON.stringify(p)).toString('base64url');
 test('private workspace transport validates boundaries, expiry and rejects broad management fields',()=>{
- assert.equal(decodeWorkspacePayload(encode(payload),now,trusted).rootName,'alice@home');
+ assert.equal(decodeWorkspacePayload(encode(payload),now,trusted).challenge.nonce,'n'.repeat(43));
+ // Spec D-4: the payload carries no Ours enrollment invitation, daemon CID or root identity name.
+ for(const removed of [{rootName:'alice@home'},{invitation:'fixture-invite'},{serverCid:'a'.repeat(64)}])assert.throws(()=>decodeWorkspacePayload(encode({...payload,...removed}),now,trusted),/boundary/);
  assert.equal(decodeWorkspacePayload(encode({...payload,appOrigin:'https://app.ours-tunnel.com'}),now,{...trusted,OURS_ACCOUNT_ORIGIN:'https://app.ours-tunnel.com'}).appOrigin,'https://app.ours-tunnel.com');
  for(const appOrigin of ['http://app.ours-tunnel.com','https://app.ours-tunnel.com:443','https://app.ours-tunnel.com/','https://app.ours-tunnel.com.attacker.invalid','https://user@app.ours-tunnel.com'])assert.throws(()=>decodeWorkspacePayload(encode({...payload,appOrigin}),now,trusted));
  for(const patch of [{appOrigin:'https://attacker.invalid'},{hostname:'attacker.invalid'},{cloudflareApiToken:'never-accept'},{challenge:{...payload.challenge,expiresAt:now}},{connectorToken:'token\nlog'}])assert.throws(()=>decodeWorkspacePayload(encode({...payload,...patch}),now,trusted));
@@ -36,7 +38,7 @@ test('explicit existing profile is retained and older Fleet fails before any set
 test('workspace dry run performs no enrollment or Fleet init',async()=>{
  const {runWorkspaceSetup}=await import('../lib/workspace-setup.mjs');const calls=[];
  const effects={home:'/fixture',env:{...trusted},out(){},async run(bin,args){calls.push(args);return {ok:true,stdout:bin==='cloudflared'?'cloudflared version 2026.10.2 (built fixture)':''};}};
- assert.equal(await runWorkspaceSetup(['--setup-workspace',encode(payload),'--dry-run'],effects,async options=>{assert.ok(options.includes('--identity-name'));return 0;}),0);
+ assert.equal(await runWorkspaceSetup(['--setup-workspace',encode(payload),'--dry-run'],effects,async options=>{assert.ok(!options.some(option=>/identity/.test(option)));return 0;}),0);
  assert.deepEqual(calls,[['workspace-enroll','--help'],['--version']]);
 });
 test('fresh setup failure resumes same workspace without a second root and still applies account name',async()=>{
@@ -86,12 +88,12 @@ for(const fields of [{fullName:'Prince',name:null,surname:null},{name:undefined,
  }finally{rmSync(home,{recursive:true,force:true});}
 });
 
-test('supported Fleet receives the original optional profile privately and only rootName becomes setup identity',async()=>{
+test('supported Fleet receives the original optional profile privately and setup receives no identity',async()=>{
  const {runWorkspaceSetup}=await import('../lib/workspace-setup.mjs');const {mkdtempSync,readFileSync,writeFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
  const home=mkdtempSync(join(tmpdir(),'optional-forward-'));let profile=null,forwarded;
  const encoded=encode({...payload,fullName:'Prince',name:null,surname:null});
  const effects={home,env:{...trusted},out(){},readManagedClientProfile:()=>profile,async run(bin,args){if(args[0]==='version')return {ok:true,stdout:JSON.stringify({capabilities:['workspace.enroll.optional-profile-v1']})};if(args[0]==='init')writeFileSync(join(home,'fleet.yaml'),'fixture');if(args.includes('--file'))forwarded=JSON.parse(Buffer.from(readFileSync(args[args.indexOf('--file')+1],'utf8'),'base64url'));return {ok:true,stdout:bin==='cloudflared'?'cloudflared version 2026.10.2 (built fixture)':''};}};
- try{assert.equal(await runWorkspaceSetup(['--setup-workspace',encoded,'--fleet-settings=/fixture'],effects,async options=>{assert.equal(options[options.indexOf('--identity-name')+1],'alice@home');assert.ok(!options.includes('--name'));assert.ok(!options.includes('--surname'));profile={endpoint:'fixture'};return 0;}),0);assert.deepEqual({fullName:forwarded.fullName,name:forwarded.name,surname:forwarded.surname},{fullName:'Prince',name:null,surname:null});}finally{rmSync(home,{recursive:true,force:true});}
+ try{assert.equal(await runWorkspaceSetup(['--setup-workspace',encoded,'--fleet-settings=/fixture'],effects,async options=>{assert.ok(!options.includes('--identity-name'));assert.ok(!options.includes('--name'));assert.ok(!options.includes('--surname'));profile={endpoint:'fixture'};return 0;}),0);assert.deepEqual({fullName:forwarded.fullName,name:forwarded.name,surname:forwarded.surname},{fullName:'Prince',name:null,surname:null});}finally{rmSync(home,{recursive:true,force:true});}
 });
 
 const grant={version:2,appOrigin:payload.appOrigin,code:'g'.repeat(43),expiresAt:now+600000};
@@ -141,7 +143,7 @@ test('grant dry run previews without redemption and the same command then redeem
   assert.equal(await runWorkspaceSetup([...command,'--dry-run'],freshEffects(home,state),async options=>{previews.push(options);return 0;},server.request),0);
   assert.equal(server.posts.length,0);assert.equal(previews.length,1);assert.ok(previews[0].includes('--dry-run'));assert.equal(state.enrolled,0);assert.equal(existsSync(join(home,'.ours-client','workspace-setup-pending.json')),false);
   assert.equal(await runWorkspaceSetup(command,freshEffects(home,state),async options=>{installs.push(options);state.profile={endpoint:'fixture'};return 0;},server.request),0);
-  assert.equal(server.posts.length,1);assert.equal(installs.length,1);assert.equal(installs[0][installs[0].indexOf('--identity-name')+1],'alice@home');assert.equal(state.enrolled,1);
+  assert.equal(server.posts.length,1);assert.equal(installs.length,1);assert.ok(!installs[0].includes('--identity-name'));assert.equal(state.enrolled,1);
   // Replaying the spent command on another fresh host reaches the App and is refused.
   const other=mkdtempSync(join(tmpdir(),'grant-replay-')),replay={profile:null,runs:[],enrolled:0};
   try{await assert.rejects(runWorkspaceSetup(command,freshEffects(other,replay),async()=>{throw Error('used grant must not reach setup');},server.request),/used|expired/i);}finally{rmSync(other,{recursive:true,force:true});}
@@ -150,8 +152,8 @@ test('grant dry run previews without redemption and the same command then redeem
 });
 for(const [label,args,error] of [
  ['server scope',['--scope','server'],/all or client scope/],
- ['identity override',['--identity-name','other@host'],/supplies identity/],
- ['integration override',['--integrations','codex'],/supplies identity/],
+ ['removed identity option',['--identity-name','other@host'],/Unknown setup flag/],
+ ['integration override',['--integrations','codex'],/supplies client integration/],
  ['unknown option',['--no-such-option'],/./],
  ['invalid mode',['--mode','vm'],/Mode/],
 ])test('grant is not redeemed for invalid setup arguments: '+label,async()=>{
@@ -183,15 +185,15 @@ for(const [label,prepare,error,extra=[]] of [
   assert.equal(server.posts.length,0);
  }finally{rmSync(home,{recursive:true,force:true});}
 });
-test('grant preview with a valid explicit profile plans its derived identity, then the same command redeems once',async()=>{
+test('grant preview with a valid explicit profile plans it, then the same command redeems once',async()=>{
  const {runWorkspaceSetup}=await import('../lib/workspace-setup.mjs');const {runSetup}=await import('../lib/setup.mjs');
  const home=mkdtempSync(join(tmpdir(),'grant-profile-preview-'));const state={profile:null,runs:[],enrolled:0},server=grantServer(encode(payload)),out=[],installs=[];
- const command=['--setup-workspace',encode(grant),'--fleet-settings=/fixture','--username','alice','--name','Alice','--surname','Tester','--hostname','home'];
+ const command=['--setup-workspace',encode(grant),'--fleet-settings=/fixture','--name','Alice','--surname','Tester'];
  try{
   assert.equal(await runWorkspaceSetup([...command,'--dry-run'],{...freshEffects(home,state),out:value=>out.push(value)},runSetup,server.request),0);
   assert.equal(server.posts.length,0);assert.ok(out.some(line=>String(line).includes('Preview only')),out.join('\n'));assert.ok(!out.join('\n').includes('conflicts'));
   assert.equal(await runWorkspaceSetup(command,freshEffects(home,state),async options=>{installs.push(options);state.profile={endpoint:'fixture'};return 0;},server.request),0);
-  assert.equal(server.posts.length,1);assert.equal(installs[0][installs[0].indexOf('--identity-name')+1],'alice@home');assert.equal(state.enrolled,1);
+  assert.equal(server.posts.length,1);assert.ok(!installs[0].includes('--identity-name'));assert.deepEqual(installs[0].slice(installs[0].indexOf('--name'),installs[0].indexOf('--name')+4),['--name','Alice','--surname','Tester']);assert.equal(state.enrolled,1);
  }finally{rmSync(home,{recursive:true,force:true});}
 });
 test('payload-dependent optional profile support is checked after redemption, before any setup',async()=>{

@@ -57,13 +57,14 @@ test('Docker state validation follows the application selection and runs as the 
     assert.throws(() => validateDockerLayout(tree, options), /ENOENT.*profile\.json/);
     const recoveredCid = 'a'.repeat(64);
     const record = { ...base, instanceId,
-      daemonResetRecovery: { version: 1, phase: 'exchanging', originalRootCid: 'prior', bindings: {} } };
+      daemonResetRecovery: { version: 1, phase: 'exchanging', originalPrincipalCid: 'prior', bindings: {} } };
     effects.serverLifecycle = async () => [];
     effects.withResetDaemon = async (_record, _actual, action) => action(effects);
-    effects.serverListIdentities = async () => {
+    effects.serverDefaultPrincipal = async () => {
       validateDockerLayout(tree, options);
-      return [{ kind: 'root', name: 'Human', cid: recoveredCid }];
+      return recoveredCid;
     };
+    effects.serverListIdentities = async () => [];
     effects.run = async (_command, args) => {
       assert.equal(args.at(-1), 'ensure-mcp-profile');
       assert.ok(args.includes('access') && args.includes('--no-deps'));
@@ -75,7 +76,7 @@ test('Docker state validation follows the application selection and runs as the 
       if (result.status !== 0) throw new Error(result.stderr);
       return { code: 0, stdout: '' };
     };
-    const recover = () => effects.serverRecover(record, { operation: 'recover', confirm: true, rootCid: recoveredCid });
+    const recover = () => effects.serverRecover(record, { operation: 'recover', confirm: true, principalCid: recoveredCid });
     write(join(root, 'installation.json'), JSON.stringify(record));
     const foreign = JSON.stringify({ endpoint: 'http://127.0.0.1:7777' });
     write(profilePath, foreign);

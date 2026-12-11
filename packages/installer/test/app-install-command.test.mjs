@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { runSetup, executeSetupPlan } from '../lib/setup.mjs';
 
 const home = '/home/fixture';
-const appArgv = ['--scope', 'all', '--username', 'alex', '--name', 'Alex', '--surname', 'Taylor', '--hostname', 'home', '--disable-fleet-agents-setup'];
+const appArgv = ['--scope', 'all', '--name', 'Alex', '--surname', 'Taylor', '--disable-fleet-agents-setup'];
 const policy = { packages: Object.fromEntries(['sdk', 'cli', 'daemon', 'mcp', 'tg-connector', 'cowork', 'messenger-server', 'codex', 'claude-code', 'fleet'].map(n => [`@ours.network/${n}`, { type: 'npm', version: '1.0.0' }])) };
 const instanceId = '12345678-1234-1234-1234-123456789abc';
 const installation = (root, extra = {}) => ({ schema: 2, mode: 'docker', root, workDir: `${root}/runtime`, sourcesPath: `${root}/sources.json`, configPath: `${root}/storage/state/daemon/config.json`,
@@ -67,19 +67,18 @@ test('Customize exposes the existing questions but never topology, and Fleet sta
   assert.match(text, /Client integrations: codex, fleet/);
 });
 
-test('invalid supplied profile values are asked again; valid ones are not', async () => {
-  const t = terminal({ lines: { 'Local username: ': ['Not Valid', 'alex2'] } });
-  const code = await runSetup(['--scope', 'all', '--username', 'Alex', '--name', 'Alex', '--surname', 'Taylor', '--hostname', 'home', '--disable-fleet-agents-setup', '--dry-run'], t.effects);
+test('a valid supplied profile is used without profile questions', async () => {
+  const t = terminal();
+  const code = await runSetup(['--scope', 'all', '--name', 'Alex', '--surname', 'Taylor', '--disable-fleet-agents-setup', '--dry-run'], t.effects);
   assert.equal(code, 0, t.transcript());
-  assert.deepEqual(t.asked, ['How would you like to continue?', 'Local username: ', 'Local username: ', 'Which optional components should be enabled?']);
-  assert.match(t.transcript(), /Not valid: Local username/);
-  assert.match(t.transcript(), /Use 1–30 lowercase letters/);
+  assert.deepEqual(t.asked, ['How would you like to continue?', 'Which optional components should be enabled?']);
+  assert.doesNotMatch(t.transcript(), /Not valid/);
 });
 
-test('Name and Surname are repaired under the joined-name rule; the valid username stays silent', async () => {
+test('Name and Surname are repaired under the joined-name rule', async () => {
   for (const [name, surname, answers] of [['A/B', 'Taylor', { 'Name: ': ['Alex'] }], ['A'.repeat(40), 'B'.repeat(40), { 'Name: ': ['Alex'], 'Surname: ': ['Taylor'] }]]) {
     const t = terminal({ lines: answers });
-    const code = await runSetup(['--scope', 'all', '--username', 'alex', '--name', name, '--surname', surname, '--hostname', 'home', '--disable-fleet-agents-setup', '--dry-run'], t.effects);
+    const code = await runSetup(['--scope', 'all', '--name', name, '--surname', surname, '--disable-fleet-agents-setup', '--dry-run'], t.effects);
     assert.equal(code, 0, t.transcript());
     assert.deepEqual(t.asked, ['How would you like to continue?', ...Object.keys(answers), 'Which optional components should be enabled?']);
     assert.match(t.transcript(), /Not valid: Name/);
