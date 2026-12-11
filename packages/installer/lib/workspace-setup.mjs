@@ -83,6 +83,9 @@ export async function runWorkspaceSetup(args,effects,runSetup,request=fetch){
   if(values['--setup-workspace-file']){const path=resolve(values['--setup-workspace-file']),stat=lstatSync(path);if(!stat.isFile() || stat.isSymbolicLink() || stat.size>32768)throw Error('Setup file must be a regular file of at most 32768 bytes');encoded=readFileSync(path,'utf8').trim();}
   else if(values['--setup-workspace']==='-'){const chunks=[];let bytes=0;for await(const chunk of process.stdin){bytes+=chunk.length;if(bytes>32768)throw Error('Private payload too large');chunks.push(chunk);}encoded=Buffer.concat(chunks).toString().trim();}
   else encoded=values['--setup-workspace'];
+  // This path redeems root-deployment grants only. An account deployment under a path on the same
+  // origin (OURS_ACCOUNT_BASE_PATH, e.g. /nightly) is set up by Fleet itself, which validates the path.
+  if(effects.env?.OURS_ACCOUNT_BASE_PATH!==undefined && effects.env.OURS_ACCOUNT_BASE_PATH!=='')throw Error('Installer workspace setup supports only the root account deployment. For an account deployment under a path, install, then run the App\'s ours-fleet setup-tunnel command. Nothing was changed');
   const authority={OURS_ACCOUNT_ORIGIN:effects.env?.OURS_ACCOUNT_ORIGIN,OURS_WORKSPACE_HOST:effects.env?.OURS_WORKSPACE_HOST,OURS_WORKSPACE_DOMAIN:effects.env?.OURS_WORKSPACE_DOMAIN};
   const grant=workspaceGrant(encoded,authority);
   let p=grant?null:decodeWorkspacePayload(encoded,Date.now(),authority);const fleetBin=values['--workspace-fleet-bin'] || 'ours-fleet';

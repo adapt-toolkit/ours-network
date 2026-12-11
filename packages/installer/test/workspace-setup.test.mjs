@@ -251,6 +251,22 @@ test('missing or mismatched trusted invocation origin rejects a grant before eff
  }
 });
 
+test('an account deployment under a path is refused before effects or network; v3 grants stay invalid here',async()=>{
+ const {runWorkspaceSetup}=await import('../lib/workspace-setup.mjs');
+ const v3={version:3,appOrigin:grant.appOrigin,accountBasePath:'/nightly',code:grant.code,expiresAt:grant.expiresAt};
+ for(const [env,input,error] of [
+  [{...trusted,OURS_ACCOUNT_BASE_PATH:'/nightly'},grant,/supports only the root account deployment.*ours-fleet setup-tunnel.*Nothing was changed/],
+  [{...trusted,OURS_ACCOUNT_BASE_PATH:'/nightly'},v3,/supports only the root account deployment/],
+  [{...trusted,OURS_ACCOUNT_BASE_PATH:'/nightly'},payload,/supports only the root account deployment/],
+  [{...trusted},v3,/invalid|expired/i],
+  [{...trusted},{...payload,accountBasePath:'/nightly'},/payload boundary/i],
+ ]) {
+  let runs=0,requests=0,setup=0;
+  await assert.rejects(runWorkspaceSetup(['--setup-workspace',encode(input)],{home:'/fixture',env,out(){},async run(){runs++;return {ok:true};}},async()=>{setup++;return 0;},async()=>{requests++;return new Response('{}');}),error);
+  assert.equal(runs,0);assert.equal(requests,0);assert.equal(setup,0);
+ }
+});
+
 for(const patch of [{hostname:'other.ours-tunnel.com'},{appOrigin:'https://third.example.test'}])test('redeemed envelope mismatch cannot enroll or write setup state '+JSON.stringify(patch),async()=>{
  const {runWorkspaceSetup}=await import('../lib/workspace-setup.mjs');
  const home=mkdtempSync(join(tmpdir(),'authority-mismatch-')),state={profile:null,runs:[],enrolled:0};let setup=0,requests=0;

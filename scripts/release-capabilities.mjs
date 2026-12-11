@@ -15,6 +15,7 @@ export const REQUIRED_CAPABILITIES = {
     'workspace.enroll.optional-profile-v1', // fresh workspace setup with an optional Human profile
     'managed-cli.codex-reasoning-effort-v1', // #235: reject affected Fleet archives even when setup-v1 exists
     'principal-identities-v1',            // default principal; an archive still on the Human-root model is refused
+    'account-base-path-v1',               // v3 setup grants for the isolated /nightly account deployment; earlier Fleet refuses them
   ],
   '@ours.network/messenger-server': [
     'principal-identities-v1',            // Messenger identity on the default principal, no Human root

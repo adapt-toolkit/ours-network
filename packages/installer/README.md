@@ -881,6 +881,13 @@ values from a grant, redeemed envelope, or query. Grant origins are checked befo
 redemption; envelope origins and hosts are checked before setup/enrollment, and
 the same trusted configuration is forwarded to Fleet. A v2 grant has no hostname.
 
+This installer path sets up the root account deployment only. An account deployment
+served under a path on the same origin (the isolated nightly App at
+`https://app.ours.network/nightly`, selected by `OURS_ACCOUNT_BASE_PATH=/nightly`)
+issues version 3 grants that Fleet redeems itself: install first, then run the App's
+`ours-fleet setup-tunnel` command. With `OURS_ACCOUNT_BASE_PATH` set, `--setup-workspace`
+refuses before any command or request, and a version 3 grant is never redeemed here.
+
 To move an existing same workspace to another configured origin, obtain a fresh
 payload from the moved account server, select that trusted origin explicitly, and add
 `--workspace-migrate-app-origin`. Fleet verifies the signed binding receipt before
