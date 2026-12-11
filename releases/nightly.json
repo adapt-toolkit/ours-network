@@ -4,12 +4,12 @@
   "installerVersion": "1.2.0-nightly.3",
   "packages": {
     "@ours.network/sdk": {
-      "version": "4.1.1-nightly.4",
-      "integrity": "sha512-kTWkRd38YCQmPbgQ7LxvgVEe20de9m80L1wnrgddZ+rnQkjD8NQ314yimnGd/4UH83ucv6M4GE6Z8KKHPvN2Rw=="
+      "version": "7.0.0-nightly.1",
+      "integrity": "sha512-IUYp6TT77OWXZl358c8qNdi8bPbYsNja66UyNYY7qFidZmrzW75UWpzUgwpb1PRgQcgR52iatXoAKldmkP+dlg=="
     },
     "@ours.network/cli": {
-      "version": "3.1.1-nightly.4",
-      "integrity": "sha512-pwsVYMd6k99/8IW8cMI4rGRcL9kMnFwJbur8dXnThBevm91WeAdloSCPdc6oeAK0inyC01Gbxp1P3sQFNxfOXQ=="
+      "version": "7.0.0-nightly.1",
+      "integrity": "sha512-afZTjOsPJLCDG7Uo8N1+fjzr3Spfadn16T9Mp5aTSJGNKz3nFbfoar2n2/59ul/mRjSBB89AfwrOB23vvpuU2Q=="
     },
     "@ours.network/tg-connector": {
       "version": "1.0.1-nightly.16",
@@ -44,18 +44,18 @@
       "integrity": "sha512-/KuhoBlVuQVFLkCRIWU/UyDc5X+Xz7BvuPpDrZkD1A0/buOpK5OpkKVr2uQx/V+Byr1yevZHTdkQ7SBhhgdUKg=="
     },
     "@ours.network/daemon": {
-      "version": "4.1.1-nightly.4",
-      "integrity": "sha512-PP4ynhx7rcwPccoMOB3giipHSynkNmJeObwY1nsg2Dlb/TiiyyFL+ACwbRtqH9MFcb4zanj+iHrLN3uT59+Nsw=="
+      "version": "7.0.0-nightly.1",
+      "integrity": "sha512-+3hQtFLZc0VOn/OPStUV2dImGRF+GjxbHSsSQw1ZXsNSlVDAgrB7UTyZBPyEeAAdCH4UDrJ4B5CqHIqMo8SOuw=="
     }
   },
   "hostCli": {
     "@ours.network/sdk": {
-      "version": "4.1.1-nightly.4",
-      "integrity": "sha512-kTWkRd38YCQmPbgQ7LxvgVEe20de9m80L1wnrgddZ+rnQkjD8NQ314yimnGd/4UH83ucv6M4GE6Z8KKHPvN2Rw=="
+      "version": "7.0.0-nightly.1",
+      "integrity": "sha512-IUYp6TT77OWXZl358c8qNdi8bPbYsNja66UyNYY7qFidZmrzW75UWpzUgwpb1PRgQcgR52iatXoAKldmkP+dlg=="
     },
     "@ours.network/cli": {
-      "version": "3.1.1-nightly.4",
-      "integrity": "sha512-pwsVYMd6k99/8IW8cMI4rGRcL9kMnFwJbur8dXnThBevm91WeAdloSCPdc6oeAK0inyC01Gbxp1P3sQFNxfOXQ=="
+      "version": "7.0.0-nightly.1",
+      "integrity": "sha512-afZTjOsPJLCDG7Uo8N1+fjzr3Spfadn16T9Mp5aTSJGNKz3nFbfoar2n2/59ul/mRjSBB89AfwrOB23vvpuU2Q=="
     }
   }
 }

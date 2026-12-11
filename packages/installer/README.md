@@ -216,9 +216,9 @@ runs beside the harnesses on the client machine and calls the daemon HTTP API.
 Client commands report an unavailable server and never start one automatically.
 
 The checked-in source policy and packed installer retain the existing server
-release set (SDK `4.1.1-nightly.4`, CLI `3.1.1-nightly.4`, daemon
-`4.1.1-nightly.4`). The isolated host CLI uses published SDK
-`4.1.1-nightly.4` and CLI `3.1.1-nightly.4`, including the shared gateway
+release set (SDK `7.0.0-nightly.1`, CLI `7.0.0-nightly.1`, daemon
+`7.0.0-nightly.1`). The isolated host CLI uses published SDK
+`7.0.0-nightly.1` and CLI `7.0.0-nightly.1`, including the shared gateway
 profile resolver. `releases/nightly.json` binds both selections to verified
 SHA512 integrities. Fleet and the MCP harness packages are selected on the
 same SDK/CLI graph; installer publication and rollout are separate steps, see
