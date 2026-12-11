@@ -32,16 +32,16 @@
       "integrity": "sha512-4Q6wXyBH6ghLaBIffGIPKTLAWjpp6PpmEKZKHzZDxL+7i3gnwWKPJQrG0Tl92yfJ4NthnX75T2zB70KsqeMr5w=="
     },
     "@ours.network/mcp": {
-      "version": "1.2.0-nightly.18",
-      "integrity": "sha512-phJ8rYiEB+G/1U9ZufeIn38yw6i+b/448SHXVNxreDy4ruhJJcPuVnqj1OeCsFy1n84H/p1uJNszVJsGmG/jlQ=="
+      "version": "3.0.0-nightly.1",
+      "integrity": "sha512-kiC3Bqr5ebS0ddrkajEjRuM5m0pP3GBqz4UgcK237YqkmIGbD7UfEKVjlQvHVn5x6TaLitrWHRbi9zFEETD55g=="
     },
     "@ours.network/codex": {
-      "version": "1.2.0-nightly.18",
-      "integrity": "sha512-48TkTxJe487EMsqxCPsiLnC9KGApOaCi8XENLli1IevCUPMUvvQ4amxaBI36Pd5cA6WG15ZtxIu+PENYMcvi9A=="
+      "version": "3.0.0-nightly.1",
+      "integrity": "sha512-j8C3dYstHPuFF0iMjeBZvaZzLErY6HMeAiHRJ1cINvO21HptgTmHHf+9w2T9kRRvs8Lk5QtERLa5kodCQB7J6Q=="
     },
     "@ours.network/claude-code": {
-      "version": "1.2.0-nightly.18",
-      "integrity": "sha512-/KuhoBlVuQVFLkCRIWU/UyDc5X+Xz7BvuPpDrZkD1A0/buOpK5OpkKVr2uQx/V+Byr1yevZHTdkQ7SBhhgdUKg=="
+      "version": "3.0.0-nightly.1",
+      "integrity": "sha512-yhiG0u+ySo6NxN1i6mmvABQnC/GoRQ2I1qHUK52QgoB+wd2d43GXKEqm8qPcqKGIY8Ipug1bmZNaG2Os+RB8Bw=="
     },
     "@ours.network/daemon": {
       "version": "7.0.0-nightly.1",
