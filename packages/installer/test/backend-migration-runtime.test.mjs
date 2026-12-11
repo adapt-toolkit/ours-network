@@ -1014,6 +1014,16 @@ test('precommit recovery proves target isolation before restoring source and del
     assert.deepEqual(starts,[]);
     writeFileSync(proofFile,proof);
   }
+  // Owner M1: the content-only custody digest still refuses a content change to the
+  // retained source runtime before any start, and accepts a chmod-only change.
+  {
+    const config=join(record.workDir,'docker-compose.yaml');
+    writeFileSync(config,'edited configuration\n');
+    await assert.rejects(e.recoverMigrationSource(j),/Original runtime changed during source recovery/);
+    assert.deepEqual(starts,[]);
+    writeFileSync(config,'original configuration\n');
+    chmodSync(config,0o664); chmodSync(record.workDir,0o775);
+  }
   assert.equal(await e.recoverMigrationSource(j),true);
   assert.deepEqual(starts,['authenticated']);
   reserved.CreatedAt='2026-03-02T10:00:00Z';
