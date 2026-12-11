@@ -7,12 +7,12 @@
       "name": "ours-nightly-e2e-server",
       "dependencies": {
         "@cucumber/cucumber": "13.2.1",
-        "@ours.network/cli": "3.1.1-nightly.4",
-        "@ours.network/cowork": "1.3.4-nightly.20261019.b0d73c0",
-        "@ours.network/daemon": "4.1.1-nightly.4",
-        "@ours.network/messenger-server": "1.0.31-nightly.25",
-        "@ours.network/sdk": "4.1.1-nightly.4",
-        "@ours.network/tg-connector": "1.0.1-nightly.16"
+        "@ours.network/cli": "7.0.0-nightly.1",
+        "@ours.network/cowork": "3.0.0-nightly.20261211.3dd58a6",
+        "@ours.network/daemon": "7.0.0-nightly.1",
+        "@ours.network/messenger-server": "3.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.1",
+        "@ours.network/tg-connector": "3.0.0-nightly.1"
       }
     },
     "node_modules/@adapt-toolkit/sdk": {
@@ -298,12 +298,12 @@
       }
     },
     "node_modules/@ours.network/cli": {
-      "version": "3.1.1-nightly.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/cli/-/cli-3.1.1-nightly.4.tgz",
-      "integrity": "sha512-pwsVYMd6k99/8IW8cMI4rGRcL9kMnFwJbur8dXnThBevm91WeAdloSCPdc6oeAK0inyC01Gbxp1P3sQFNxfOXQ==",
+      "version": "7.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/cli/-/cli-7.0.0-nightly.1.tgz",
+      "integrity": "sha512-afZTjOsPJLCDG7Uo8N1+fjzr3Spfadn16T9Mp5aTSJGNKz3nFbfoar2n2/59ul/mRjSBB89AfwrOB23vvpuU2Q==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "@ours.network/sdk": "4.1.1-nightly.4"
+        "@ours.network/sdk": "7.0.0-nightly.1"
       },
       "bin": {
         "ours": "dist/cli.js"
@@ -313,17 +313,17 @@
       }
     },
     "node_modules/@ours.network/cowork": {
-      "version": "1.3.4-nightly.20261019.b0d73c0",
-      "resolved": "https://registry.npmjs.org/@ours.network/cowork/-/cowork-1.3.4-nightly.20261019.b0d73c0.tgz",
-      "integrity": "sha512-Jfi4xMjxyVhJ6W8D253nrXZm3Jy51X4enk0+Wk5gZf1noW0ea73fBNEPANTq62CBfP9vum3Bf2LttEUKi/vZeA==",
+      "version": "3.0.0-nightly.20261211.3dd58a6",
+      "resolved": "https://registry.npmjs.org/@ours.network/cowork/-/cowork-3.0.0-nightly.20261211.3dd58a6.tgz",
+      "integrity": "sha512-GwmxzzQ+b5KDY8wpq0OGgXvS+QlWp47JNPt9tOtM8toaKtS9vxLDlHoFvhhNk+v0Q67OaBMIVdl28QeJd1/Npw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
+        "@ours.network/sdk": "7.0.0-nightly.1",
         "ajv": "8.20.0",
-        "zod": "^3.23.8",
+        "better-sqlite3": "13.0.3",
         "react": "18.3.1",
         "react-dom": "18.3.1",
-        "better-sqlite3": "13.0.3",
-        "@ours.network/sdk": "4.1.1-nightly.4"
+        "zod": "^3.23.8"
       },
       "bin": {
         "ours-cowork": "dist/cli.js"
@@ -333,17 +333,17 @@
       }
     },
     "node_modules/@ours.network/daemon": {
-      "version": "4.1.1-nightly.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/daemon/-/daemon-4.1.1-nightly.4.tgz",
-      "integrity": "sha512-PP4ynhx7rcwPccoMOB3giipHSynkNmJeObwY1nsg2Dlb/TiiyyFL+ACwbRtqH9MFcb4zanj+iHrLN3uT59+Nsw==",
+      "version": "7.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/daemon/-/daemon-7.0.0-nightly.1.tgz",
+      "integrity": "sha512-+3hQtFLZc0VOn/OPStUV2dImGRF+GjxbHSsSQw1ZXsNSlVDAgrB7UTyZBPyEeAAdCH4UDrJ4B5CqHIqMo8SOuw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "pg": "^8.16.3",
-        "ws": "^8.22.0",
-        "ajv": "^8.20.0",
-        "@ours.network/sdk": "4.1.1-nightly.4",
         "@adapt-toolkit/sdk": "0.12.1",
-        "@adapt-toolkit/sdk-native": "0.12.1"
+        "@adapt-toolkit/sdk-native": "0.12.1",
+        "@ours.network/sdk": "7.0.0-nightly.1",
+        "ajv": "^8.20.0",
+        "pg": "^8.16.3",
+        "ws": "^8.22.0"
       },
       "bin": {
         "ours-daemon": "dist/cli.js"
@@ -356,16 +356,16 @@
       }
     },
     "node_modules/@ours.network/messenger-server": {
-      "version": "1.0.31-nightly.25",
-      "resolved": "https://registry.npmjs.org/@ours.network/messenger-server/-/messenger-server-1.0.31-nightly.25.tgz",
-      "integrity": "sha512-TX4yBhlCiSUQ+Q3aIYLbIXjAEWbvxPc7rXQEoaU7hQoxq95AL0wJL8xoBV/VYOirDXwPhBG3fzctchEheLELYA==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/messenger-server/-/messenger-server-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-vrWCO4SSPNjwSMCTOH0/3bBywsV++6Hvs4qtADqxwv3yKkzHcgd5FMXOdA41Xj6yRuCExYqGGJEbQq0s1zy9qw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "ws": "^8.21.0",
+        "@eslint-community/regexpp": "4.12.2",
+        "@ours.network/sdk": "7.0.0-nightly.1",
         "parse5": "^8.0.1",
         "web-push": "^3.6.7",
-        "@ours.network/sdk": "4.1.1-nightly.4",
-        "@eslint-community/regexpp": "4.12.2"
+        "ws": "^8.21.0"
       },
       "bin": {
         "ours-messenger-server": "dist/cli.js"
@@ -375,9 +375,9 @@
       }
     },
     "node_modules/@ours.network/sdk": {
-      "version": "4.1.1-nightly.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/sdk/-/sdk-4.1.1-nightly.4.tgz",
-      "integrity": "sha512-kTWkRd38YCQmPbgQ7LxvgVEe20de9m80L1wnrgddZ+rnQkjD8NQ314yimnGd/4UH83ucv6M4GE6Z8KKHPvN2Rw==",
+      "version": "7.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/sdk/-/sdk-7.0.0-nightly.1.tgz",
+      "integrity": "sha512-IUYp6TT77OWXZl358c8qNdi8bPbYsNja66UyNYY7qFidZmrzW75UWpzUgwpb1PRgQcgR52iatXoAKldmkP+dlg==",
       "license": "FSL-1.1-Apache-2.0",
       "workspaces": [
         ".",
@@ -388,13 +388,13 @@
       }
     },
     "node_modules/@ours.network/tg-connector": {
-      "version": "1.0.1-nightly.16",
-      "resolved": "https://registry.npmjs.org/@ours.network/tg-connector/-/tg-connector-1.0.1-nightly.16.tgz",
-      "integrity": "sha512-8GqFZeW1qcuXd8ZLSbxQ3Gl4ju1Eez3EEh9Pua85xYg3lQdIopQYkV2SVamIeMKdV/+CccszkTvXJrkWD1mV/w==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/tg-connector/-/tg-connector-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-QqZQ3cLo+b8pfeO98AjplEFgSvHNoG7Qf+rkZ3Ok+yzVeP7Fh1k36F5wPLzmAf2Iy6Au/FaEgEFHGzpELLl4Nw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "undici": "^7.28.0",
-        "@ours.network/sdk": "4.1.1-nightly.4"
+        "@ours.network/sdk": "7.0.0-nightly.1",
+        "undici": "^7.28.0"
       },
       "bin": {
         "ours-tg-connector": "dist/cli.js"
