@@ -85,7 +85,6 @@ try {
   daemon = startProcess([resolve('node_modules/@ours.network/daemon/dist/cli.js'), 'daemon', 'serve', '--managed'], { ...env, OURS_CONFIG: config, OURS_STATE_DIR: daemonState, OURS_PORT: String(daemonPort), OURS_DAEMON_ID: daemonId }, process.cwd());
   await waitFor(async () => { assert.equal(daemon.child.exitCode, null, daemon.stderr); const r = await fetch(endpoint + '/selection'); return r.ok && (await r.json()).instanceId === daemonId && existsSync(credentialPath); }, 'daemon');
   control = await attachOursClient({ endpoint, expectedInstanceId: daemonId, credentialPath, sessionMode: 'local', requiredCapabilities: ['local-pid-v1'] });
-  await control.createRootIdentity({ name: 'LayoutFixtureRoot', bio: 'isolated test', exposeLocal: true, localAutoAccept: true });
   coworkProcess = startProcess([join(coworkRoot, 'dist/daemon.js')], coworkEnv, coworkRoot);
   await waitFor(async () => { assert.equal(coworkProcess.child.exitCode, null, coworkProcess.stderr); return (await cli(['status'])).running; }, 'Cowork supervisor'); coworkStarted = true;
   gateway = createServer(async (req, res) => {

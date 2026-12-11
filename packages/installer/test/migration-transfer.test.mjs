@@ -149,13 +149,16 @@ test('retained helper streams a bounded native archive across process descriptor
   assert.deepEqual(contents(target),contents(source));
   assert.equal((await receive(true)).stdout,digest+'\n');
   const key = join(target,'state/daemon/api-master.key');
-  fs.chmodSync(key,0o644);
-  await assert.rejects(receive(true), /ownership or permissions/);
+  // Owner M1: readable permission bits on imported storage are not refused.
+  for (const mode of [0o644,0o664]) {
+    fs.chmodSync(key,mode);
+    assert.equal((await receive(true)).stdout,digest+'\n');
+  }
   fs.chmodSync(key,0o600);
   const otherGroup = process.getgroups().find(group => group !== gid);
   if (otherGroup !== undefined) {
     fs.chownSync(key,uid,otherGroup);
-    await assert.rejects(receive(true), /ownership or permissions/);
+    await assert.rejects(receive(true), /ownership differs/);
     fs.chownSync(key,uid,gid);
   }
   fs.writeFileSync(key,'different');

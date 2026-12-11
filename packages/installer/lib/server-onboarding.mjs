@@ -1,5 +1,5 @@
 import { gatewayAddress } from './gateway.mjs';
-/** Human bootstrap and local client handoff through the existing owner interfaces. */
+/** Messenger identity selection and local client handoff through the existing owner interfaces. */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -9,11 +9,16 @@ import { isPluginOnly, PLUGIN_ONLY_INTEGRATIONS } from './product.mjs';
 /** Read by Fleet beside the profile credential; bound to one server installation. */
 export const NOTIFICATIONS_PRODUCER_FILE = 'notifications-producer.json';
 
+export const DEFAULT_PRINCIPAL = 'default';
+export const MESSENGER_ACTOR_TYPE = 'application';
+/** The identity Messenger runs as on a new installation. */
+export const DEFAULT_MESSENGER_IDENTITY = 'messenger';
+
 export function validateIdentityName(name) {
   if (typeof name !== 'string' || [...name].length < 1 || [...name].length > 64 || name !== name.normalize('NFC')
       || /[\\/\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(name)
       || ['.', '..', 'contact-book', 'root.json', 'bindings.json'].includes(name)) {
-    throw new Error('Invalid Human identity name; use 1–64 NFC characters without reserved names or path/control characters');
+    throw new Error('Invalid identity name; use 1–64 NFC characters without reserved names or path/control characters');
   }
 }
 function privatePath(path, directory = false) {
@@ -59,12 +64,9 @@ const client = await attachOursClient({ endpoint: selection.endpoint,
 let output, released = false;
 try {
   const result = selection.operation === 'list' ? await client.listIdentities()
-    : selection.operation === 'create-role' ? { created: await client.createIdentity({ name: selection.name, bio: '',
-        exposeLocal: true, localAutoAccept: true }), current: await client.currentIdentity() }
-    : selection.operation === 'describe-role' ? (await client.chooseIdentity({ name: selection.name, force: false }),
-        { current: await client.currentIdentity() })
-    : await client.createRootIdentity({ name: selection.name, bio: '',
-        exposeLocal: true, localAutoAccept: true, skipIfRootExists: true });
+    : selection.operation === 'principals' ? await client.listPrincipals()
+    : selection.operation === 'create' ? await client.createIdentity({ name: selection.name, type: selection.type, bio: '' })
+    : (() => { throw Object.assign(new Error('Unknown identity operation'), { code: 'UNKNOWN_OPERATION' }); })();
   released = true;
   const release = await client.releaseLease();
   output = release?.failed > 0 ? { onboardingError: 'LEASE_RELEASE_INCOMPLETE' } : result;
@@ -76,11 +78,11 @@ try {
 }
 process.stdout.write(JSON.stringify(output));
 `;
-  async function identityCommand(record, operation, name) {
+  async function identityCommand(record, operation, fields = {}) {
     validateRecord(record);
     const docker = record.mode === 'docker';
     const selection = {
-      operation, ...(name === undefined ? {} : { name }),
+      operation, ...fields,
       endpoint: `http://127.0.0.1:${docker ? 3050 : record.port}`,
       instanceId: record.instanceId,
       credentialPath: docker ? '/var/lib/ours/daemon-token' : join(installationPaths(record).daemon, 'daemon-token'),
@@ -101,116 +103,76 @@ process.stdout.write(JSON.stringify(output));
     }
     return value;
   }
+  const nonEmpty = value => typeof value === 'string' && value.length > 0;
+  // One row per named identity; each names the principal it belongs to and that principal's CID.
   async function identities(record) {
     const rows = await identityCommand(record, 'list');
-    if (!Array.isArray(rows) || rows.some(row => !row || typeof row.name !== 'string'
-        || (!['root', 'role'].includes(row.kind) && !['reconciling', 'awaiting-root', 'migration-failed', 'refresh-failed'].includes(row.status))
-        || (row.kind && (typeof row.cid !== 'string' || !row.cid)))) throw new Error('Owner identity list is malformed');
-    const roots = rows.filter(row => row.kind === 'root');
-    if (roots.length > 1) throw new Error('Owner identity list contains multiple Human roots');
-    return { rows, root: roots[0] };
+    if (!Array.isArray(rows) || rows.some(row => !row || !nonEmpty(row.name) || !nonEmpty(row.type)
+        || !nonEmpty(row.principal) || !nonEmpty(row.principalCid) || typeof row.temporary !== 'boolean'))
+      throw new Error('Owner identity list is malformed');
+    return rows;
   }
-  const listed = row => row?.kind === 'role' && row.temp === null && typeof row.cid === 'string';
-  // The list has no parent column. What the daemon describes for the identity, bound for a moment, names its root.
-  const under = (current, row, name, rootCid) => current?.name === name && current.temporary === false && current.isRoot === false
-    && current.described === true && typeof current.roleId === 'string' && current.roleId !== ''
-    && typeof current.cid === 'string' && current.cid === row.cid
-    && typeof current.rootCid === 'string' && current.rootCid.toLowerCase() === String(rootCid).toLowerCase();
-  function retained({ rows, root }) {
-    effects.out?.(`Retained ${rows.length} existing ${rows.length === 1 ? 'identity' : 'identities'}, including your Human identity.`);
-    return { name: root.name, cid: root.cid, created: false };
+  // Messenger acts only as a permanent identity of the default principal.
+  const usable = row => row?.temporary === false && row.principal === DEFAULT_PRINCIPAL;
+  async function ensureMessenger(record, name) {
+    validateRecord(record);
+    validateIdentityName(name);
+    const taken = () => new Error('Requested Messenger identity name is already used by a temporary identity or by another principal; no identity was changed');
+    const prior = await identities(record);
+    const existing = prior.find(row => row.name === name);
+    if (existing) {
+      if (!usable(existing)) throw taken();
+      effects.out?.('Retained your Messenger identity.');
+      return { name, cid: existing.principalCid, created: false };
+    }
+    effects.out?.(`Creating your Messenger identity; retaining ${prior.length} existing ${prior.length === 1 ? 'identity' : 'identities'}.`);
+    let result;
+    try {
+      result = await identityCommand(record, 'create', { name, type: MESSENGER_ACTOR_TYPE });
+    } catch (error) {
+      // Only a name collision can mean a concurrent creator; any other failure is reported as it is.
+      if (error.code !== 'NAME_TAKEN') throw error;
+      const row = (await identities(record)).find(candidate => candidate.name === name);
+      if (!row) throw error;
+      if (!usable(row)) throw taken();
+      return { name, cid: row.principalCid, created: false };
+    }
+    const row = (await identities(record)).find(candidate => candidate.name === name);
+    if (!usable(row) || result?.info?.name !== name || result.info.principalCid !== row.principalCid)
+      throw new Error('Messenger identity creation completed without a usable identity in the default principal');
+    effects.out?.('Your Messenger identity is ready.');
+    return { name, cid: row.principalCid, created: true };
   }
   return {
-    async serverListIdentities(record) { return (await identities(record)).rows; },
-    async serverEnsureIdentity(record, name, {recover=false}={}) {
-      const pending=record.daemonResetRecovery;
-      if (pending && (!recover || pending.registration?.name!==name || pending.registration.cid))
-        throw new Error('Pending daemon reset. Use server recover for explicit identity registration.');
-      validateRecord(record);
-      validateIdentityName(name);
-      const prior = await identities(record);
-      if (prior.root) return retained(prior);
-      if (recover && prior.rows.length) throw new Error('Identity inventory changed before root registration. Inspect the daemon before retrying.');
-      if (prior.rows.some(row => row.name === name)) throw new Error('Requested Human identity name already exists; no identity was changed');
-      effects.out?.(`Creating your Human identity; retaining ${prior.rows.length} existing identities.`);
-      let result;
-      try {
-        result = await identityCommand(record, 'create-root', name);
-      } catch (error) {
-        // A concurrent creator is safe only
-        // when the authoritative list now contains a root; other errors stay errors.
-        if (error.code !== 'ROOT_EXISTS' && !(recover && error.code==='NAME_TAKEN')) throw error;
-        const after = await identities(record);
-        if (after.root) return retained(after);
-        throw error;
-      }
-      const after = await identities(record);
-      if (!after.root) throw new Error('Human identity creation completed without a visible root');
-      if (recover && (result?.adopted?.length || result?.failed?.length)) return retained(after);
-      if (after.root.name !== name || result?.hierarchy !== 'root' || result.info?.name !== name || result.info.cid !== after.root.cid) return retained(after);
-      effects.out?.('Your Human identity is ready.');
-      return { name: after.root.name, cid: after.root.cid, created: true };
+    async serverListIdentities(record) { return identities(record); },
+    /** The CID of the daemon's default principal, which exists from the daemon's first start. */
+    async serverDefaultPrincipal(record) {
+      const rows = await identityCommand(record, 'principals');
+      if (!Array.isArray(rows) || rows.some(row => !row || !nonEmpty(row.name) || !nonEmpty(row.cid)))
+        throw new Error('Owner principal list is malformed');
+      const found = rows.filter(row => row.name === DEFAULT_PRINCIPAL);
+      if (found.length !== 1) throw new Error('Owner principal list has no single default principal');
+      return found[0].cid;
     },
     // Existing identities only. Owner API and lease failures reach the caller.
-    async serverVerifyMessengerIdentity(record, name, rootCid) {
+    async serverVerifyMessengerIdentity(record, name, principalCid) {
       validateIdentityName(name);
-      const {rows,root} = await identities(record);
-      if (root?.cid !== rootCid) throw new Error('Human root changed while verifying Messenger');
-      if (root.name === name) return {name,cid:root.cid};
-      const row = rows.find(candidate=>candidate.name===name);
-      if (!listed(row)) return null;
-      const {current} = await identityCommand(record,'describe-role',name);
-      return under(current,row,name,rootCid) ? {name,cid:row.cid} : null;
+      const row = (await identities(record)).find(candidate => candidate.name === name);
+      return usable(row) && row.principalCid === principalCid ? { name, cid: row.principalCid } : null;
     },
     /**
-     * The person's own identity under the Human root, which Messenger runs as. An identity of that name is
-     * used only when the daemon itself describes it as a permanent role of exactly the retained root;
-     * nothing else is renamed or adopted.
+     * The identity Messenger runs as. An existing permanent identity of that name in the default
+     * principal is retained as it is; otherwise it is created there with the actor type `application`.
+     * Explicit reset recovery may select or create it while the recovery condition is pending.
      */
-    async serverEnsureMessengerIdentity(record, name) {
-      if (record.daemonResetRecovery) throw new Error('Pending daemon reset. Use server recover to select an existing Messenger identity.');
-      validateRecord(record);
-      validateIdentityName(name);
-      const taken = () => new Error('Requested Messenger identity name is already used by another identity; no identity was changed');
-      const prior = await identities(record);
-      if (!prior.root) throw new Error('Messenger identity requires the Human identity; no identity was changed');
-      const adopt = async rows => {
-        const row = rows.rows.find(candidate => candidate.name === name);
-        if (rows.root?.cid !== prior.root.cid || !listed(row)) throw taken();
-        const { current } = await identityCommand(record, 'describe-role', name);
-        if (!under(current, row, name, prior.root.cid)) throw taken();
-        return row;
-      };
-      if (prior.rows.some(row => row.name === name)) {
-        const row = await adopt(prior);
-        effects.out?.('Retained your Messenger identity.');
-        return { name, cid: row.cid, created: false };
-      }
-      effects.out?.(`Creating your Messenger identity; retaining ${prior.rows.length} existing identities.`);
-      let result;
-      try {
-        result = await identityCommand(record, 'create-role', name);
-      } catch (error) {
-        // Only a name collision can mean a concurrent creator; any other failure is reported as it is.
-        if (error.code !== 'NAME_TAKEN') throw error;
-        // That creator is accepted only when the authoritative list now shows the name under the same root.
-        const after = await identities(record);
-        if (!after.rows.some(row => row.name === name)) throw error;
-        const row = await adopt(after);
-        return { name, cid: row.cid, created: false };
-      }
-      const after = await identities(record);
-      const row = after.rows.find(candidate => candidate.name === name);
-      if (result?.created?.hierarchy !== 'role' || result.created.underRoot !== prior.root.name || after.root?.cid !== prior.root.cid
-          || !listed(row) || result.created.info?.cid !== row.cid || !under(result.current, row, name, prior.root.cid))
-        throw new Error('Messenger identity creation completed without a usable identity under the Human identity');
-      effects.out?.('Your Messenger identity is ready.');
-      return { name, cid: row.cid, created: true };
+    async serverEnsureMessengerIdentity(record, name, { recover = false } = {}) {
+      if (record.daemonResetRecovery && !recover) throw new Error('Pending daemon reset. Use server recover to select the Messenger identity.');
+      return ensureMessenger(record, name);
     },
     async serverEnsureHumanProfile(record, human) {
       validateRecord(record);
       for (const key of ['name', 'surname']) if (typeof human[key] !== 'string' || !human[key].trim() || human[key].length > 100 || /[\x00-\x1f\x7f]/.test(human[key])) throw new Error('Invalid Messenger human profile');
-      // Messenger owns the profile lifecycle. Never rename the daemon root or
+      // Messenger owns the profile lifecycle. Never rename an identity or
       // overwrite a profile already present on a retained installation.
       const script = `
 import { readFileSync } from 'node:fs';

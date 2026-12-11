@@ -1,5 +1,5 @@
 import { DAEMON_STARTUP_ENGINE_SECONDS, DAEMON_STARTUP_COMMAND_MS } from '../assets/scripts/runtime/recover.mjs';
-import { recoverRoot, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
+import { recoverPrincipal, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
 import { fenceMigrationSource, verifyMigrationTarget, activateMigrationTarget, recoverMigrationSource, retireMigrationStaging, transferMigrationState, migrationStoragePaths, verifyMigrationMountIsolation, verifyStagedMigrationConfig, qualifyMigrationTarget, prepareMigration, prepareMigrationImages, reserveMigrationGeneration, transferMigrationImage, inspectMigration, planMigrationGeneration, measureMigrationSpace, readMigrationIntent, recordComposeIntent, serviceIntent, preserveObservedComposeIntent } from './migration-runtime.mjs';
 import { readQuadletIntent, syncQuadletConfiguration, quadletResumeSelection, qualifyQuadletGenerator, installQuadletDeployment, quadletLifecycle, requireQuadletCleanExit, removeQuadletServices, ownedQuadletContainer } from './quadlet-lifecycle.mjs';
 import { validateOptionalComponents, telegramEnabled } from './optional-components.mjs';
@@ -146,6 +146,11 @@ async function verifyHostProfile(configPath, { timeoutMs = 5000 } = {}) {
     || selection.capabilities.some((capability) => typeof capability !== 'string')
     || !selection.capabilities.includes('external-sessions-v1')) {
     throw new Error('Daemon selection metadata is absent, incompatible or mismatched.');
+  }
+  // Clients of this release use named identities in principals (SDK 7); an older
+  // daemon would accept the connection and then fail on the identity API.
+  if (!selection.capabilities.includes('principal-identities-v1')) {
+    throw new Error('The selected daemon predates principal identities; update the server before connecting this client.');
   }
   assertPrivateRegularFile(profile.credentialPath, 'credential');
   const token = readFileSync(profile.credentialPath, 'utf8').trim();
@@ -591,6 +596,61 @@ function writePrivateNew(path, body) {
   assertPrivateRegularFile(path, 'installation file');
 }
 
+/**
+ * Inline node script run in the selected storage runner: `node -e SCRIPT STATE_ROOT SERVICE...`.
+ * It reads only the owner metadata needed to corroborate a room or route. A service whose
+ * metadata the runner cannot read is reported as 'unreadable'; permission bits are never compared.
+ */
+export const RETAINED_CONSUMER_INVENTORY = `
+      const fs=require('node:fs'),path=require('node:path');
+      const [root,...services]=process.argv.slice(1);
+      function inventory(service) {
+        const cowork=service==='cowork';
+        const dir=path.join(root,service,...(cowork?['rooms']:[]));
+        if(!fs.existsSync(dir) || fs.realpathSync(dir)!==dir) return null;
+        if(service==='messenger') {
+          for(const filename of ['push.json','notification-outbox.json']) {
+            const file=path.join(dir,filename),stat=fs.lstatSync(file,{throwIfNoEntry:false});
+            if(!stat) continue;
+            if(!stat.isFile()) return null;
+            const data=JSON.parse(fs.readFileSync(file,'utf8'));
+            if(filename==='push.json') {
+              // Legacy PushStore assigns unscoped subscriptions to the active CID.
+              if(Array.isArray(data?.subscriptions)) {
+                if(data.subscriptions.length) return 'subscriptions';
+              } else if(![2,3].includes(data?.version) || !data.identities || typeof data.identities!=='object' || Array.isArray(data.identities)) return 'malformed';
+            } else {
+              if(!Array.isArray(data?.entries)) return 'malformed';
+              if(data.entries.length) return 'outbox';
+            }
+          }
+          return 'compatible';
+        }
+        const rows=[];
+        for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+          if(entry.isSymbolicLink() || cowork && !entry.isDirectory()) return null;
+          if(!entry.isDirectory()) continue;
+          const file=path.join(dir,entry.name,cowork?'room.json':'connection.json');
+          const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+          if(!cowork && !stat) continue;
+          if(!stat?.isFile()) return null;
+          const data=JSON.parse(fs.readFileSync(file,'utf8'));
+          if(cowork ? data?.room_id!==entry.name || !data.identity_name || !data.identity_cid
+                    : data?.name!==entry.name || data.v!==1) return 'malformed';
+          rows.push(cowork?{name:entry.name,identity:data.identity_name,cid:data.identity_cid}:{name:entry.name,identity:entry.name});
+        }
+        return rows;
+      }
+      const entries=services.map(service=>{
+        try { return [service,inventory(service)]; }
+        catch(error) {
+          if(error instanceof SyntaxError) return [service,'malformed'];
+          if(['EACCES','EPERM','ENOENT','ENOTDIR','ELOOP'].includes(error.code)) return [service,'unreadable'];
+          throw error;
+        }
+      });
+      process.stdout.write(JSON.stringify(Object.fromEntries(entries)));`;
+
 /** Runtime IO remains in the installer effects seam. No host runtime on clients. */
 export function networkEffects(effects) {
   const { env, home } = effects;
@@ -818,8 +878,8 @@ export function networkEffects(effects) {
   async function resetBindings(record, actual, rows) {
     const bindings = {};
     if (record.services.includes('messenger')) {
-      const row = rows.find(row=>row.name===record.messengerIdentity && (row.kind==='root' || row.kind==='role' && row.temp===null));
-      bindings.messenger = row ? {name:row.name,cid:row.cid} : null;
+      const row = rows.find(row=>row.name===record.messengerIdentity && row.temporary===false);
+      bindings.messenger = row ? {name:row.name,cid:row.principalCid} : null;
     }
     if (record.services.includes('cowork')) {
       bindings.cowork = null;
@@ -889,56 +949,7 @@ export function networkEffects(effects) {
     const services=['cowork','telegram'].filter(s=>selected.includes(s));
     if (checkMessenger && record.services.includes('messenger')) services.push('messenger');
     if (!services.length) return {};
-    const script = `
-      const fs=require('node:fs'),path=require('node:path');
-      const [root,...services]=process.argv.slice(1);
-      function inventory(service) {
-        const cowork=service==='cowork';
-        const dir=path.join(root,service,...(cowork?['rooms']:[]));
-        if(!fs.existsSync(dir) || fs.realpathSync(dir)!==dir) return null;
-        if(service==='messenger') {
-          for(const filename of ['push.json','notification-outbox.json']) {
-            const file=path.join(dir,filename),stat=fs.lstatSync(file,{throwIfNoEntry:false});
-            if(!stat) continue;
-            if(!stat.isFile()) return null;
-            const data=JSON.parse(fs.readFileSync(file,'utf8'));
-            if(filename==='push.json') {
-              // Legacy PushStore assigns unscoped subscriptions to the active CID.
-              if(Array.isArray(data?.subscriptions)) {
-                if(data.subscriptions.length) return 'subscriptions';
-              } else if(![2,3].includes(data?.version) || !data.identities || typeof data.identities!=='object' || Array.isArray(data.identities)) return 'malformed';
-            } else {
-              if(!Array.isArray(data?.entries)) return 'malformed';
-              if(data.entries.length) return 'outbox';
-            }
-          }
-          return 'compatible';
-        }
-        const rows=[];
-        for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
-          if(entry.isSymbolicLink() || cowork && !entry.isDirectory()) return null;
-          if(!entry.isDirectory()) continue;
-          const file=path.join(dir,entry.name,cowork?'room.json':'connection.json');
-          const stat=fs.lstatSync(file,{throwIfNoEntry:false});
-          if(!cowork && !stat) continue;
-          if(!stat?.isFile()) return null;
-          const data=JSON.parse(fs.readFileSync(file,'utf8'));
-          if(cowork ? data?.room_id!==entry.name || !data.identity_name || !data.identity_cid
-                    : data?.name!==entry.name || data.v!==1) return 'malformed';
-          rows.push(cowork?{name:entry.name,identity:data.identity_name,cid:data.identity_cid}:{name:entry.name,identity:entry.name});
-        }
-        return rows;
-      }
-      fs.accessSync(root,fs.constants.R_OK|fs.constants.X_OK);
-      const entries=services.map(service=>{
-        try { return [service,inventory(service)]; }
-        catch(error) {
-          if(error instanceof SyntaxError) return [service,'malformed'];
-          if(['EACCES','EPERM','ENOENT','ENOTDIR','ELOOP'].includes(error.code)) return [service,'unreadable'];
-          throw error;
-        }
-      });
-      process.stdout.write(JSON.stringify(Object.fromEntries(entries)));`;
+    const script = RETAINED_CONSUMER_INVENTORY;
     const result=record.mode==='docker'
       ? await compose(record,['run','--rm','--no-deps','-T','--entrypoint','node','state-operation','-e',script,'/storage/state',...services],{sensitive:true})
       : await effects.run(process.execPath,['-e',script,installationPaths(record).state,...services],{sensitive:true});
@@ -953,7 +964,6 @@ export function networkEffects(effects) {
     if (!condition || !['pending','exchanging'].includes(condition.phase))
       throw new Error('Recovery requires a pending daemon reset. For an interrupted reset, retry server reset daemon or restore the original backup with server restore daemon LABEL.');
     if (args.operation==='recover' && !args.confirm) throw new Error('Daemon recovery requires --confirm');
-    if (args.identityName!==undefined) validateIdentityName(args.identityName);
     if (args.messengerIdentity!==undefined) {
       validateIdentityName(args.messengerIdentity);
       if (!record.services.includes('messenger')) throw new Error('Messenger is not selected in this installation.');
@@ -967,17 +977,13 @@ export function networkEffects(effects) {
     if (unfinished) record=await revokeVerifiedConsumers(record,consumers,actual);
     await effects.serverAccess(record, 'ensure-mcp-profile');
     await effects.withResetDaemon(record,actual,async owner=>{
-      const inventory=await owner.serverListIdentities(record);
-      const stale=condition.verified?.rootCid && condition.verified.rootCid!==inventory.find(row=>row.kind==='root')?.cid;
+      const principalCid=await owner.serverDefaultPrincipal(record);
+      // Consumers verified against another default principal lose that verification.
+      const stale=condition.verified?.principalCid && condition.verified.principalCid!==principalCid;
       if (stale) record=await revokeVerifiedConsumers(record,consumers,actual);
-      // A tools-only installation may legitimately have no Human. Reconcile
-      // its observed state without inferring the outcome of an interrupted exchange.
-      if (inventory.length===0 && isPluginOnly(record) && record.services.length===1 && record.services[0]==='daemon' &&
-          condition.originalRootCid===null && !condition.registration && args.identityName===undefined && args.rootCid===undefined) return;
-      const observed=await recoverRoot(record,args,owner,effects.out,inventory);
-      record=observed.record;
-      // Suspend live consumers before inspecting retained state or describing
-      // an identity whose lease Messenger might own.
+      record=recoverPrincipal(record,args,principalCid,effects.out);
+      // Suspend live consumers before inspecting retained state or selecting
+      // an identity Messenger might use.
       if (!unfinished && !stale) {
         record=saveResetRecovery(record,{...readResetRecovery(record),verified:{services:[],suspending:true}});
         const active=record.mode==='packages'?consumers:consumers.filter(s=>actual.includes(s));
@@ -988,7 +994,7 @@ export function networkEffects(effects) {
         const {nativeMessengerBefore,...delivered}=record.daemonResetRecovery;
         record=saveResetRecovery(record,delivered);
       }
-      const verified=await verifyRecoveryBindings(record,args,owner,observed.root,checkMessenger=>retainedConsumerBindings(record,checkMessenger));
+      const verified=await verifyRecoveryBindings(record,args,owner,principalCid,checkMessenger=>retainedConsumerBindings(record,checkMessenger));
       if (record.mode==='packages' && verified.condition.verified.services.includes('messenger')) {
         const before=record.messengerIdentity ?? null;
         if (verified.record.messengerIdentity!==record.messengerIdentity) {
@@ -1031,8 +1037,8 @@ export function networkEffects(effects) {
     let observationError;
     if (!verified.suspending) {
       try {
-        const rows=await effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
-        if (await verifiedBindingsStillMatch(record,rows,services=>retainedConsumerBindings(record,false,services))) return record;
+        const observed=await effects.withResetDaemon(record,actual,async owner=>({principalCid:await owner.serverDefaultPrincipal(record),rows:await owner.serverListIdentities(record)}));
+        if (await verifiedBindingsStillMatch(record,observed,services=>retainedConsumerBindings(record,false,services))) return record;
       } catch (error) { observationError=error; }
     }
     const consumers=record.services.filter(s=>['messenger','cowork','telegram'].includes(s));
@@ -1064,32 +1070,28 @@ export function networkEffects(effects) {
 
   async function resetDaemon(record,args,selected) {
     let condition = readResetRecovery(record);
-    if (condition?.registration || condition?.verified) requireResetComplete(record);
+    if (condition?.confirmedPrincipalCid || condition?.verified) requireResetComplete(record);
     let actual = await effects.serverLifecycle(record,'status',record.services);
     const native = (op,services=selected) => nativeLifecycle(record,op,services,{effects,localEnv,ownerCommand,bin,actual});
-    const identities = () => effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
-    const rootCid = rows => {
-      if (rows.some(row=>!row.kind)) throw new Error('Daemon identity reconciliation is incomplete; retry when the owner can verify its identities.');
-      return rows.find(row=>row.kind==='root')?.cid ?? null;
-    };
+    // The daemon's default principal, and the identities bound to it, are what a reset replaces.
+    const observe = () => effects.withResetDaemon(record,actual,async owner=>({principalCid:await owner.serverDefaultPrincipal(record),rows:await owner.serverListIdentities(record)}));
     if (['pending','exchanging'].includes(condition?.phase)) await effects.serverAccess(record, 'ensure-mcp-profile');
-    if (condition?.phase === 'pending' && rootCid(await identities())) requireResetComplete(record);
     if (condition?.phase === 'exchanging') {
-      const seen = rootCid(await identities());
-      throw new Error('Daemon reset outcome is uncertain (owner root '+(seen ?? 'absent')+'). Inspect the pre-reset backup and explicitly restore or recover the installation before another reset.');
+      const seen = (await observe()).principalCid;
+      throw new Error('Daemon reset outcome is uncertain (default principal '+seen+'). Inspect the pre-reset backup and explicitly restore or recover the installation before another reset.');
     }
     if (!condition) {
       const nativeActivation = record.mode === 'packages'
         ? await native('reset-intent') : undefined;
-      const rows = await identities();
+      const {principalCid,rows} = await observe();
       const bindings = await resetBindings(record,actual,rows);
       if (record.mode==='docker' && orchestratorName(record)!=='quadlet') preserveObservedComposeIntent(record,actual);
-      condition = {version:1,phase:'prepared',originalRootCid:rootCid(rows),bindings,...(nativeActivation?{nativeActivation}:{})};
+      condition = {version:1,phase:'prepared',originalPrincipalCid:principalCid,bindings,...(nativeActivation?{nativeActivation}:{})};
       record = saveResetRecovery(record,condition);
     } else if (['prepared','fenced'].includes(condition.phase)) {
       if (record.mode==='packages') await native('reset-intent');
-      const rows = await identities();
-      if (rootCid(rows)!==condition.originalRootCid) throw new Error('Daemon identity changed before reset. Restore the original daemon backup with ours-install server restore daemon LABEL --state-dir PATH.');
+      const {principalCid,rows} = await observe();
+      if (principalCid!==condition.originalPrincipalCid) throw new Error('Daemon identity changed before reset. Restore the original daemon backup with ours-install server restore daemon LABEL --state-dir PATH.');
       if (condition.phase==='prepared') {
         const bindings = await resetBindings(record,actual,rows);
         // A stopped owner's former empty list only selects it for the
@@ -1138,14 +1140,14 @@ export function networkEffects(effects) {
     const start = resume.filter(s=>desired.includes(s));
     await effects.serverLifecycle(record,'start',start,{resume});
     actual = await effects.serverLifecycle(record,'status',record.services);
-    const observed = rootCid(await identities());
-    if (observed) throw new Error('Daemon reset recovery found an existing root. Verify its CID with explicit recovery before resuming identity-bound services.');
-    if (!condition.originalRootCid && !Object.keys(blocked).length) saveResetRecovery(record,null);
+    const {principalCid} = await observe();
+    if (principalCid===condition.originalPrincipalCid) throw new Error('Daemon reset retained the original default principal. Inspect the daemon with explicit recovery before resuming identity-bound services.');
+    if (!Object.keys(blocked).length) saveResetRecovery(record,null);
     const backup = condition.backupLabel ?? 'the pre-reset-* archive in the selected storage backups directory';
     effects.out('Daemon reset completed. Pre-reset backup: '+backup+'.'+
-      (condition.originalRootCid || Object.keys(blocked).length
-        ? ' Restore the original backup with ours-install server restore daemon LABEL --state-dir PATH or explicitly register with ours-install server recover --state-dir PATH --confirm --identity-name NAME. '+Object.entries(blocked).map(([s,why])=>s+' stopped: '+why).join(' ')
-        : ' No prior identity requires recovery.'));
+      (Object.keys(blocked).length
+        ? ' Restore the original backup with ours-install server restore daemon LABEL --state-dir PATH or explicitly confirm the new default principal with ours-install server recover --state-dir PATH --confirm --principal-cid CID. '+Object.entries(blocked).map(([s,why])=>s+' stopped: '+why).join(' ')
+        : ' No identity-bound service requires recovery.'));
   }
   return {
     serverRecover: recoverDaemon,
@@ -1223,7 +1225,7 @@ export function networkEffects(effects) {
       const gateway = mode === 'docker' && !isPluginOnly(product ?? 'workspace');
       return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
     },
-    async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, identityName, explicitPorts } = {}) {
+    async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, explicitPorts } = {}) {
       if (!existing && operation === 'install' && Number.isInteger(record.port)) selectServerPorts(record, portTakenSync, explicitPorts, effects.out);
       if (existing) {
         privateDirectory(record.root);
@@ -1254,11 +1256,10 @@ export function networkEffects(effects) {
         } else {
           const nativeRoot = existing ? '/path/to/new-empty-directory' : record.root;
           const quotedRoot = `'${String(nativeRoot).replaceAll("'", "'\\''")}'`;
-          const quotedName = `'${String(identityName ?? record.messengerIdentity ?? 'Your Name').replaceAll("'", "'\\''")}'`;
           const recovery = [
             'Please install Docker Desktop on macOS/Windows, or Docker Engine with the Compose plugin on Linux, and start Docker before retrying.',
             'Docker is recommended for macOS and Windows.',
-            `Alternatively, use native installation: ours-install server install --mode packages --state-dir ${quotedRoot} --identity-name ${quotedName}`,
+            `Alternatively, use native installation: ours-install server install --mode packages --state-dir ${quotedRoot}`,
             'Native mode requires systemd user services on Linux/WSL or a launchd GUI session on macOS.',
             ...(existing ? ['Keep this existing Docker installation in Docker mode; use a separate empty directory for a new native installation.'] : []),
           ].join('\n');
@@ -1750,7 +1751,7 @@ export function networkEffects(effects) {
         const actual=await effects.serverLifecycle(record,'status',record.services);
         if (beforeExchange) {
           if (record.mode==='packages') await nativeLifecycle(record,'reset-intent',selected,{effects,localEnv,ownerCommand,bin,actual});
-          await effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
+          await effects.withResetDaemon(record,actual,owner=>owner.serverDefaultPrincipal(record));
         }
         await fenceRecoveryWriters(record,selected,actual);
         // A full restore replaces the Messenger store. Its last live binding

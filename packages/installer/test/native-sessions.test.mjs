@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeNativeHooks, nativeCodexUnit, setupNativeSessions, staleNativeMarketplaces, NATIVE_CODEX_SERVICE } from '../lib/native-sessions.mjs';
 
-const cid = 'A'.repeat(64);
 const hooks = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: '/node', args: ['/fleet/dist/cli.js', 'participation', 'hook'], asyncRewake: true }] }] } };
-const plan = { fleetBin: '/fleet/bin', cliBin: '/cli/bin', configPath: '/private/profile.json', integrations: ['fleet', 'codex', 'claude-code'] };
+const plan = { fleetBin: '/fleet/bin', configPath: '/private/profile.json', integrations: ['fleet', 'codex', 'claude-code'] };
 function fixture(fail, markets = [], marketplaceName = 'ours-fleet') {
   const calls = [], writes = [];
   const identityHook = { hooks: [{ type: 'command', command: '/ours/session-start' }] };
@@ -17,7 +16,7 @@ function fixture(fail, markets = [], marketplaceName = 'ours-fleet') {
       calls.push({ cmd, args, options });
       if (cmd === 'claude' && args[1] === 'marketplace' && args[2] === 'list') return { stdout: JSON.stringify(markets) };
       if (fail?.(cmd, args)) throw new Error('test failure');
-      return { stdout: cmd === '/cli/bin' ? JSON.stringify([{kind: 'root', name: 'Human', cid}]) : args[0] === 'participation' && args[1] === 'hooks' ? JSON.stringify(hooks) : '' };
+      return { stdout: args[0] === 'participation' && args[1] === 'hooks' ? JSON.stringify(hooks) : '' };
     } };
 }
 
@@ -27,17 +26,8 @@ test('interactive and unattended setup enable sessions without permission or CID
     e.interactive = !nonInteractive;
     e.ask = e.askLine = () => { throw new Error('unexpected prompt'); };
     assert.equal((await setupNativeSessions({nonInteractive}, e, {...plan, integrations: [nonInteractive ? 'codex' : 'claude-code']})).state, 'configured');
-    assert.equal(e.calls.filter(x => x.cmd === '/cli/bin').length, 1);
-    assert.deepEqual(e.calls.find(x => x.cmd === '/cli/bin').options.env, {OURS_CONFIG: plan.configPath});
-    assert.deepEqual(e.calls.find(x => x.args[1] === 'enable').args.slice(0,4), ['participation','enable','--human-cid',cid]);
-  }
-});
-
-test('missing or ambiguous workspace roots fail before authorization without a prompt or retry', async () => {
-  for (const rows of [[], [{kind:'root',cid},{kind:'root',cid:'B'.repeat(64)}]]) {
-    const e = fixture(); e.run = async (cmd,args) => { e.calls.push({cmd,args}); return {stdout:JSON.stringify(rows)}; };
-    await assert.rejects(setupNativeSessions({}, e, plan), /Complete Human identity setup/);
-    assert.equal(e.calls.length, 1); assert.deepEqual(e.writes, []);
+    assert.equal(e.calls.some(x => x.args.includes('identity')), false, 'no identity is read or selected');
+    assert.deepEqual(e.calls.find(x => x.args[1] === 'enable').args.slice(0,3), ['participation','enable','--authorize-registration-and-wake']);
   }
 });
 
@@ -48,7 +38,7 @@ test('setup preserves identity hooks and profile and starts a watcher without au
   assert.deepEqual(settings.hooks.SessionStart[0], e.identityHook);
   assert.equal(settings.userSetting, true);
   const enable = e.calls.find(x => x.args[0] === 'participation' && x.args[1] === 'enable');
-  assert.deepEqual(enable.args, ['participation', 'enable', '--human-cid', cid, '--authorize-registration-and-wake', '--codex']);
+  assert.deepEqual(enable.args, ['participation', 'enable', '--authorize-registration-and-wake', '--codex']);
   assert.deepEqual(enable.options.env, { OURS_CONFIG: plan.configPath });
   assert.match(e.writes.find(x => x.path.endsWith('.service')).text, /Restart=on-failure\nRestartSec=5\n/);
   assert.deepEqual(e.calls.at(-1).args, ['--user', 'restart', NATIVE_CODEX_SERVICE]);

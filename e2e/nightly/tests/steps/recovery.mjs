@@ -8,7 +8,7 @@ Given('both daemons have restarted after committed messages and files',async fun
  this.a=await attach(this,nodes.a);this.b=await attach(this,nodes.b);
  for(const [index,c] of [this.a,this.b].entries()){
   const expected=this.fixture.identities[index];await c.chooseIdentity({name:expected.name,force:false});
-  assert.equal((await c.currentIdentity()).cid,expected.cid);
+  assert.equal((await c.currentIdentity()).principalCid,expected.cid);
  }
 });
 Then('their identities credentials contacts history and file bytes are unchanged',async function(){

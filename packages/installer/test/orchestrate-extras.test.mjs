@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import {
-  runInstall, runHarnessPhase, runFleetPhase, runVoicePhase, runIdentityPhase,
+  runInstall, runHarnessPhase, runFleetPhase, runVoicePhase,
   runPreflight, endScreen, resolveExactSuite, EXIT_OK, EXIT_REFUSED,
 } from '../lib/orchestrate.mjs';
 import { isWholeDaemonEnv } from '../lib/effects.mjs';
@@ -45,11 +45,11 @@ test('release suite resolves one exact version and rejects a partial publication
 
 // ------------------------------------------------------------- the order ----
 
-test('the run walks daemon → components → identity → harness → fleet → voice → summary', async () => {
+test('the run walks daemon → components → harness → fleet → voice → summary', async () => {
   // The order is a decision, not an accident: `ours-mcp` is a COMPONENT under
-  // v3, and both the identity step and voice invoke it, so neither can run
-  // where v2 had them. Pinning the sequence is what stops a later edit from
-  // quietly moving one of them back above the phase that installs it.
+  // v3, and voice invokes it, so it cannot run where v2 had it. Pinning the
+  // sequence is what stops a later edit from quietly moving it back above the
+  // phase that installs it. No root identity is created: there is none.
   const e = fx({
     env: { OURS_ASSUME_YES: '1' },
     harnesses: [{ name: 'claude-code', command: 'claude', label: 'Claude Code', status: 'ok' }],
@@ -58,14 +58,11 @@ test('the run walks daemon → components → identity → harness → fleet →
   const out = said(e);
   const at = (needle) => out.indexOf(needle);
   assert.ok(at('daemon found') >= 0 || at('creating a daemon here') >= 0, 'the daemon phase ran');
-  assert.ok(at('Your human identity') < at('Harness plugins'), 'identity precedes the harness plugins');
+  assert.equal(at('Your human identity'), -1, 'no identity phase');
   assert.ok(at('Harness plugins') < at('ours-fleet'), 'harness plugins precede ours-fleet');
   assert.ok(at('ours-fleet') < at('Voice messages'), 'ours-fleet precedes voice');
   assert.ok(at('Voice messages') < at('install complete'), 'the summary is last');
-  // And the MCP server is installed before anything shells out to `ours-mcp`.
-  const ran = ranAsText(e);
-  assert.ok(ran.findIndex((s) => s.includes('@ours.network/mcp')) < ran.findIndex((s) => s.includes('create-root')),
-    'the MCP server is installed before the identity step invokes it');
+  assert.ok(!ranAsText(e).some((s) => s.includes('create-root')), 'no root identity is created');
 });
 
 // ---------------------------------------------------------------------- harnesses ----
@@ -288,58 +285,18 @@ test('voice configuration is left to the shared daemon', async () => {
   assert.match(said(e), /not managed by ours-mcp/);
 });
 
-// --------------------------------------------------------------- identity ---
-
-test('the human identity is created with the daemon pair, after the MCP server exists', async () => {
-  const e = fx({ lines: ['Vitalii'] });
-  const row = await runIdentityPhase(ARGS, e, { target: AT_TG, mcpReady: true });
-  assert.deepEqual(ranAsText(e), ['ours identity create-root --name Vitalii --json']);
-  assert.ok(isWholeDaemonEnv(e.recorder.ranEnv[0]));
-  assert.equal(e.recorder.ranEnv[0].OURS_CONFIG, join(TG, 'config.json'));
-  assert.equal(row.state, 'installed');
-});
-
-test('an identity that already exists is a keep, not a failure', async () => {
-  const base = fx();
-  const e = {
-    ...base,
-    run: async (cmd, args) => {
-      base.recorder.ran.push([cmd, ...args]);
-      base.recorder.ranEnv.push(null);
-      throw new Error('ours identity create-root: a root identity already exists ("Vitalii")');
-    },
-  };
-  const row = await runIdentityPhase({ ...ARGS, assumeYes: true }, e, { target: AT_DEFAULT, mcpReady: true });
-  assert.equal(row.state, 'current');
-  assert.equal(row.note, 'existing identity kept');
-  assert.match(said(base), /keeping it/);
-  assert.doesNotMatch(said(base), /needs attention/);
-});
-
-test('an unreachable daemon gives the exact retry command, naming THIS daemon', async () => {
-  const e = fx({ runFails: ['create-root'], lines: ['me'] });
-  const failing = { ...e, run: async () => { throw new Error('ours identity create-root: daemon not running'); } };
-  const row = await runIdentityPhase({ ...ARGS, assumeYes: true }, failing, { target: AT_TG, mcpReady: true });
-  assert.equal(row.state, 'failed');
-  // The hint NAMES THIS DAEMON. A retry command without the config path starts the
-  // DEFAULT daemon, and the operator ends up with an identity on a daemon they did
-  // not choose, with no error to tell them.
-  assert.match(said(e), new RegExp(`ours-daemon start --config ${join(TG, 'config.json')}`));
-});
-
 // -------------------------------------------------- the summary + hand-off ---
 
 test('the hand-off drops what this run already did and keeps what it did not', async () => {
   const e = fx();
   const summary = [
     { key: 'core', label: 'ours core (daemon)', state: 'installed' },
-    { key: 'identity', label: 'Human identity', state: 'installed' },
     { key: 'fleet', label: 'ours-fleet', state: 'installed' },
     { key: 'tg', label: 'Telegram connector', state: 'skipped' },
   ];
   await endScreen(ARGS, e, { summary, target: AT_DEFAULT, isDefaultStateDir: true, brokerUrl: e.brokerUrl });
   const out = said(e);
-  assert.doesNotMatch(out, /Create my Ours human identity/, 'an identity created in-run drops out of the hand-off');
+  assert.doesNotMatch(out, /human identity/i, 'the hand-off never asks for a root identity');
   assert.match(out, /Review the Fleet wizard output in ~\/fleet\.yaml/, 'fleet was installed, so its review step stays');
   assert.doesNotMatch(out, /Set up my Telegram bot/, 'a skipped connector drops its step');
   assert.doesNotMatch(out, /OURS_CONFIG/, 'the default state directory adds nothing to the prompt');
@@ -360,7 +317,7 @@ test('a non-default state directory tells the agent which daemon it is configuri
 test('nothing left to finish shows no empty box', async () => {
   const e = fx();
   await endScreen(ARGS, e, {
-    summary: [{ key: 'core', label: 'ours core (daemon)', state: 'installed' }, { key: 'identity', label: 'Human identity', state: 'current' }],
+    summary: [{ key: 'core', label: 'ours core (daemon)', state: 'installed' }],
     target: AT_DEFAULT,
     isDefaultStateDir: true,
     brokerUrl: e.brokerUrl,

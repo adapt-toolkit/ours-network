@@ -7,27 +7,28 @@
       "name": "ours-nightly-e2e-client",
       "dependencies": {
         "@cucumber/cucumber": "13.2.1",
-        "@ours.network/claude-code": "1.2.0-nightly.18",
-        "@ours.network/cli": "3.1.1-nightly.4",
-        "@ours.network/codex": "1.2.0-nightly.18",
-        "@ours.network/fleet": "1.2.0-nightly.84",
-        "@ours.network/fleet-claude-code": "1.2.0-nightly.84",
-        "@ours.network/fleet-codex": "1.2.0-nightly.84",
-        "@ours.network/hermes": "1.2.0-nightly.18",
-        "@ours.network/mcp": "1.2.0-nightly.18",
-        "@ours.network/sdk": "4.1.1-nightly.4"
+        "@ours.network/claude-code": "3.0.0-nightly.1",
+        "@ours.network/cli": "7.0.0-nightly.1",
+        "@ours.network/codex": "3.0.0-nightly.1",
+        "@ours.network/fleet": "3.0.0-nightly.1",
+        "@ours.network/fleet-claude-code": "3.0.0-nightly.1",
+        "@ours.network/fleet-codex": "3.0.0-nightly.1",
+        "@ours.network/hermes": "3.0.0-nightly.1",
+        "@ours.network/mcp": "3.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.1"
       }
     },
     "node_modules/@agentclientprotocol/claude-agent-acp": {
-      "version": "0.63.0",
-      "resolved": "https://registry.npmjs.org/@agentclientprotocol/claude-agent-acp/-/claude-agent-acp-0.63.0.tgz",
-      "integrity": "sha512-/Ylytz6KPGkih1sZd2sJAmWIGMh59T+FCJhlsfW9zpB1Lrg0/Njgk/7TplRfX2f7dELx0FeN+SBG+Uju12XwlA==",
+      "version": "0.103.0",
+      "resolved": "https://registry.npmjs.org/@agentclientprotocol/claude-agent-acp/-/claude-agent-acp-0.103.0.tgz",
+      "integrity": "sha512-ypU56QEre6RKCxxQfP34GGcRTGpXgdD9RVLXXN0OgaXglq9oIauwnY8SKerOx068J9d+RulZZ3fIj39EgX9wwA==",
       "license": "Apache-2.0",
       "optional": true,
       "dependencies": {
-        "@agentclientprotocol/sdk": "1.3.0",
-        "@anthropic-ai/claude-agent-sdk": "0.3.220",
-        "zod": "^3.25.0 || ^4.0.0"
+        "@agentclientprotocol/sdk": "2.5.0",
+        "@anthropic-ai/claude-agent-sdk": "0.3.321",
+        "diff": "9.0.0",
+        "zod": "4.6.7"
       },
       "bin": {
         "claude-agent-acp": "dist/index.js"
@@ -37,33 +38,39 @@
       }
     },
     "node_modules/@agentclientprotocol/claude-agent-acp/node_modules/@agentclientprotocol/sdk": {
-      "version": "1.3.0",
-      "resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-1.3.0.tgz",
-      "integrity": "sha512-i3h/efaeuMUFAO1HSfo97QZQnnvMd7wWBYtBsdL6UMZg3a78sk3Ffya5Xu7C7tYsXomXoDXJBAzQF2PcFKAhIQ==",
+      "version": "2.5.0",
+      "resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-2.5.0.tgz",
+      "integrity": "sha512-MFlXeIuwN6nZSK45SAsSnVjbLgQ2r4fnthoF1lQoGJP3PdaPRpOZeCF2Dds8S4cN8yZP5QbxB1bkJccGskmcYw==",
       "license": "Apache-2.0",
       "optional": true,
       "peerDependencies": {
-        "zod": "^3.25.0 || ^4.0.0"
+        "@modelcontextprotocol/server": "^2.4.0",
+        "zod": "^3.25.76 || ^4.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@modelcontextprotocol/server": {
+          "optional": true
+        }
       }
     },
     "node_modules/@agentclientprotocol/claude-agent-acp/node_modules/@anthropic-ai/claude-agent-sdk": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/-/claude-agent-sdk-0.3.220.tgz",
-      "integrity": "sha512-glc7SdwPkOkLw8oxwLo9PKTdLJGqW/PIR4urWXFoRtX9YllwozsEVc5Tc1+EvLSkfrsxPJqQWqOgpjUOQXf1oA==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/-/claude-agent-sdk-0.3.321.tgz",
+      "integrity": "sha512-Smer/h/jQLTtT+l4sxaAUwZq7wif/9RzzuqltS5Gy+kAFo/iP89H7JHa8avhVT0xGkPBvBD/1Bbdg3pcArhQcw==",
       "license": "SEE LICENSE IN README.md",
       "optional": true,
       "engines": {
-        "node": ">=18.0.0"
+        "node": ">=18.14.0"
       },
       "optionalDependencies": {
-        "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-darwin-x64": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-linux-arm64": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-win32-arm64": "0.3.220",
-        "@anthropic-ai/claude-agent-sdk-win32-x64": "0.3.220"
+        "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-darwin-x64": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-linux-arm64": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-win32-arm64": "0.3.321",
+        "@anthropic-ai/claude-agent-sdk-win32-x64": "0.3.321"
       },
       "peerDependencies": {
         "@anthropic-ai/sdk": ">=0.93.0",
@@ -72,9 +79,9 @@
       }
     },
     "node_modules/@agentclientprotocol/claude-agent-acp/node_modules/zod": {
-      "version": "4.6.5",
-      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.5.tgz",
-      "integrity": "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==",
+      "version": "4.6.7",
+      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==",
       "license": "MIT",
       "optional": true,
       "funding": {
@@ -82,14 +89,15 @@
       }
     },
     "node_modules/@agentclientprotocol/codex-acp": {
-      "version": "1.10.0",
-      "resolved": "https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-1.10.0.tgz",
-      "integrity": "sha512-b4dDCPkH/GgHRb3JelXz4QdNirdoTjO3yYM1ImUJMxVXxgZLZMguEXNhZOH2G755UKzf6ZypiiC7UHe3fKgp2Q==",
+      "version": "2.7.0",
+      "resolved": "https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.7.0.tgz",
+      "integrity": "sha512-fFFU/tV5DltBzN4cZIh5tJEWGTZFXbwHU7I5RxPkmrGraw3jhAIuvTeudYwK3wAbV311WgIi7qONl2I8uRV2jw==",
       "license": "Apache-2.0",
       "optional": true,
       "dependencies": {
-        "@agentclientprotocol/sdk": "^1.4.0",
-        "@openai/codex": "^0.153.3",
+        "@agentclientprotocol/sdk": "~2.6.0",
+        "@openai/codex": "^0.166.0",
+        "cross-spawn": "^7.0.6",
         "diff": "^9.0.0",
         "open": "^11.0.1",
         "vscode-jsonrpc": "^9.0.1",
@@ -99,10 +107,26 @@
         "codex-acp": "dist/index.js"
       }
     },
+    "node_modules/@agentclientprotocol/codex-acp/node_modules/@agentclientprotocol/sdk": {
+      "version": "2.6.0",
+      "resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-2.6.0.tgz",
+      "integrity": "sha512-3FtL6MkAV5F9qxg0FQV8wmBszIm2xuVPoDWOILIFSDQ+Vq3Twdh7Cw6Hk2GOPUbevgrTUpUAqZXQy7Geaj79mw==",
+      "license": "Apache-2.0",
+      "optional": true,
+      "peerDependencies": {
+        "@modelcontextprotocol/server": "^2.4.0",
+        "zod": "^3.25.76 || ^4.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@modelcontextprotocol/server": {
+          "optional": true
+        }
+      }
+    },
     "node_modules/@agentclientprotocol/codex-acp/node_modules/zod": {
-      "version": "4.6.5",
-      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.5.tgz",
-      "integrity": "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==",
+      "version": "4.6.7",
+      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==",
       "license": "MIT",
       "optional": true,
       "funding": {
@@ -110,18 +134,18 @@
       }
     },
     "node_modules/@agentclientprotocol/sdk": {
-      "version": "1.5.0",
-      "resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-1.5.0.tgz",
-      "integrity": "sha512-524jwbB2iYWA+kWWyv9fhKbhU89dH/lu9u5EXwVNmfYzopV8BujCDxByBDZhxRUkB7RWIJzISCnwivdDk+bdVg==",
+      "version": "1.9.0",
+      "resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-1.9.0.tgz",
+      "integrity": "sha512-saCOTPYBK1iqWqJFAYHXbg3+zCoFXyZZFoqQAwdTWkbrZZPpAETr80QOnYr2l+dzPwL0jpNhn3eDY8MoEIDbUA==",
       "license": "Apache-2.0",
       "peerDependencies": {
         "zod": "^3.25.0 || ^4.0.0"
       }
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-arm64/-/claude-agent-sdk-darwin-arm64-0.3.220.tgz",
-      "integrity": "sha512-7VxlbEosK7DODiOnsjoVd0DSJzbnaPrM2jelMHI0y8zx1UnLS3WC6EFUXbvy74F2sXqEznh2tzn7EKWInaRN6Q==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-arm64/-/claude-agent-sdk-darwin-arm64-0.3.321.tgz",
+      "integrity": "sha512-r718mW98hvRbmCa0TtSgImHkgyPUjPXSHOsORrehn2a8Z0FU1A2RkX9gCjY7EzZgL0RNbZXsBbkuab//kUjzJw==",
       "cpu": [
         "arm64"
       ],
@@ -132,9 +156,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-darwin-x64": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-x64/-/claude-agent-sdk-darwin-x64-0.3.220.tgz",
-      "integrity": "sha512-X9RwDsSmbF6ultKZroaip+DL8WRgC64gHbrAwrRlAFSPNZV7zmJyP2ur8rW7KrxqmtuehdMMkw8+SAC/6hD2PA==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-x64/-/claude-agent-sdk-darwin-x64-0.3.321.tgz",
+      "integrity": "sha512-C08vEnnDylWDaFprx/B1B13RZK3la1HOqR986igkZSwhY//Yxsk5eRI+gz7sxMfhcLZX2NS8PftCOiXr3S74/Q==",
       "cpu": [
         "x64"
       ],
@@ -145,9 +169,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-linux-arm64": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-arm64/-/claude-agent-sdk-linux-arm64-0.3.220.tgz",
-      "integrity": "sha512-WkROPwWskqhKR9XgnmseHQ6rLi9zM9qt57IWoToIjL/eXOqDWipp7JXZ1L5ud+LrA42dunHPZfBwD/vXZ+A7LA==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-arm64/-/claude-agent-sdk-linux-arm64-0.3.321.tgz",
+      "integrity": "sha512-vdk9tON09SnsSh/6ULzYTBgsKRat6FyIaqnh4snYl3uy3qX0jpv5UuFUWgS5tvQ1ewI0qYF2k+D78El4gi7/iQ==",
       "cpu": [
         "arm64"
       ],
@@ -161,9 +185,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-linux-arm64-musl": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-arm64-musl/-/claude-agent-sdk-linux-arm64-musl-0.3.220.tgz",
-      "integrity": "sha512-OHoZOZ8Cf2TBr6oXIXPwyvUxj9jrq2w8E4poA8dMpacXszcPSPiCQCMuuOh4aWJzfeJE1+TtWxhKMVb2csXyZQ==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-arm64-musl/-/claude-agent-sdk-linux-arm64-musl-0.3.321.tgz",
+      "integrity": "sha512-+8zFXMpJT2r+0j4E1v9BgRf+Qjtmmp4IG/3mDLT6jB6iA+9UvG9RLex+cqct09d+7xP2mDP8kL4cD1WtKUFX1w==",
       "cpu": [
         "arm64"
       ],
@@ -177,9 +201,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-x64/-/claude-agent-sdk-linux-x64-0.3.220.tgz",
-      "integrity": "sha512-tkTJFnpR9VifvWX2fmkCAPkT6+8Wk/gVu8B5jsVekKZPiZoWRHmMXO30BnZn+f0TZhgYP+82PSX3S8crH1kn+w==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-x64/-/claude-agent-sdk-linux-x64-0.3.321.tgz",
+      "integrity": "sha512-i/Y8Ps4q68SRwWB54yFXyItBwn5YHIOYY4R1gla6p4UwF/pM+xxrHycv+yecbC7oU30ShuBYKWN9mRIZ/BCMqw==",
       "cpu": [
         "x64"
       ],
@@ -193,9 +217,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64-musl": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-x64-musl/-/claude-agent-sdk-linux-x64-musl-0.3.220.tgz",
-      "integrity": "sha512-K+FWj+LcGhC1Z7wqeWoLxm1iemcba5xKpLLFVwYm4V6HyMx3ruYd/2r2TiQtjT+JWeNFWIys0ScHiItR6vWAiA==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-x64-musl/-/claude-agent-sdk-linux-x64-musl-0.3.321.tgz",
+      "integrity": "sha512-ils3IGsNKIDiURuOgSWorLsjMOlKcMdXQCQyaygEycdtPFItPoIBIYDVjoC1I0XV4tlfXXCHfUvNrs23g4HKNw==",
       "cpu": [
         "x64"
       ],
@@ -209,9 +233,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-win32-arm64": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-arm64/-/claude-agent-sdk-win32-arm64-0.3.220.tgz",
-      "integrity": "sha512-rIwgq0UwQExWl6KrHUyC4w5KwpL9l6nd95aUTx6RitexaAuEw//xtfTVLnuE4hDDQZFkzEwpdKc3nxDWoGcUbA==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-arm64/-/claude-agent-sdk-win32-arm64-0.3.321.tgz",
+      "integrity": "sha512-v6/8ikUcYRSYhH5PSGcHq8L6+DKRq/M4I3BzFckis6kMh3degvSuUD1u3+M/oSJ/bcSOA8tXbUgTTwKrlOgvwQ==",
       "cpu": [
         "arm64"
       ],
@@ -222,9 +246,9 @@
       ]
     },
     "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64": {
-      "version": "0.3.220",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-x64/-/claude-agent-sdk-win32-x64-0.3.220.tgz",
-      "integrity": "sha512-MuOuXhbr66HlGaWXD2f3w0k2PsvmnbkwcUZ0dAe2poFLdl72GC2dapwwOBefxm9QmoNqk9+jmv/dSKGOVWyvLw==",
+      "version": "0.3.321",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-x64/-/claude-agent-sdk-win32-x64-0.3.321.tgz",
+      "integrity": "sha512-9i7ziCR+Wg47cRhYONHnUpTGxUgxfy/+J3N3/4F8YGqz7WLSNH3hpGRj6uJzNK4EMyEhFsca532uD2we0ZMckQ==",
       "cpu": [
         "x64"
       ],
@@ -235,15 +259,16 @@
       ]
     },
     "node_modules/@anthropic-ai/sdk": {
-      "version": "0.128.0",
-      "resolved": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-0.128.0.tgz",
-      "integrity": "sha512-tl5cBFZC1jVFrTuQyvQObA4WmuNgcYVeXfriqOumgtLAHUm4gPUj18YnszBW60v0PrjDB8nBDOC6wd9CmHQFlA==",
-      "license": "MIT",
+      "version": "1.20.0",
+      "resolved": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.20.0.tgz",
+      "integrity": "sha512-+PVwSJ2XXWG53wqqq0Wqr2s45t3Pk3vqAFvHLuAEJbjyw0kCZwwJcvBZZ8QGRUWv+5D2yn3T9N2rCUBTnoWESA==",
+      "license": "Apache-2.0",
       "optional": true,
       "peer": true,
       "dependencies": {
+        "@opentelemetry/api": "^1.4.1",
         "json-schema-to-ts": "^3.1.1",
-        "standardwebhooks": "^1.0.0"
+        "standardwebhooks": ">=1.0.0 <1.4.0"
       },
       "bin": {
         "anthropic-ai-sdk": "bin/cli"
@@ -281,9 +306,9 @@
       }
     },
     "node_modules/@babel/runtime": {
-      "version": "7.29.7",
-      "resolved": "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.7.tgz",
-      "integrity": "sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==",
+      "version": "7.29.17",
+      "resolved": "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.17.tgz",
+      "integrity": "sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==",
       "license": "MIT",
       "optional": true,
       "peer": true,
@@ -711,9 +736,9 @@
       }
     },
     "node_modules/@openai/codex": {
-      "version": "0.153.4",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4.tgz",
-      "integrity": "sha512-wbHDmit7S/YvBGVX1DQmk13xtWblZ2cApeJ/pB7xDZ10Cna+DZc5ij7f0F4OxdsXN4FW1oLT48OpogUI1+8Y2w==",
+      "version": "0.166.0",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0.tgz",
+      "integrity": "sha512-2Szlp1l1cz5TX1ccpX4Zok3DZrot9xeZe0km+6/1v8JmqxADwyJxKBJah4dBymkwtS25j/u6dipJusTOI97Z8Q==",
       "license": "Apache-2.0",
       "optional": true,
       "bin": {
@@ -723,19 +748,19 @@
         "node": ">=16"
       },
       "optionalDependencies": {
-        "@openai/codex-darwin-arm64": "npm:@openai/codex@0.153.4-darwin-arm64",
-        "@openai/codex-darwin-x64": "npm:@openai/codex@0.153.4-darwin-x64",
-        "@openai/codex-linux-arm64": "npm:@openai/codex@0.153.4-linux-arm64",
-        "@openai/codex-linux-x64": "npm:@openai/codex@0.153.4-linux-x64",
-        "@openai/codex-win32-arm64": "npm:@openai/codex@0.153.4-win32-arm64",
-        "@openai/codex-win32-x64": "npm:@openai/codex@0.153.4-win32-x64"
+        "@openai/codex-darwin-arm64": "npm:@openai/codex@0.166.0-darwin-arm64",
+        "@openai/codex-darwin-x64": "npm:@openai/codex@0.166.0-darwin-x64",
+        "@openai/codex-linux-arm64": "npm:@openai/codex@0.166.0-linux-arm64",
+        "@openai/codex-linux-x64": "npm:@openai/codex@0.166.0-linux-x64",
+        "@openai/codex-win32-arm64": "npm:@openai/codex@0.166.0-win32-arm64",
+        "@openai/codex-win32-x64": "npm:@openai/codex@0.166.0-win32-x64"
       }
     },
     "node_modules/@openai/codex-darwin-arm64": {
       "name": "@openai/codex",
-      "version": "0.153.4-darwin-arm64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4-darwin-arm64.tgz",
-      "integrity": "sha512-B1qhN3fa1ay0R0wGziXqgwSkB5icpYChNKHhtBHff/0UtSTC7z+l8aTtvMlGjH3E8HEvY3+njIJelM9CAAoVWg==",
+      "version": "0.166.0-darwin-arm64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0-darwin-arm64.tgz",
+      "integrity": "sha512-5fWH6qqUInACcRADIewjlnRxDb4QLe0uriwehiZz0+viuAAB8I+WWefqw4xwHvyKaxeiGX4uK56+vrgfvFk3FQ==",
       "cpu": [
         "arm64"
       ],
@@ -750,9 +775,9 @@
     },
     "node_modules/@openai/codex-darwin-x64": {
       "name": "@openai/codex",
-      "version": "0.153.4-darwin-x64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4-darwin-x64.tgz",
-      "integrity": "sha512-vnSbbPzfoDZmmyzsxswsDDXQ06IVFBzkQU7/hroB3ji93Ok2utcsq8Psfk2tjF5r9mEx8RWFJhzuTGHG26/NDA==",
+      "version": "0.166.0-darwin-x64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0-darwin-x64.tgz",
+      "integrity": "sha512-Vj5wXJPizKmrzNtnRNQf9PP6FJkG3iJU/UO3NE4WvkENZGoQfmImdwf4MVRI5NgwjSuC6LT0HbBRHPVVnwGHuw==",
       "cpu": [
         "x64"
       ],
@@ -767,9 +792,9 @@
     },
     "node_modules/@openai/codex-linux-arm64": {
       "name": "@openai/codex",
-      "version": "0.153.4-linux-arm64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4-linux-arm64.tgz",
-      "integrity": "sha512-QKdjYLYV4hXIuUQDP3P6F4NXuWFoKo9WUoV4nAREIx55kiUyi8UsYdsVobkeXir5n/maEQgYMCKLHVma4rNPiw==",
+      "version": "0.166.0-linux-arm64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0-linux-arm64.tgz",
+      "integrity": "sha512-w0ScAsBr9aZKtIFrh6HN6KU2yjKKeSCzYfbb7DB0Ccj4BYPzeZtUeQprbycLCwuX3AFQdbdjapmLho2iot74jQ==",
       "cpu": [
         "arm64"
       ],
@@ -784,9 +809,9 @@
     },
     "node_modules/@openai/codex-linux-x64": {
       "name": "@openai/codex",
-      "version": "0.153.4-linux-x64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4-linux-x64.tgz",
-      "integrity": "sha512-x1EcwBlY3AObM1VTUHNM2AzAJQsyreGdagpF+qFiYi/Oa30VBktvvG0C6tLtCzqW6hjZNWkGZQWmeVk7MuJKWg==",
+      "version": "0.166.0-linux-x64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0-linux-x64.tgz",
+      "integrity": "sha512-CxDm3+D1cpbGJeHrdzINoG+3wn9BVncP4qpZaaNYkxe8iPtRJOYyCJnnPoVjWRIBvI9vPKbRoifsMSA5xDaUpw==",
       "cpu": [
         "x64"
       ],
@@ -801,9 +826,9 @@
     },
     "node_modules/@openai/codex-win32-arm64": {
       "name": "@openai/codex",
-      "version": "0.153.4-win32-arm64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4-win32-arm64.tgz",
-      "integrity": "sha512-/FBh42976ltF1kxDoPQBg1Q6+hwChRU5/sm5dfeC8kFVQMvOCGoGeY5d8rRZGVJE8XojlXo74VQb0sHowcfgBw==",
+      "version": "0.166.0-win32-arm64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0-win32-arm64.tgz",
+      "integrity": "sha512-LWO1cyGlxbKgeUM7QJ1a6QMSsJi++3PqgIi6BmIUBoj/kzZqRIR69UDMQgeU/9izzJFYMSbwt++lHnUFyjQXlA==",
       "cpu": [
         "arm64"
       ],
@@ -818,9 +843,9 @@
     },
     "node_modules/@openai/codex-win32-x64": {
       "name": "@openai/codex",
-      "version": "0.153.4-win32-x64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.153.4-win32-x64.tgz",
-      "integrity": "sha512-lMkB43kJZH0VFr+hoXc11qqR7QtQIbkr07ALgj4urKL1osNyUyuy1iXd3Vzz2iCYvBUCSw7I0l/W1cEPGx9euQ==",
+      "version": "0.166.0-win32-x64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.166.0-win32-x64.tgz",
+      "integrity": "sha512-NS8Ps5oG5r19pCrMCUXwUqOui6odnUIoBlQkrjCJ+h1k6KiwCzC/+mI9d3nSZCqFoVONPBTmqyq8NYq3YaFGyA==",
       "cpu": [
         "x64"
       ],
@@ -833,29 +858,40 @@
         "node": ">=16"
       }
     },
+    "node_modules/@opentelemetry/api": {
+      "version": "1.10.0",
+      "resolved": "https://registry.npmjs.org/@opentelemetry/api/-/api-1.10.0.tgz",
+      "integrity": "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==",
+      "license": "Apache-2.0",
+      "optional": true,
+      "peer": true,
+      "engines": {
+        "node": ">=8.0.0"
+      }
+    },
     "node_modules/@ours.network/claude-code": {
-      "version": "1.2.0-nightly.18",
-      "resolved": "https://registry.npmjs.org/@ours.network/claude-code/-/claude-code-1.2.0-nightly.18.tgz",
-      "integrity": "sha512-/KuhoBlVuQVFLkCRIWU/UyDc5X+Xz7BvuPpDrZkD1A0/buOpK5OpkKVr2uQx/V+Byr1yevZHTdkQ7SBhhgdUKg==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/claude-code/-/claude-code-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-yhiG0u+ySo6NxN1i6mmvABQnC/GoRQ2I1qHUK52QgoB+wd2d43GXKEqm8qPcqKGIY8Ipug1bmZNaG2Os+RB8Bw==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.29.0",
+        "@ours.network/mcp": "3.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.1",
         "ws": "^8.21.0",
-        "zod": "^3.25.76",
-        "@ours.network/mcp": "1.2.0-nightly.18",
-        "@ours.network/sdk": "4.1.1-nightly.4",
-        "@modelcontextprotocol/sdk": "^1.29.0"
+        "zod": "^3.25.76"
       },
       "engines": {
         "node": ">=22"
       }
     },
     "node_modules/@ours.network/cli": {
-      "version": "3.1.1-nightly.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/cli/-/cli-3.1.1-nightly.4.tgz",
-      "integrity": "sha512-pwsVYMd6k99/8IW8cMI4rGRcL9kMnFwJbur8dXnThBevm91WeAdloSCPdc6oeAK0inyC01Gbxp1P3sQFNxfOXQ==",
+      "version": "7.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/cli/-/cli-7.0.0-nightly.1.tgz",
+      "integrity": "sha512-afZTjOsPJLCDG7Uo8N1+fjzr3Spfadn16T9Mp5aTSJGNKz3nFbfoar2n2/59ul/mRjSBB89AfwrOB23vvpuU2Q==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "@ours.network/sdk": "4.1.1-nightly.4"
+        "@ours.network/sdk": "7.0.0-nightly.1"
       },
       "bin": {
         "ours": "dist/cli.js"
@@ -865,16 +901,16 @@
       }
     },
     "node_modules/@ours.network/codex": {
-      "version": "1.2.0-nightly.18",
-      "resolved": "https://registry.npmjs.org/@ours.network/codex/-/codex-1.2.0-nightly.18.tgz",
-      "integrity": "sha512-48TkTxJe487EMsqxCPsiLnC9KGApOaCi8XENLli1IevCUPMUvvQ4amxaBI36Pd5cA6WG15ZtxIu+PENYMcvi9A==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/codex/-/codex-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-j8C3dYstHPuFF0iMjeBZvaZzLErY6HMeAiHRJ1cINvO21HptgTmHHf+9w2T9kRRvs8Lk5QtERLa5kodCQB7J6Q==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.29.0",
+        "@ours.network/mcp": "3.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.1",
         "ws": "^8.21.0",
-        "zod": "^3.25.76",
-        "@ours.network/mcp": "1.2.0-nightly.18",
-        "@ours.network/sdk": "4.1.1-nightly.4",
-        "@modelcontextprotocol/sdk": "^1.29.0"
+        "zod": "^3.25.76"
       },
       "bin": {
         "ours-codex": "bin/ours-codex.mjs",
@@ -885,18 +921,18 @@
       }
     },
     "node_modules/@ours.network/fleet": {
-      "version": "1.2.0-nightly.84",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-1.2.0-nightly.84.tgz",
-      "integrity": "sha512-4Q6wXyBH6ghLaBIffGIPKTLAWjpp6PpmEKZKHzZDxL+7i3gnwWKPJQrG0Tl92yfJ4NthnX75T2zB70KsqeMr5w==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-8AkXVTkvNahdxl+pxgZoB7PQ9k450coos4+wdheSwj+RCFiR+T8IirJuIurrbM35+TlMBaeXYSzfySfK/cTqdQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.3.0",
         "@fastify/websocket": "^11.2.0",
-        "@ours.network/cli": "3.1.1-nightly.4",
-        "@ours.network/mcp": "1.2.0-nightly.18",
-        "@ours.network/sdk": "4.1.1-nightly.4",
+        "@ours.network/cli": "7.0.0-nightly.1",
+        "@ours.network/mcp": "3.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.1",
         "commander": "^12.1.0",
-        "fastify": "^5.4.0",
+        "fastify": "^5.5.0",
         "qrcode": "1.5.4",
         "secure-json-parse": "^4.1.0",
         "ws": "^8.18.3",
@@ -907,32 +943,32 @@
         "ours-fleet": "dist/cli.js"
       },
       "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
       },
       "optionalDependencies": {
-        "@agentclientprotocol/claude-agent-acp": "^0.63.0",
-        "@agentclientprotocol/codex-acp": "1.10.0"
+        "@agentclientprotocol/claude-agent-acp": "0.103.0",
+        "@agentclientprotocol/codex-acp": "2.7.0"
       }
     },
     "node_modules/@ours.network/fleet-claude-code": {
-      "version": "1.2.0-nightly.84",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet-claude-code/-/fleet-claude-code-1.2.0-nightly.84.tgz",
-      "integrity": "sha512-GvLeL+GoU5OvILgUHCWm6Cw6J3SRxbYLRH5ucyKtIuV6wMs4HKZyt52tqhwzSVEUK4LUfMuhSvmfk9IhiQGtbA==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet-claude-code/-/fleet-claude-code-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-WkXOjDsP+QA3Ivx9i17mqHUakdwlRcCo0Z21hPaEqPKOqgbSVG4ja73kYZUIpks+kWOyGG8OuntxGomDIJN5dg==",
       "license": "FSL-1.1-Apache-2.0",
       "engines": {
-        "node": ">=22"
+        "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
       }
     },
     "node_modules/@ours.network/fleet-codex": {
-      "version": "1.2.0-nightly.84",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet-codex/-/fleet-codex-1.2.0-nightly.84.tgz",
-      "integrity": "sha512-uNEUDGtTk4TDCiinjfpG3LqwNPv25pV4STKWCgFowiitW6foWXWfODCcpxUfhBSP+9jRAuZ2zqwJUA7KFRq64A==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet-codex/-/fleet-codex-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-Pg+Js1i50hAw5dGlv+Ut25TW+Y0fZoQJD3+N5yVG3/mICBbQEuVbexrPwDjEfR+wY19sTgO0kMgoDfXBQxh+Lg==",
       "license": "FSL-1.1-Apache-2.0",
       "bin": {
         "ours-fleet-codex-install": "bin/ours-fleet-codex-install.mjs"
       },
       "engines": {
-        "node": ">=22"
+        "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
       }
     },
     "node_modules/@ours.network/fleet/node_modules/commander": {
@@ -954,9 +990,9 @@
       }
     },
     "node_modules/@ours.network/hermes": {
-      "version": "1.2.0-nightly.18",
-      "resolved": "https://registry.npmjs.org/@ours.network/hermes/-/hermes-1.2.0-nightly.18.tgz",
-      "integrity": "sha512-KYNGlN5uFrGujTMrPqAk93yDAKH/FgGV5xJl8KRCEuhYWgIxEdVCGd0GN2ahdSImuelOZtPF+Hqx6L5vahlnCA==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/hermes/-/hermes-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-7R0LT4LInEEmTY3gbhRKXjLVqSHXmhOFnARoFq/9P2rt86DZgR+yM52PHY1+djyKIqS3Qtd2vDqjBs7rlJRphw==",
       "license": "FSL-1.1-Apache-2.0",
       "bin": {
         "ours-hermes-install": "bin/ours-hermes-install.mjs"
@@ -966,14 +1002,14 @@
       }
     },
     "node_modules/@ours.network/mcp": {
-      "version": "1.2.0-nightly.18",
-      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-1.2.0-nightly.18.tgz",
-      "integrity": "sha512-phJ8rYiEB+G/1U9ZufeIn38yw6i+b/448SHXVNxreDy4ruhJJcPuVnqj1OeCsFy1n84H/p1uJNszVJsGmG/jlQ==",
+      "version": "3.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-3.0.0-nightly.1.tgz",
+      "integrity": "sha512-kiC3Bqr5ebS0ddrkajEjRuM5m0pP3GBqz4UgcK237YqkmIGbD7UfEKVjlQvHVn5x6TaLitrWHRbi9zFEETD55g==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "zod": "^3.23.8",
-        "@ours.network/sdk": "4.1.1-nightly.4",
-        "@modelcontextprotocol/sdk": "^1.29.0"
+        "@modelcontextprotocol/sdk": "^1.29.0",
+        "@ours.network/sdk": "7.0.0-nightly.1",
+        "zod": "^3.23.8"
       },
       "bin": {
         "ours-mcp": "dist/cli.js"
@@ -983,9 +1019,9 @@
       }
     },
     "node_modules/@ours.network/sdk": {
-      "version": "4.1.1-nightly.4",
-      "resolved": "https://registry.npmjs.org/@ours.network/sdk/-/sdk-4.1.1-nightly.4.tgz",
-      "integrity": "sha512-kTWkRd38YCQmPbgQ7LxvgVEe20de9m80L1wnrgddZ+rnQkjD8NQ314yimnGd/4UH83ucv6M4GE6Z8KKHPvN2Rw==",
+      "version": "7.0.0-nightly.1",
+      "resolved": "https://registry.npmjs.org/@ours.network/sdk/-/sdk-7.0.0-nightly.1.tgz",
+      "integrity": "sha512-IUYp6TT77OWXZl358c8qNdi8bPbYsNja66UyNYY7qFidZmrzW75UWpzUgwpb1PRgQcgR52iatXoAKldmkP+dlg==",
       "license": "FSL-1.1-Apache-2.0",
       "workspaces": [
         ".",
@@ -1196,9 +1232,9 @@
       "license": "MIT"
     },
     "node_modules/bundle-name": {
-      "version": "4.1.0",
-      "resolved": "https://registry.npmjs.org/bundle-name/-/bundle-name-4.1.0.tgz",
-      "integrity": "sha512-tjwM5exMg6BGRI+kNmTntNsvdZS1X8BFYS6tnJ2hdH0kVxM6/eVZ2xy+FqStSWvYmtfFMDLIxurorHwDKfDz5Q==",
+      "version": "4.1.1",
+      "resolved": "https://registry.npmjs.org/bundle-name/-/bundle-name-4.1.1.tgz",
+      "integrity": "sha512-DdH81/zPLVS11EUgWq3tEu/xn+EzljlMYooDNdzWEnFha3R3NBMpMV1UqYIpjYHV/SgpFKMIX1Oh7o06SjM/oA==",
       "license": "MIT",
       "optional": true,
       "dependencies": {
@@ -3427,9 +3463,9 @@
       "license": "MIT"
     },
     "node_modules/standardwebhooks": {
-      "version": "1.1.1",
-      "resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.1.1.tgz",
-      "integrity": "sha512-bCbX9ZEyFkWPsRz7Bl3NuQUJohmwGSev/yhr7vhaGPlc4AfIrspIRa6cPTBuI1ItmrTDJ4d/S2hCsfe4+vQGnQ==",
+      "version": "1.3.0",
+      "resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.3.0.tgz",
+      "integrity": "sha512-5W9skHjqAm2dlA9wWvglTP+oX47JX4lFXVk1aJV7+TG1snvTR4QXaVgPscEzvOw9GRreeavMwbqEeL+MGhZHCg==",
       "license": "MIT",
       "optional": true,
       "peer": true,
@@ -3685,9 +3721,9 @@
       }
     },
     "node_modules/vscode-jsonrpc": {
-      "version": "9.0.2",
-      "resolved": "https://registry.npmjs.org/vscode-jsonrpc/-/vscode-jsonrpc-9.0.2.tgz",
-      "integrity": "sha512-SbQSV9yRemARxeXw6LU5sS6Zq0e9/DgCCX5yelH263ZQWukbTk8EF8fjTrr1dziasf4GwlJbvTwFnTrnQFWZXQ==",
+      "version": "9.0.3",
+      "resolved": "https://registry.npmjs.org/vscode-jsonrpc/-/vscode-jsonrpc-9.0.3.tgz",
+      "integrity": "sha512-qETYf9PCl1lVfwR+oBmMfc4vP2nqLNA35ABxorw3j06+xlKRgDVxbLgKm4Y/xPL0YWdeDjLoI4ImICIT3nB0zQ==",
       "license": "MIT",
       "optional": true,
       "engines": {
@@ -3757,28 +3793,15 @@
       }
     },
     "node_modules/wsl-utils": {
-      "version": "1.0.0",
-      "resolved": "https://registry.npmjs.org/wsl-utils/-/wsl-utils-1.0.0.tgz",
-      "integrity": "sha512-Hl0ZOAs672vg+06kfujwRhoS6/jehvULrlFkuF2dRu6pHgA8U06h3xqNIqNNU1LTXPcedxByAR4GS6pwQK0mgA==",
+      "version": "1.0.1",
+      "resolved": "https://registry.npmjs.org/wsl-utils/-/wsl-utils-1.0.1.tgz",
+      "integrity": "sha512-c16PKLIRxBYpR3jSWsdS7SFp0COm5SOQdiFjY818dYFHJbMGuLBszpF07LBWmOS1uzrHa9VGdynsEgoeKy0oOQ==",
       "license": "MIT",
       "optional": true,
       "dependencies": {
         "is-wsl": "^3.1.0",
-        "powershell-utils": "^0.1.0"
+        "powershell-utils": "^0.2.0"
       },
-      "engines": {
-        "node": ">=20"
-      },
-      "funding": {
-        "url": "https://github.com/sponsors/sindresorhus"
-      }
-    },
-    "node_modules/wsl-utils/node_modules/powershell-utils": {
-      "version": "0.1.0",
-      "resolved": "https://registry.npmjs.org/powershell-utils/-/powershell-utils-0.1.0.tgz",
-      "integrity": "sha512-dM0jVuXJPsDN6DvRpea484tCUaMiXWjuCn++HGTqUWzGDjv5tZkEZldAJ/UMlqRYGFrD/etByo4/xOuC/snX2A==",
-      "license": "MIT",
-      "optional": true,
       "engines": {
         "node": ">=20"
       },

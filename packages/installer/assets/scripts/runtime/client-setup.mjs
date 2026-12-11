@@ -33,7 +33,7 @@ function privatePath(path, directory, exact = directory ? 0o700 : 0o600) {
     value = lstatSync(path);
   }
   if ((directory ? !value.isDirectory() : !value.isFile()) || value.isSymbolicLink()) {
-    fail(`Unsafe ownership or permissions: ${path}`);
+    fail(`Unsafe file type: ${path}`);
   }
   return value;
 }
@@ -181,12 +181,13 @@ function ensureMcpProfile(directory = '/var/lib/ours-mcp', state = '/var/lib/our
   const expected = { endpoint: `http://127.0.0.1:${port}`, expectedInstanceId: process.env.OURS_DAEMON_ID, credentialPath: `${state}/daemon-token` };
   const path = `${directory}/profile.json`;
   const dir = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  const checkOwner = (stat, mode) => {
-    if (stat.uid !== process.getuid() || stat.gid !== process.getgid() || (stat.mode & 0o7777) !== mode)
-      fail('Unsafe ownership or permissions for the managed MCP profile');
+  // Owner only; permission bits are not validated (Owner M1).
+  const checkOwner = (stat) => {
+    if (stat.uid !== process.getuid() || stat.gid !== process.getgid())
+      fail('Unsafe ownership for the managed MCP profile');
   };
   try {
-    checkOwner(fstatSync(dir), 0o700);
+    checkOwner(fstatSync(dir));
     if (realpathSync(directory) !== directory) fail('Unsafe managed MCP directory');
     if (!existingPrivate(path, false)) {
       try { atomicJson(path, expected, { exclusive: true }); }
@@ -196,7 +197,7 @@ function ensureMcpProfile(directory = '/var/lib/ours-mcp', state = '/var/lib/our
     try {
       const stat = fstatSync(fd);
       if (!stat.isFile()) fail('Unsafe managed MCP profile');
-      checkOwner(stat, 0o600);
+      checkOwner(stat);
       let current;
       try { current = JSON.parse(readFileSync(fd, 'utf8')); }
       catch { fail('Cannot read the existing managed MCP profile as JSON'); }

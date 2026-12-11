@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { realEffects } from '../lib/effects.mjs';
@@ -233,6 +233,23 @@ test('private preparation stages exact image IDs without installing services, an
   assert.equal(existsSync(join(l.record.workDir,'migration-images.json')),false);
   assert.equal(existsSync(join(j.staging.path,'installation.json')),false);
   assert.equal(l.calls.some(([,args])=>args.includes('up')||args.includes('enable')||args.includes('start')),false);
+});
+test('preparation stages a readable 0775/0664 retained runtime without refusing its mode (Owner M1)',async()=>{
+  for (const [dirMode,fileMode] of [[0o755,0o644],[0o775,0o664]]) {
+    const l=lab();
+    mkdirSync(l.record.workDir);chmodSync(l.record.workDir,dirMode);
+    writeFileSync(join(l.record.workDir,'docker-compose.yaml'),'services: {}\n');chmodSync(join(l.record.workDir,'docker-compose.yaml'),fileMode);
+    const j=await journal(l);
+    l.e.transferMigrationImage=async (_source,_target,value)=>{l.images.podman[value.id]={...l.images.docker[value.id]};};
+    const sourceConfig=l.e.migrationComposeConfig;
+    l.e.migrationComposeConfig=async r=>r.workDir===l.record.workDir?sourceConfig(r):({services:Object.fromEntries([...r.services,'prepare','access','state-operation'].map(s=>[s,{image:s==='state-operation'?id('d'):id('c')}])),
+      networks:{ours:{name:r.project+'_ours'}},volumes:Object.fromEntries(['owner-locks','server-storage'].map(k=>[k,{name:r.project+'_'+k}]))});
+    l.e.qualifyMigrationTarget=async()=>{};
+    await l.e.prepareMigration(j);
+    const staged=join(j.staging.path,'runtime');
+    assert.equal(readFileSync(join(staged,'docker-compose.yaml'),'utf8'),'services: {}\n');
+    assert.equal(statSync(l.record.workDir).mode&0o777,dirMode);
+  }
 });
 test('same-store transition retains exact network and volume creation witnesses and creates no generation',async()=>{
   const l=lab(),plan=await inspect(l);
@@ -856,6 +873,28 @@ test('configure effects cleanly fence the original container, publish only the c
   await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
   assert.equal(existsSync(join(l.record.workDir,'migration-images.json')),false);
   writeFileSync(pinFile,pins);
+  // Owner M1: a runtime proof persisted by an earlier installer (mode-hashed digest,
+  // no format field) is refused explicitly, identically before and after a
+  // chmod-only change, i.e. the refusal does not depend on mode.
+  {
+    const {createHash} = await import('node:crypto');
+    const {readdirSync,lstatSync} = await import('node:fs');
+    const legacy = dir => { const rows=[]; const walk=(p,rel)=>{ const st=lstatSync(p);
+      if (st.isDirectory()) { for (const c of readdirSync(p).sort()) walk(join(p,c),join(rel,c)); }
+      else rows.push([rel,st.mode&0o777,createHash('sha256').update(readFileSync(p)).digest('hex')]); };
+      walk(dir,''); return createHash('sha256').update(JSON.stringify(rows)).digest('hex'); };
+    const proofFile = join(j.staging.path,'runtime-proof.json'), proof = readFileSync(proofFile);
+    const {format, ...current} = JSON.parse(proof);
+    assert.equal(format, 2);
+    writeFileSync(proofFile, JSON.stringify({...current, target: legacy(staged)}));
+    await assert.rejects(l.e.activateMigrationTarget(j),/prepared by an earlier installer version/i);
+    chmodSync(pinFile,0o664);
+    await assert.rejects(l.e.activateMigrationTarget(j),/prepared by an earlier installer version/i);
+    chmodSync(pinFile,0o600); writeFileSync(proofFile, proof);
+  }
+  // Owner M1: a chmod-only change to the staged runtime is not custody change; the
+  // activation below must get past the staged-runtime digest to the publication check.
+  chmodSync(pinFile,0o664); chmodSync(staged,0o775);
   // Power was lost between moving the source runtime aside and installing the target.
   const {renameSync,symlinkSync,unlinkSync,readlinkSync} = await import('node:fs');
   renameSync(l.record.workDir,join(j.staging.path,'source-runtime'));
@@ -965,6 +1004,26 @@ test('precommit recovery proves target isolation before restoring source and del
     }
     return run(engine,args,options);
   };
+  // Owner M1: source recovery with a proof from an earlier installer (no format)
+  // refuses explicitly, before any start, and names the remedy.
+  {
+    const proofFile=join(j.staging.path,'runtime-proof.json'), proof=readFileSync(proofFile);
+    const {format,...legacy}=JSON.parse(proof);
+    writeFileSync(proofFile,JSON.stringify(legacy));
+    await assert.rejects(e.recoverMigrationSource(j),/prepared by an earlier installer version; finish or roll it back with that installer version/);
+    assert.deepEqual(starts,[]);
+    writeFileSync(proofFile,proof);
+  }
+  // Owner M1: the content-only custody digest still refuses a content change to the
+  // retained source runtime before any start, and accepts a chmod-only change.
+  {
+    const config=join(record.workDir,'docker-compose.yaml');
+    writeFileSync(config,'edited configuration\n');
+    await assert.rejects(e.recoverMigrationSource(j),/Original runtime changed during source recovery/);
+    assert.deepEqual(starts,[]);
+    writeFileSync(config,'original configuration\n');
+    chmodSync(config,0o664); chmodSync(record.workDir,0o775);
+  }
   assert.equal(await e.recoverMigrationSource(j),true);
   assert.deepEqual(starts,['authenticated']);
   reserved.CreatedAt='2026-03-02T10:00:00Z';

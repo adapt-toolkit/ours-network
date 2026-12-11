@@ -10,10 +10,10 @@ control local processes; they do not carry server management requests.
 ## Release availability
 
 The nightly manifest selects one published dependency graph: SDK
-`4.1.1-nightly.2`, CLI `3.1.1-nightly.2`, daemon `4.1.1-nightly.2`,
-Fleet `1.2.0-nightly.76`, MCP/Codex/Claude Code `1.2.0-nightly.16`,
-Telegram `1.0.1-nightly.14`, Messenger `1.0.31-nightly.23`, Notifications
-`0.3.1-nightly.6`, and Cowork `1.3.4-nightly.20261019.ebbff0f`. Exact archive checksums are retained in
+`7.0.0-nightly.1`, CLI `7.0.0-nightly.1`, daemon `7.0.0-nightly.1`,
+Fleet `3.0.0-nightly.1`, MCP/Codex/Claude Code `3.0.0-nightly.1`,
+Telegram `3.0.0-nightly.1`, Messenger `3.0.0-nightly.1`, Notifications
+`2.0.0-nightly.1`, and Cowork `3.0.0-nightly.20261211.3dd58a6`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
 
 The coordinated installer release must include these pins before using the
@@ -35,11 +35,11 @@ Use Node.js 22+ and a working Docker Compose installation.
 ```sh
 npm install -g @ours.network/install@nightly
 ours-install all install --mode docker \
-  --state-dir "$HOME/ours-server" --identity-name "Your Name" \
+  --state-dir "$HOME/ours-server" \
   --port 4050 --integrations codex,claude-code
 ```
 
-The installer starts the server, retains or creates its Human identity, issues a
+The installer starts the server, retains or creates its Messenger identity, issues a
 separate client credential, and imports the connection into `~/.ours-client`.
 For Fleet, add `fleet` to `--integrations` and provide
 `--fleet-settings /absolute/path/fleet-settings.json`; see the Fleet settings

@@ -47,9 +47,8 @@ test('real services and Fleet work through nginx and an authenticated browser en
     return existsSync(credentialPath) && (await fetch(endpoint + '/selection')).ok;
   }, 'isolated daemon', 60000);
   const owner = await attachOursClient({ endpoint, expectedInstanceId: instance, credentialPath, sessionMode: 'external', leaseToken: randomUUID(), env: {} }); clients.push(owner);
-  await owner.createRootIdentity({ name: 'GatewayFixtureRoot', bio: 'Isolated gateway test', exposeLocal: false });
   const messengerOwner = await attachOursClient({ endpoint, expectedInstanceId: instance, credentialPath, sessionMode: 'external', leaseToken: randomUUID(), env: {} });
-  await messengerOwner.createIdentity({ name: 'GatewayFixtureMessenger', bio: 'Isolated browser test', exposeLocal: false });
+  await messengerOwner.createIdentity({ name: 'GatewayFixtureMessenger', type: 'application', bio: 'Isolated browser test' });
   await messengerOwner.releaseLease();
   await messengerOwner.close();
   const common = { OURS_DAEMON_URL: endpoint, OURS_DAEMON_ID: instance, OURS_DAEMON_CREDENTIAL_PATH: credentialPath };

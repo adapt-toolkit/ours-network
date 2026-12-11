@@ -6,15 +6,15 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { After, Given, When, Then } from '@cucumber/cucumber';
-import { attach, attachDaemonRoot, nodes, root, until, recordEvidence } from './common.mjs';
+import { attach, ensureIdentity, identity, nodes, sameAddress, until, recordEvidence } from './common.mjs';
 
 Given('two independent SDK sessions on server A with a Human identity', async function () {
-  this.owner = await attachDaemonRoot(this, 'a', 'SecurityRoot');
+  this.owner = await ensureIdentity(this, 'a', 'SecurityOwner');
   this.other = await attach(this, nodes.a);
 });
 When('the first session creates a temporary identity', async function () {
   this.tempName = `temp-${randomUUID()}`;
-  await this.owner.createTemporaryIdentity(root(this.tempName));
+  await this.owner.createTemporaryIdentity(identity(this.tempName));
   assert.equal((await this.owner.currentIdentity()).name, this.tempName);
 });
 Then('the second session cannot bind force-bind delete or close that identity', async function () {
@@ -31,12 +31,12 @@ Then('the identity is absent and the second session remains usable', async funct
   assert.ok((await this.other.version()).version);
 });
 Given('private message and file state exists between two servers', async function () {
-  this.sender = await attachDaemonRoot(this, 'a', 'Sender');
-  this.receiver = await attachDaemonRoot(this, 'b', 'Receiver');
+  this.sender = await ensureIdentity(this, 'a', 'Sender');
+  this.receiver = await ensureIdentity(this, 'b', 'Receiver');
   this.receiverName = (await this.receiver.currentIdentity()).name;
   const invitation = await this.receiver.generateInvite();
   this.peer = await this.sender.addContact({ invite: invitation.blob });
-  await until('contact establishment', async () => (await this.sender.listContacts()).contacts.some(x => x.cid === this.peer.cid || x.name === this.peer.display) ? true : undefined);
+  await until('contact establishment', async () => (await this.sender.listContacts()).contacts.some(x => sameAddress(x.address, this.peer.address)) ? true : undefined);
   this.privateText = `private-${randomUUID()}`;
   this.message = await this.sender.sendMessage({ contact: this.peer.display, text: this.privateText });
   this.bytes = Buffer.from(`secret fixture ${randomUUID()}`);
@@ -47,7 +47,7 @@ Given('private message and file state exists between two servers', async functio
 });
 When('another identity tries to retrieve that history and file', async function () {
   this.other = await attach(this, nodes.b);
-  await this.other.createIdentity(root(`outsider-${randomUUID()}`));
+  await this.other.createIdentity(identity(`outsider-${randomUUID()}`));
   await assert.rejects(this.other.fetchFile(this.file.wire_id));
   const item = await this.other.getHistoryItem({ wire_id: this.message.wire_id }).catch(() => null);
   assert.ok(item == null, 'Cross-identity history was disclosed');

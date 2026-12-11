@@ -465,7 +465,7 @@ export function searchFreePort(isTaken, { floor = FREE_PORT_FLOOR, reserved = IN
   return null;
 }
 
-/** Explicit network operations never fall through to legacy Human provisioning. */
+/** Explicit network operations never fall through to legacy provisioning. */
 export function parseNetworkArgs(argv) {
   if (!['server', 'client'].includes(argv[0])) return null;
   const [role, operation] = argv;
@@ -474,7 +474,7 @@ export function parseNetworkArgs(argv) {
   const allowed = role === 'client' ? ['config'] : ['state-dir'];
   if (role === 'server' && operation === 'install') allowed.push('mode', 'sources', 'migrate', 'container-engine', 'container-orchestrator');
   if (role === 'server' && ['install', 'gateway-enable'].includes(operation)) allowed.push('server-url');
-  if (operation === 'recover') allowed.push('identity-name', 'root-cid', 'messenger-identity');
+  if (operation === 'recover') allowed.push('principal-cid', 'messenger-identity');
   if (operation === 'access-issue') allowed.push('output');
   if (['access-replace', 'reset', 'recover'].includes(operation)) allowed.push('confirm');
   if (['restore', 'update'].includes(operation)) allowed.push('compatible');
@@ -504,7 +504,7 @@ export function parseNetworkArgs(argv) {
     } else {
       const value = inline ?? argv[++i];
       if (!value || value.startsWith('--')) throw new InstallUsageError(`--${name} requires a value`);
-      result[key] = ['mode', 'container-engine', 'container-orchestrator', 'identity-name', 'root-cid', 'messenger-identity'].includes(name) ? value : name === 'server-url' ? serverBase(value) : resolve(value);
+      result[key] = ['mode', 'container-engine', 'container-orchestrator', 'principal-cid', 'messenger-identity'].includes(name) ? value : name === 'server-url' ? serverBase(value) : resolve(value);
     }
   }
   const required = role === 'client' ? [] : ['stateDir'];

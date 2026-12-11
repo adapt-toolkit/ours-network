@@ -1,5 +1,4 @@
 import { collectOptionalComponents, validateOptionalComponents } from './optional-components.mjs';
-import { hostname } from 'node:os';
 import { serverBase } from './gateway.mjs';
 import { join, resolve } from 'node:path';
 import { PRODUCTS, PLUGIN_ONLY, PLUGIN_ONLY_INTEGRATIONS } from './product.mjs';
@@ -11,8 +10,8 @@ const scopes = ['all', 'server', 'client'];
 const integrations = ['codex', 'claude-code', 'fleet'];
 const valueFlags = new Map(Object.entries({
   '--optional-components': 'optionalComponents', '--container-engine': 'containerEngine', '--container-orchestrator': 'containerOrchestrator', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
-  '--username': 'localUsername', '--name': 'name', '--surname': 'surname', '--hostname': 'hostname',
-  '--identity-name': 'identityName', '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
+  '--name': 'name', '--surname': 'surname',
+  '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
   '--config': 'config', '--sources': 'sources', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
 }));
 const boolFlags = new Map([['--compatible', 'compatible'], ['--dry-run', 'dryRun'], ['--migrate', 'migrate'], ['--disable-fleet-agents-setup', 'disableFleetAgentsSetup']]);
@@ -42,24 +41,18 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
     options.optionalComponents = validateOptionalComponents(options.optionalComponents);
     if (!server || options.product === PLUGIN_ONLY) throw new Error('--optional-components requires a workspace server installation');
   }
-  const suppliedHuman = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
+  const suppliedHuman = ['name', 'surname'].some(key => options[key] !== undefined);
   if (suppliedHuman) {
-    for (const key of ['localUsername', 'name', 'surname']) if (!nonempty(options[key])) throw new Error(`Missing human profile option: ${key}`);
-    if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(options.localUsername)) throw new Error('Local username must contain 1–30 lowercase letters, digits or hyphens');
+    for (const key of ['name', 'surname']) if (!nonempty(options[key])) throw new Error(`Missing human profile option: ${key}`);
     for (const key of ['name', 'surname']) {
       if (options[key].trim().length > 100) throw new Error(`${key} must contain at most 100 characters`);
       options[key] = options[key].trim();
     }
-    // Name and Surname together name the person's own identity, which Messenger runs as.
+    // Name and Surname are the Messenger profile of the person using this installation.
     const person = `${options.name} ${options.surname}`;
     if ([...person].length > 64 || person !== person.normalize('NFC') || /[\\/\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(person))
       throw new Error('Name and Surname together must contain at most 64 NFC characters, including the space between them, without slashes or control characters');
-    options.hostname = options.hostname?.trim() || defaultHostname();
-    if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(options.hostname)) throw new Error('Hostname must contain 1–30 lowercase letters, digits or hyphens');
-    const identity = `${options.localUsername}@${options.hostname}`;
-    if (options.identityName !== undefined && options.identityName !== identity) throw new Error('--identity-name conflicts with username and hostname');
-    options.identityName = identity;
-  } else if (options.hostname !== undefined) throw new Error('--hostname requires username, name and surname');
+  }
   if (options.disableFleetAgentsSetup !== undefined && typeof options.disableFleetAgentsSetup !== 'boolean') throw new Error('disableFleetAgentsSetup must be a boolean');
   if (options.disableFleetAgentsSetup && options.fleetSettingsPath) throw new Error('--disable-fleet-agents-setup conflicts with --fleet-settings');
   if (options.fleetTaskWorkflowAgents !== undefined) {
@@ -86,7 +79,7 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
     }
   }
   const missing = [];
-  if (server) for (const [key, flag] of [['mode', '--mode'], ['stateDir', '--state-dir'], ['identityName', '--identity-name']]) if (!nonempty(options[key])) missing.push(flag);
+  if (server) for (const [key, flag] of [['mode', '--mode'], ['stateDir', '--state-dir']]) if (!nonempty(options[key])) missing.push(flag);
   if (client && options.integrations === undefined) missing.push('--integrations (use none to skip)');
   if (!server && !nonempty(options.config)) missing.push('--config');
   if (server && options.operation === 'update' && options.compatible !== true) missing.push('--compatible');
@@ -101,7 +94,7 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
     options.serverUrl = serverBase(options.serverUrl);
   }
   if (server && options.config !== undefined) throw new Error('--config is only valid for client scope');
-  if (!server) for (const key of ['mode', 'stateDir', 'identityName', 'localUsername', 'name', 'surname', 'hostname', ...Object.keys(defaults), 'compatible', 'migrate']) {
+  if (!server) for (const key of ['mode', 'stateDir', 'name', 'surname', ...Object.keys(defaults), 'compatible', 'migrate']) {
     if (options[key] !== undefined) throw new Error(`${key} is only valid for server or all scope`);
   }
   if (!client && (options.integrations !== undefined || options.fleetSettingsPath !== undefined)) throw new Error('--integrations and --fleet-settings require all or client scope');
@@ -113,10 +106,6 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
   for (const key of paths) if (options[key] !== undefined && !nonempty(options[key])) throw new Error(`Invalid path for ${key}`);
   for (const key of ['compatible', 'migrate']) if (options[key] !== undefined && typeof options[key] !== 'boolean') throw new Error(`${key} must be a boolean`);
   if (server) {
-    if (options.identityName !== undefined) {
-      if (!nonempty(options.identityName)) throw new Error('Invalid Human identity name');
-      options.identityName = options.identityName.trim();
-    }
     for (const [key, fallback] of Object.entries(defaults)) {
       options[key] ??= fallback;
       if (!Number.isInteger(options[key]) || options[key] < 1 || options[key] > 65535) throw new Error(`${key} must be an integer port between 1 and 65535`);
@@ -181,17 +170,9 @@ export function parseSetupArgs(argv, { home, validate = true } = {}) {
   return validate ? validateSetupOptions(expandPaths(options, home), { interactive: false }) : expandPaths(options, home);
 }
 
-export function defaultHostname() {
-  return hostname().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 30) || 'workspace';
-}
-
 const personText = /[\\/\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 const personPart = value => nonempty(value) && value.trim().length <= 100 && !personText.test(value.trim());
-const profileChecks = {
-  localUsername: value => /^[a-z0-9][a-z0-9-]{0,29}$/.test(value),
-  name: personPart, surname: personPart,
-  hostname: value => value === '' || /^[a-z0-9][a-z0-9-]{0,29}$/.test(value.trim()),
-};
+const profileChecks = { name: personPart, surname: personPart };
 // The same joined-name rule validateSetupOptions applies.
 const personValid = (name, surname) => {
   const person = `${name.trim()} ${surname.trim()}`;
@@ -200,23 +181,19 @@ const personValid = (name, surname) => {
 
 // Valid supplied profile values are used silently; only missing or invalid ones are asked.
 async function collectProfile(effects, options) {
-  const fields = [
-    ['localUsername', 'Local username: ', () => (effects.username?.() ?? 'me').toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 30)],
-    ['name', 'Name: ', () => ''], ['surname', 'Surname: ', () => ''], ['hostname', 'Host / machine name (optional): ', () => ''],
-  ];
+  const fields = [['name', 'Name: ', () => ''], ['surname', 'Surname: ', () => '']];
   const valid = key => typeof options[key] === 'string' && profileChecks[key](options[key]);
   const joined = () => !valid('name') || !valid('surname') || personValid(options.name, options.surname);
   fields.splice(0, fields.length, ...fields.filter(([key]) => !valid(key) || (!joined() && (key === 'name' || key === 'surname'))));
   if (!fields.length) return;
   const invalid = fields.filter(([key]) => options[key] !== undefined).map(([key]) => key);
-  effects.out(invalid.length ? warn(`Not valid: ${invalid.map(key => ({ localUsername: 'Local username', name: 'Name', surname: 'Surname', hostname: 'Host name' })[key]).join(', ')}. Please enter again.`) : info('Your Ours identity: Name and Surname appear in Messenger.'));
+  effects.out(invalid.length ? warn(`Not valid: ${invalid.map(key => ({ name: 'Name', surname: 'Surname' })[key]).join(', ')}. Please enter again.`) : info('Name and Surname appear in Messenger.'));
   for (const [key, question, fallback] of fields) {
     for (let attempt = 1; ; attempt++) {
       const value = await effects.askLine(question, fallback());
       if (profileChecks[key](value) && (key !== 'surname' || personValid(options.name, value))) { options[key] = value; break; }
       if (attempt === 3) throw new Error(`Invalid ${key}; nothing was changed`);
-      effects.out(warn(key === 'localUsername' || key === 'hostname' ? 'Use 1–30 lowercase letters, digits or hyphens.'
-        : 'Use up to 64 characters for Name and Surname together, without slashes or control characters.'));
+      effects.out(warn('Use up to 64 characters for Name and Surname together, without slashes or control characters.'));
     }
   }
 }
@@ -263,10 +240,8 @@ async function recommendedSetup(effects, options, fleetRequired) {
     if (existing.containerOrchestrator) options.containerOrchestrator ??= existing.containerOrchestrator;
   }
   if (!existing && options.containerEngine === 'podman' && options.containerOrchestrator === undefined) options.containerOrchestrator = await choosePodmanOrchestrator(effects);
-  const human = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
-  // Supplied profile inputs never rename a retained root.
-  if (existing?.messengerIdentity && !human) options.identityName ??= existing.messengerIdentity;
-  else if (human || options.identityName === undefined) await collectProfile(effects, options);
+  // A retained Messenger keeps its profile; Messenger never overwrites one it already has.
+  if (!existing?.messengerIdentity || ['name', 'surname'].some(key => options[key] !== undefined)) await collectProfile(effects, options);
   for (const [key, fallback] of Object.entries(defaults)) options[key] ??= existing?.[key] ?? fallback;
   if (options.integrations === undefined) {
     const { selected } = await integrationDefaults(effects, existing, fleetRequired);
@@ -347,10 +322,8 @@ export async function collectSetupOptions(effects, presets = {}) {
     if (existing?.containerEngine) options.containerEngine ??= existing.containerEngine;
     if (existing?.containerOrchestrator) options.containerOrchestrator ??= existing.containerOrchestrator;
     if (!existing && options.containerEngine === 'podman' && options.containerOrchestrator === undefined) options.containerOrchestrator = await choosePodmanOrchestrator(effects);
-    const human = ['localUsername', 'name', 'surname'].some(key => options[key] !== undefined);
-    // Supplied profile inputs never rename a retained root.
-    if (existing?.messengerIdentity && !human) options.identityName ??= existing.messengerIdentity;
-    else if (human || options.identityName === undefined) await collectProfile(effects, options);
+    // A retained Messenger keeps its profile; Messenger never overwrites one it already has.
+    if (!existing?.messengerIdentity || ['name', 'surname'].some(key => options[key] !== undefined)) await collectProfile(effects, options);
     for (const [key, fallback] of Object.entries(defaults)) options[key] ??= existing?.[key] ?? fallback;
     if (options.operation === 'update') {
       effects.out(info('The update keeps identities and messages and makes a recovery backup first; compatibility with older data is not guaranteed.'));

@@ -12,7 +12,6 @@ import { runServerCommand, runClientCommand } from './orchestrate.mjs';
 import { banner, c, heading, info, ok, warn, progress } from './ui.mjs';
 import { isCancel } from './prompt.mjs';
 import { USAGE } from './usage.mjs';
-import { validateIdentityName } from './server-onboarding.mjs';
 import { validateFleetSettings } from './fleet-settings.mjs';
 import { installerFailure } from './diagnostics.mjs';
 import { productOf, isPluginOnly, serverRole, PRODUCT_LABELS, PLUGIN_ONLY_INTEGRATIONS } from './product.mjs';
@@ -47,7 +46,6 @@ export async function prepareSetupPlan(options, effects) {
       if (effects.env?.[name]?.trim()) throw new InstallUsageError(`${name} conflicts with the selected client profile. Clear this override before full-stack/client setup; nothing was changed.`);
     }
   }
-  if (options.scope !== 'client') validateIdentityName(options.identityName);
   if (options.fleetSettingsPath) validateFleetSettings(readObject(effects, options.fleetSettingsPath, 'Fleet settings'));
   const policy = options.sources ? readObject(effects, options.sources, 'Source policy') : effects.packagedSourcePolicy();
   plan.sourcePolicy = policy;
@@ -148,10 +146,10 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
         await effects.serverEnsureHumanProfile(record, { name: plan.name, surname: plan.surname });
       }
       if (plan.operation === 'update') {
-        effects.out(progress(0, 1, 'Retained identities', 'Verify the Human identity after state restoration; existing names and keys are retained.'));
+        effects.out(progress(0, 1, 'Retained identities', 'List the daemon identities after state restoration; existing names and keys are retained.'));
         const running = await effects.serverLifecycle(record, 'status', ['daemon']);
         if (running.includes('daemon')) {
-          await effects.serverEnsureIdentity(record, plan.identityName);
+          await effects.serverListIdentities(record);
           effects.out(ok('Retained identities verified.'));
         } else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
       }

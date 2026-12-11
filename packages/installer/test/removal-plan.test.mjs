@@ -14,7 +14,7 @@ const install = (root, instanceId, extra = {}) => ({ root, instanceId, project: 
 const journalItem = (root, instanceId) => ({ root, instanceId, project: projectForRoot(root), mode: 'docker', candidateProjects: [] });
 const gen = (id, owners = null, extra = {}) => ({ id, path: `${home}/.ours-client-install/${id}`, owners: owners === null ? { state: 'absent' } : owners === 'invalid' ? { state: 'invalid' } : { state: 'valid', instances: owners }, ...extra });
 
-test('tree guard refuses root, home, its ancestors, links, foreign and shared trees', () => {
+test('tree guard refuses root, home, its ancestors, links and foreign trees, not shared modes', () => {
   const files = {
     '/home/u/.ours-install': { type: 'dir', uid: 1, mode: 0o700 },
     '/home/u/link': { type: 'symlink', uid: 1, mode: 0o777 },
@@ -28,8 +28,10 @@ test('tree guard refuses root, home, its ancestors, links, foreign and shared tr
   assert.match(unsafeTreeReason('/home/u/link', io), /symbolic link/);
   assert.match(unsafeTreeReason('/home/u/via/real', io), /symbolic link/);
   assert.match(unsafeTreeReason('/home/u/foreign', io), /another user/);
-  assert.match(unsafeTreeReason('/home/u/shared', io), /not private/);
+  // Owner M1: group/world-readable (0755/0775) trees are not refused for their mode.
+  assert.equal(unsafeTreeReason('/home/u/shared', io), null);
   assert.equal(unsafeTreeReason('/home/u/shared', { ...io, privateTree: false }), null);
+  assert.equal(unsafeTreeReason('/home/u/shared', { ...io, stat: p => p === '/home/u/shared' ? { type: 'dir', uid: 1, mode: 0o775 } : files[p] ?? null }), null);
   assert.equal(unsafeTreeReason('/home/u/absent', io), null, 'an absent path needs no deletion');
 });
 

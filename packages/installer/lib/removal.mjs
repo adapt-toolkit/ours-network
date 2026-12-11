@@ -723,7 +723,7 @@ export async function runRemoval(argv, effects) {
   if (journalText !== null) {
     try {
       const st = effects.stat(journalPath);
-      if (st?.type !== 'file' || st.uid !== effects.uid || (st.mode & 0o077)) throw new Error('The unfinished removal record is not a private file you own; it was left untouched');
+      if (st?.type !== 'file' || st.uid !== effects.uid) throw new Error('The unfinished removal record is not a regular file you own; it was left untouched');
       journal = validateJournal(json(journalText), { home: effects.home });
     } catch (error) { effects.out(warn(error.message)); return EXIT_REFUSED; }
   }

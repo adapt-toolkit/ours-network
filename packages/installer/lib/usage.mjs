@@ -12,7 +12,7 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
     Native mode is offered for server-only setup. Windows uses WSL.
 
   Collaboration tools only (one Ours service in Docker, plugins for Claude Code and Codex):
-    ours-install --plugin-only --state-dir ~/.ours-install --identity-name "Your Name" --integrations claude-code,codex
+    ours-install --plugin-only --state-dir ~/.ours-install --integrations claude-code,codex
 
   Run the newest installer release (@latest, or @nightly) without typing npx:
     ours-install update [--nightly]
@@ -36,21 +36,21 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
     ours-install remove [--state-dir PATH] [--dry-run]
 
   Install now, configure Fleet agents in the App after linking:
-    ours-install --username alex --name Alex --surname Taylor --disable-fleet-agents-setup
+    ours-install --name Alex --surname Taylor --disable-fleet-agents-setup
     Remaining installation choices are prompted on a terminal. No enrollment credentials or expiry.
 
   Full stack, with every required answer preset (no prompts):
-    ours-install --mode docker --state-dir /private/ours --identity-name "Your Name" --integrations codex,fleet --fleet-settings /private/fleet.json
+    ours-install --mode docker --state-dir /private/ours --integrations codex,fleet --fleet-settings /private/fleet.json
 
   Server preset (native is an alias for packages):
-    ours-install server --mode native --state-dir /private/ours --identity-name "Your Name"
-    ours-install server install --mode docker --state-dir /private/ours --identity-name "Your Name"
+    ours-install server --mode native --state-dir /private/ours
+    ours-install server install --mode docker --state-dir /private/ours
 
   Client preset for an existing server:
     ours-install client --config /private/profile.json --integrations codex,fleet --fleet-settings /private/fleet.json
 
   Update a retained installation, preserving its identities:
-    ours-install all update --mode docker --state-dir /private/ours --identity-name "Your Name" --integrations codex,fleet --fleet-settings /private/fleet.json --compatible
+    ours-install all update --mode docker --state-dir /private/ours --integrations codex,fleet --fleet-settings /private/fleet.json --compatible
 
   --plugin-only             collaboration tools only: the daemon service and the Claude Code/Codex
                             plugins; no workspace apps, Fleet, Telegram or gateway (Docker or Podman)
@@ -60,12 +60,9 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
   --container-engine docker|podman  server container backend (default Docker); retained for maintenance
   --container-orchestrator compose|quadlet  Podman only (default Compose); retained for maintenance
   --state-dir PATH          installation root; required for all/server
-  --username USERNAME       local username; no global uniqueness check
   --name NAME               Messenger given name
   --surname SURNAME         Messenger family name
-  --hostname NAME           optional host/workspace name; defaults to this machine
   --disable-fleet-agents-setup  install Fleet CLI without its roles/model wizard
-  --identity-name NAME      desired Human name for a fresh server; existing root is retained
   --optional-components LIST  telegram or none; fresh installs default to none, updates retain selection
   --integrations LIST       codex,claude-code,fleet; use none to skip clients explicitly
   --fleet-settings PATH     JSON settings for Fleet; required unless Fleet agents setup is disabled
@@ -93,7 +90,7 @@ Scoped maintenance:
   ours-install server access-issue --state-dir PATH --output PATH
   ours-install server access-replace --state-dir PATH --confirm
   ours-install server backup|restore server|daemon|telegram|cowork|messenger LABEL --state-dir PATH
-  ours-install server recover --state-dir PATH --confirm [--identity-name NAME] [--root-cid CID] [--messenger-identity NAME]
+  ours-install server recover --state-dir PATH --confirm [--principal-cid CID] [--messenger-identity NAME]
   ours-install server reset daemon|telegram|cowork|messenger --state-dir PATH --confirm
 
 Install the selected channel with npm install -g @ours.network/install@nightly

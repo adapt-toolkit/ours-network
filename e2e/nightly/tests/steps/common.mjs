@@ -49,7 +49,8 @@ export async function until(label, fn, ms = 60_000) {
   }
   throw new Error(`${label}: timed out after ${ms} ms; last error: ${last ?? 'none'}`);
 }
-export const root = name => ({ name, bio: `E2E ${name}`, exposeLocal: false, localAutoAccept: true, skipIfRootExists: false });
+// createIdentity / createTemporaryIdentity arguments: a named identity of the default principal with an actor type.
+export const identity = (name, type = 'agent') => ({ name, type, bio: `E2E ${name}` });
 export async function attach(world, node) {
   const client = await attachOursClient({
     endpoint: node.endpoint, expectedInstanceId: node.instanceId,
@@ -58,29 +59,20 @@ export async function attach(world, node) {
   (world.clients ??= []).push(client);
   return client;
 }
-export async function ensureRoot(world, side, name) {
+// Bind a client to the named identity, creating it in the default principal when absent. No root is seeded.
+export async function ensureIdentity(world, side, name, type = 'agent') {
   const node = nodes[side];
   assert.ok(node, `Unknown server: ${side}`);
-  assert.ok(name, 'A root identity needs a name');
+  assert.ok(name, 'An identity needs a name');
   const client = await attach(world, node);
   const identities = await client.listIdentities();
   if (!identities.some(item => item.name === name)) {
-    assert.equal((await client.createRootIdentity(root(name))).hierarchy, 'root');
+    const created = await client.createIdentity(identity(name, type));
+    assert.equal(created.info.name, name);
+    assert.equal(created.info.principal, 'default');
   } else {
     await client.chooseIdentity({ name, force: false });
   }
-  return client;
-}
-export async function attachDaemonRoot(world, side, fallbackName) {
-  const client = await attach(world, nodes[side]);
-  const identities = await client.listIdentities();
-  const existing = identities.find(identity => identity.kind === 'root');
-  if (existing) {
-    await client.chooseIdentity({ name: existing.name, force: false });
-  } else {
-    assert.equal((await client.createRootIdentity(root(fallbackName))).hierarchy, 'root');
-  }
-  assert.equal((await client.currentIdentity()).isRoot, true);
   return client;
 }
 
@@ -111,3 +103,10 @@ After(async function ({ result, pickle }) {
     });
   }
 });
+
+/** Identity addresses `name@<principal CID>`: the name is case-sensitive, only the CID is case-canonical. */
+export function sameAddress(left, right) {
+  const parse = value => /^(.+)@([0-9A-Fa-f]{64})$/.exec(String(value ?? ''));
+  const a = parse(left), b = parse(right);
+  return Boolean(a && b && a[1] === b[1] && a[2].toLowerCase() === b[2].toLowerCase());
+}
