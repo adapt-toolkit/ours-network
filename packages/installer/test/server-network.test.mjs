@@ -864,7 +864,8 @@ test('daemon reset keeps Messenger stopped after the backed-up exchange and pres
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const output = [], starts = [];
   const effects = realEffects({home:root,env:{OURS_BUILD_LOCALLY:'1'},out:line => output.push(line)});
-  const record = effects.newInstallation(root,'docker');
+  // This fixture covers the Messenger exchange; Telegram is opted out explicitly.
+  const record = effects.newInstallation(root,'docker',{optionalComponents:[]});
   record.messengerIdentity = 'Alex';
   fs.mkdirSync(record.workDir);
   fs.writeFileSync(record.sourcesPath,'{}',{mode:0o600});

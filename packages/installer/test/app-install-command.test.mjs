@@ -49,7 +49,8 @@ test('fresh App command: one recommended choice installs the complete local setu
   const t = terminal();
   const { code, text } = await plan(t);
   assert.equal(code, 0, text);
-  assert.deepEqual(t.asked, ['How would you like to continue?', 'Which optional components should be enabled?'], 'no topology, folder, runtime, profile or confirmation questions');
+  assert.deepEqual(t.asked, ['How would you like to continue?'], 'no topology, folder, runtime, profile, Telegram or confirmation questions');
+  assert.match(text, /Optional components: telegram/, 'Telegram is enabled by default without a question');
   assert.match(text, /Install Ours on this computer/);
   assert.match(text, /Scope: all; mode: docker; directory: \/home\/fixture\/\.ours-install/);
   assert.match(text, /Client integrations: codex, fleet/);
@@ -62,7 +63,7 @@ test('Customize exposes the existing questions but never topology, and Fleet sta
   const { code, text } = await plan(t);
   assert.equal(code, 0, text);
   assert.deepEqual(t.asked, ['How would you like to continue?', 'Where should server programs and data be stored?', 'How should the server run?', 'How should Podman manage the services?',
-    'Which integrations should be configured?', 'Installation settings', 'Which optional components should be enabled?', 'Continue with this setup?']);
+    'Which integrations should be configured?', 'Installation settings', 'Continue with this setup?']);
   assert.doesNotMatch(text, /client-only|What would you like to set up/);
   assert.match(text, /Client integrations: codex, fleet/);
 });
@@ -71,7 +72,7 @@ test('a valid supplied profile is used without profile questions', async () => {
   const t = terminal();
   const code = await runSetup(['--scope', 'all', '--name', 'Alex', '--surname', 'Taylor', '--disable-fleet-agents-setup', '--dry-run'], t.effects);
   assert.equal(code, 0, t.transcript());
-  assert.deepEqual(t.asked, ['How would you like to continue?', 'Which optional components should be enabled?']);
+  assert.deepEqual(t.asked, ['How would you like to continue?']);
   assert.doesNotMatch(t.transcript(), /Not valid/);
 });
 
@@ -80,7 +81,7 @@ test('Name and Surname are repaired under the joined-name rule', async () => {
     const t = terminal({ lines: answers });
     const code = await runSetup(['--scope', 'all', '--name', name, '--surname', surname, '--disable-fleet-agents-setup', '--dry-run'], t.effects);
     assert.equal(code, 0, t.transcript());
-    assert.deepEqual(t.asked, ['How would you like to continue?', ...Object.keys(answers), 'Which optional components should be enabled?']);
+    assert.deepEqual(t.asked, ['How would you like to continue?', ...Object.keys(answers)]);
     assert.match(t.transcript(), /Not valid: Name/);
   }
 });
@@ -190,8 +191,55 @@ test('the installation summary states the result and the next App step', async (
   assert.match(text, /Requested install completed/);
   assert.match(text, /Ours: \/home\/fixture\/\.ours-install, running in Docker/);
   assert.match(text, /Connected: Codex, Fleet/);
-  assert.match(text, /Next: return to the Ours App in your browser/);
+  assert.match(text, /BACK TO THE APP/);
+  assert.match(text, /Next: go back to the Ours App tab where you copied/, 'no address was supplied, so none is invented');
+  assert.doesNotMatch(text, /https?:\/\//);
   assert.doesNotMatch(text, /setup-tunnel/);
+  assert(t.output.at(-1).includes('BACK TO THE APP'), 'the App handoff is the last thing on screen');
+});
+
+const appDone = (extra = {}) => ({ scope: 'all', operation: 'install', mode: 'docker', stateDir: `${home}/.ours-install`, integrations: ['codex', 'fleet'], disableFleetAgentsSetup: true, sourcePolicy: policy, interactive: true, ...extra });
+const appTerminal = () => {
+  const t = terminal();
+  const root = `${home}/.ours-install`;
+  t.effects.readJson = path => path === `${root}/sources.json` ? policy : installation(root);
+  t.effects.withInstallationLock = async (_directory, run) => run();
+  t.effects.prepareLocalClient = async () => ({ configPath: `${home}/.ours-client/profile.json` });
+  return t;
+};
+
+test('--return-to-app shows the App address in the final handoff, only after success', async () => {
+  const t = appTerminal();
+  assert.equal(await executeSetupPlan(appDone({ returnToApp: 'https://app.example/nightly/' }), t.effects, { server: async () => 0, client: async () => 0 }), 0);
+  const last = t.output.at(-1);
+  assert.match(last, /BACK TO THE APP/);
+  assert.match(last, /Ours is installed on this computer/);
+  assert.match(last, /Ours App tab where you started/);
+  assert.match(last, /choose Finish setup/);
+  assert.match(last, /https:\/\/app\.example\/nightly\//);
+  for (const failing of [{ server: async () => 1, client: async () => 0 }, { server: async () => 0, client: async () => 1 }]) {
+    const f = appTerminal();
+    assert.notEqual(await executeSetupPlan(appDone({ returnToApp: 'https://app.example/' }), f.effects, failing), 0);
+    assert.doesNotMatch(f.transcript(), /BACK TO THE APP|app\.example|Requested install completed/, 'a failed run never hands back as if it had succeeded');
+  }
+});
+
+test('a standalone run keeps its own next steps and no App handoff', async () => {
+  const t = appTerminal();
+  assert.equal(await executeSetupPlan(appDone({ disableFleetAgentsSetup: false, fleetSettingsPath: '/private/fleet.json' }), t.effects, { server: async () => 0, client: async () => 0 }), 0);
+  assert.doesNotMatch(t.transcript(), /BACK TO THE APP/);
+  assert.match(t.transcript(), /ours-fleet doctor/);
+});
+
+test('the App command with --return-to-app and an explicit Telegram choice parses and previews without a question', async () => {
+  for (const [choice, shown] of [['telegram', 'telegram'], ['none', 'none']]) {
+    const t = terminal();
+    const code = await runSetup([...appArgv, '--optional-components', choice, '--return-to-app', 'https://app.example/', '--dry-run'], t.effects);
+    assert.equal(code, 0, t.transcript());
+    assert.deepEqual(t.asked, ['How would you like to continue?']);
+    assert.match(t.transcript(), new RegExp(`Optional components: ${shown}`));
+    assert.doesNotMatch(t.transcript(), /BACK TO THE APP/, 'a preview changes nothing and hands nothing back');
+  }
 });
 
 
@@ -208,4 +256,32 @@ test('retained Quadlet is not reselected or silently converted', async () => {
   assert.notEqual(code, 0);
   assert.match(mismatch.transcript(), /orchestrator conflicts/i);
   assert.deepEqual(mismatch.events, []);
+});
+
+test('--return-to-app accepts only the App entry address and only on the App-guided setup', async () => {
+  const { parseSetupArgs } = await import('../lib/setup-options.mjs');
+  const { USAGE } = await import('../lib/usage.mjs');
+  const base = ['--scope', 'all', '--mode', 'docker', '--state-dir', '/private/ours', '--integrations', 'codex,fleet', '--disable-fleet-agents-setup'];
+  for (const url of ['https://app.example/', 'https://app.example/nightly/', 'http://127.0.0.1:5173/', 'http://localhost:8080/nightly/'])
+    assert.equal(parseSetupArgs([...base, `--return-to-app=${url}`]).returnToApp, url);
+  for (const [url, message] of [
+    ['http://app.example/', /https/], ['https://user:pw@app.example/', /credentials/], ['https://app.example/?grant=secret', /query/],
+    ['https://app.example/#code', /fragment/], ['https://app.example/nightly', /ending in \//], ['javascript:alert(1)', /https/], ['not a url', /App URL/],
+  ]) assert.throws(() => parseSetupArgs([...base, '--return-to-app', url]), message, url);
+  assert.throws(() => parseSetupArgs(base.filter(arg => arg !== '--disable-fleet-agents-setup').concat('--fleet-settings', '/private/fleet.json', '--return-to-app', 'https://app.example/')), /App-guided setup/);
+  assert.throws(() => parseSetupArgs(['client', '--config', '/x', '--integrations', 'fleet', '--disable-fleet-agents-setup', '--return-to-app', 'https://app.example/']), /App-guided setup/);
+  assert.match(USAGE, /--return-to-app URL/);
+  assert.match(USAGE, /--optional-components LIST {2}telegram or none; fresh installs enable telegram/);
+  assert.doesNotMatch(USAGE, /--enable-tg/);
+});
+
+test('an unattended fresh preset shows and installs the Telegram default; none opts out', async () => {
+  for (const [extra, shown] of [[[], 'telegram'], [['--optional-components', 'none'], 'none'], [['--optional-components', 'telegram'], 'telegram']]) {
+    const t = terminal();
+    t.effects.interactive = false;
+    const code = await runSetup(['--scope', 'all', '--mode', 'docker', '--state-dir', '/private/ours', '--integrations', 'codex,fleet', '--disable-fleet-agents-setup', ...extra, '--dry-run'], t.effects);
+    assert.equal(code, 0, t.transcript());
+    assert.deepEqual(t.asked, []);
+    assert.match(t.transcript(), new RegExp(`Optional components: ${shown}\\n`));
+  }
 });

@@ -52,6 +52,7 @@ import { USAGE } from './usage.mjs';
 import { installerFailure } from './diagnostics.mjs';
 import { setupNativeSessions } from './native-sessions.mjs';
 import { ok, info, warn, heading, banner, box, c, progress } from './ui.mjs';
+import { activity } from './reporter.mjs';
 
 export const EXIT_OK = 0;
 export const EXIT_REFUSED = 2;
@@ -87,8 +88,7 @@ async function perform(effects, dryRun, label, thunk) {
     effects.out(info(wouldPrefix(label)));
     return { performed: false, dryRun: true };
   }
-  const result = await thunk();
-  effects.out(ok(label));
+  const result = await activity(effects, label, thunk);
   return { performed: true, ...(result ?? {}) };
 }
 
@@ -1566,18 +1566,15 @@ async function executeServerCommand(args, effects) {
   const showInstallProgress = args.operation === 'install';
   const installStageCount = (existing ? 7 : 9) + (record.services.includes('messenger') ? 2 : 0);
   let completedInstallStages = 0;
-  const installStage = async (label, explanation, action) => {
+  // One line per stage: the running action (with its step count and purpose) is replaced by its outcome.
+  const installStage = async (label, explanation, action, done) => {
     if (!showInstallProgress) return action();
-    effects.out(progress(completedInstallStages, installStageCount, label, explanation));
-    try {
-      const result = await action();
-      completedInstallStages += 1;
-      effects.out(ok(`${label} complete`));
-      return result;
-    } catch (error) {
-      effects.out(warn(`Server installation stopped during ${label.toLowerCase()}.`));
-      throw error;
-    }
+    const result = await activity(effects, label, action, {
+      detail: `${completedInstallStages + 1}/${installStageCount} · ${explanation}`, done,
+      failed: `Server installation stopped during ${label.toLowerCase()}.`,
+    });
+    completedInstallStages += 1;
+    return result;
   };
   if ((!existing || args.operation === 'update') && !record.buildTransition) {
     args.resolvedSources = await installStage('Package selection', 'Resolve the selected server packages before installation.', async () => {
@@ -1606,18 +1603,18 @@ async function executeServerCommand(args, effects) {
     await installStage('Credential delivery', 'Prepare access for the selected services.', () => effects.serverAccess(record, 'access-issue'));
     await installStage('Build verification', 'Record the installed runtime and selected package versions.', () => effects.recordInstallationBuild(record));
     if (record.services.includes('messenger')) {
-      await installStage('Daemon startup', 'Start the daemon and restore its retained identities.', () => effects.serverLifecycle(record, 'start', ['daemon']));
+      await installStage('Daemon startup', 'Start the daemon and restore its retained identities.', () => effects.serverLifecycle(record, 'start', ['daemon']), 'Daemon ready');
       // Messenger runs as one identity of the daemon's default principal. A retained selection is kept.
       const name = record.messengerIdentity ?? DEFAULT_MESSENGER_IDENTITY;
       const own = await installStage('Messenger identity', 'Keep or create the identity Messenger runs as.', () => effects.serverEnsureMessengerIdentity(record, name));
       record.messengerIdentity = own.name;
       effects.writeJson(recordPath, JSON.stringify(record, null, 2) + '\n');
-      await installStage('Application startup', 'Start the selected applications and check readiness.', () => effects.serverLifecycle(record, 'start', record.services.filter(name => name !== 'daemon')));
+      await installStage('Application startup', 'Start the selected applications and check readiness.', () => effects.serverLifecycle(record, 'start', record.services.filter(name => name !== 'daemon')),
+        `Ready: ${record.services.filter(name => name !== 'daemon').join(', ')}`);
     } else {
-      await installStage('Service startup', 'Start the daemon and selected services, then check readiness.', () => effects.serverLifecycle(record, 'start'));
+      await installStage('Service startup', 'Start the daemon and selected services, then check readiness.', () => effects.serverLifecycle(record, 'start'), `Ready: ${record.services.join(', ')}`);
     }
     if (record.gateway) await effects.verifyGateway(record);
-    if (showInstallProgress) effects.out(progress(installStageCount, installStageCount, 'Installation complete', 'The selected services are ready.'));
   } else if (args.operation === 'uninstall') {
     await effects.serverUninstall(record);
   } else if (args.operation === 'gateway-enable') {
@@ -1717,7 +1714,6 @@ export async function runClientCommand(command, effects) {
     const policy = sourcesPath ? effects.readJson(sourcesPath) : effects.packagedSourcePolicy();
     resolvedSources = await effects.resolveSourcePolicy(policy, 'client', selectedClients);
   }
-  effects.out(progress(0, 4, 'Client configuration', 'Prepare the selected integrations and private connection profile.'));
   if (profile.serverUrl && integrations.includes('fleet')) await effects.qualifyGatewayClient({ profile, sourcesPath, sources: resolvedSources, integrations, refresh: !!command.preset });
   // A prepared local profile may carry the Fleet notification producer credential beside it.
   const notificationsProducerPath = configPath && configPath !== managedPath && effects.exists?.(join(dirname(configPath), NOTIFICATIONS_PRODUCER_FILE)) ? join(dirname(configPath), NOTIFICATIONS_PRODUCER_FILE) : undefined;
@@ -1725,18 +1721,16 @@ export async function runClientCommand(command, effects) {
   let phase = 'Validate saved server connection';
   try {
     await effects.verifyHostProfile(imported.configPath);
-    effects.out(progress(1, 4, 'Client packages', 'Acquire and verify the selected client package versions.'));
     phase = 'Acquire client packages';
-    const exactSuite = await effects.acquireClientPackages(imported.configPath, imported.settings.sourcesPath, integrations, { refresh: !!command.preset });
+    const exactSuite = await activity(effects, 'Client packages', () => effects.acquireClientPackages(imported.configPath, imported.settings.sourcesPath, integrations, { refresh: !!command.preset }),
+      { detail: 'Acquire and verify the selected client package versions.', failed: 'Client packages were not installed.' });
     const args = { assumeYes: true, dryRun: false, channel: 'latest', clientIntegrations: integrations,
       acquiredFleet: exactSuite.fleetBin, fleetSettingsPath: imported.settings.fleetSettingsPath, disableFleetAgentsSetup: imported.settings.disableFleetAgentsSetup,
       fleetTaskWorkflowAgents: command.fleetTaskWorkflowAgents };
     const target = { mode: 'host-profile', managed: true, configPath: imported.configPath, profile: imported.profile, endpoint: imported.profile.endpoint };
-    effects.out(progress(2, 4, 'Client integrations', 'Register the selected agent integrations.'));
     phase = 'Register client integrations';
     const summary = await runHarnessPhase(args, effects, { target, isDefaultStateDir: false, exactSuite });
     if (integrations.includes('fleet')) {
-      effects.out(progress(3, 4, 'Fleet configuration', 'Apply prepared settings or open the selected Fleet wizard.'));
       phase = 'Configure Fleet';
       summary.push(await runFleetPhase(args, effects, { target, isDefaultStateDir: false }));
     }
@@ -1757,7 +1751,6 @@ export async function runClientCommand(command, effects) {
     // Fleet's web service reads its producer credential when it starts; agents keep running across a web restart.
     if (imported.notificationsProducerChanged && integrations.includes('fleet'))
       effects.out(info('Notifications are ready for Fleet. Run `ours-fleet web restart` so a running Fleet web console starts producing them.'));
-    if (!incomplete.length) effects.out(progress(4, 4, 'Client setup complete', 'All selected integrations are configured.'));
     return incomplete.length ? EXIT_REFUSED : EXIT_OK;
   } catch (error) {
     effects.out(warn(`Client setup incomplete: ${phase} failed — ${clientDiagnostic(error)}. Fix this error before retrying.`));

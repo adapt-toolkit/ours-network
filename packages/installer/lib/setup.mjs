@@ -1,6 +1,6 @@
 import { requireResetComplete } from './daemon-reset-recovery.mjs';
 import { outsideRoot } from './installation-discovery.mjs';
-import { retainOptionalComponents } from './optional-components.mjs';
+import { retainOptionalComponents, DEFAULT_OPTIONAL_COMPONENTS } from './optional-components.mjs';
 import { runConfigure } from './configure.mjs';
 import { validateGatewayClientProfile } from './target.mjs';
 import { gatewayAddress } from './gateway.mjs';
@@ -9,7 +9,9 @@ import { parseSetupArgs, collectSetupOptions, validateSetupOptions } from './set
 import { parseNetworkArgs, validateHostProfile, InstallUsageError } from './target.mjs';
 import { clientPackageNames, validateInstallation, refuseOldLayout, installationPaths, unitNameForStateDir, launchdLabelForStateDir } from './plan.mjs';
 import { runServerCommand, runClientCommand } from './orchestrate.mjs';
-import { banner, c, heading, info, ok, warn, progress } from './ui.mjs';
+import { banner, box, c, heading, info, ok, warn } from './ui.mjs';
+import { activity } from './reporter.mjs';
+import { appHandoff } from './app-handoff.mjs';
 import { isCancel } from './prompt.mjs';
 import { USAGE } from './usage.mjs';
 import { validateFleetSettings } from './fleet-settings.mjs';
@@ -77,6 +79,8 @@ export async function prepareSetupPlan(options, effects) {
       throw new InstallUsageError('Update requires an existing installation.json; choose install for a new installation');
     }
     plan.product ??= options.product ?? 'workspace';
+    // A fresh workspace enables Telegram unless --optional-components chose otherwise; no question.
+    if (!plan.existing && !isPluginOnly(plan.product)) plan.optionalComponents ??= [...DEFAULT_OPTIONAL_COMPONENTS];
     if (isPluginOnly(plan.product) && plan.integrations?.some(name => !PLUGIN_ONLY_INTEGRATIONS.includes(name)))
       throw new InstallUsageError('Collaboration tools connect Claude Code and/or Codex; Fleet is part of the complete workspace. Nothing was changed.');
     // Reject a local client already attached to another server before changing the server.
@@ -146,12 +150,10 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
         await effects.serverEnsureHumanProfile(record, { name: plan.name, surname: plan.surname });
       }
       if (plan.operation === 'update') {
-        effects.out(progress(0, 1, 'Retained identities', 'List the daemon identities after state restoration; existing names and keys are retained.'));
         const running = await effects.serverLifecycle(record, 'status', ['daemon']);
-        if (running.includes('daemon')) {
-          await effects.serverListIdentities(record);
-          effects.out(ok('Retained identities verified.'));
-        } else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
+        if (running.includes('daemon')) await activity(effects, 'Retained identities', () => effects.serverListIdentities(record),
+          { detail: 'existing names and keys are retained', done: 'Retained identities verified.' });
+        else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
       }
       if (plan.scope === 'all') {
         clientPolicy = completeReleasePolicy(readObject(effects, record.sourcesPath, 'Server source policy'), plan.sourcePolicy);
@@ -173,7 +175,8 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   if (plan.scope !== 'client') effects.out(info(`Ours: ${plan.stateDir}, running ${plan.mode === 'packages' ? 'natively' : plan.containerEngine === 'podman' ? 'in Podman' : 'in Docker'}`));
   if (plan.scope !== 'server') effects.out(info(`Connected: ${plan.integrations.map(name => ({ codex: 'Codex', 'claude-code': 'Claude Code', fleet: 'Fleet' })[name]).join(', ') || 'none'}`));
   if (plan.retainFleetConfiguration && plan.integrations?.includes('fleet')) effects.out(info('Fleet was updated; your existing Fleet agents and their configuration were kept. Restart running agents when convenient: ours-fleet restart'));
-  else if (plan.disableFleetAgentsSetup && plan.integrations?.includes('fleet')) effects.out(`\n  ${c.bold('Next:')} return to the Ours App in your browser and continue to connect this workspace. Agents and models are configured there.\n`);
+  const appGuided = !plan.retainFleetConfiguration && plan.disableFleetAgentsSetup && plan.integrations?.includes('fleet');
+  if (appGuided) effects.out(info('Fleet CLI is installed; agents and models are configured in the App.'));
   if (plan.integrations?.includes('fleet') && !plan.disableFleetAgentsSetup) effects.out(info('Fleet is configured but stopped. Review its settings, then run ours-fleet doctor, ours-fleet config and ours-fleet up.'));
   if (isPluginOnly(plan.product) && plan.scope === 'all') {
     effects.out(info('Collaboration tools are ready. Restart Claude Code and start a new Codex session so they load the Ours tools; then ask your agent to create its Ours identity.'));
@@ -186,6 +189,8 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
     else effects.out(warn('This installer release does not pin an Ours plugin version, so no instructions for another agent app can be given safely.'));
   }
   if (plan.operation === 'install' || plan.operation === 'update') effects.out(info('To remove Ours completely later, run: ours-install remove'));
+  // The last thing on screen after an App-guided run: where to continue. Never after a failure.
+  if (appGuided || plan.returnToApp) effects.out(appHandoff({ operation: plan.operation, url: plan.returnToApp }));
   return 0;
 }
 

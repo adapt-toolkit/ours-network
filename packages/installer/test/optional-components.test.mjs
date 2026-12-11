@@ -17,15 +17,19 @@ test('setup accepts only explicit valid server optional components',()=>{
  assert.throws(()=>parseSetupArgs(['client','--config=/x','--integrations=none','--optional-components=none']));
  assert.throws(()=>parseSetupArgs([...args,'--plugin-only','--optional-components=telegram']));
 });
-test('fresh workspace defaults to no Telegram; opt-in and native selection are retained in services',()=>{
+test('fresh workspace enables Telegram by default; explicit none opts out; native selection is retained in services',()=>{
  const effects=realEffects({env:{},home:'/home/u'});
  for(const mode of ['docker','packages']){
-  const fresh=effects.newInstallation('/unlikely-new-ours-test-directory',mode);
-  assert.equal(fresh.services.includes('telegram'),false);
+  assert.equal(effects.newInstallation('/unlikely-new-ours-test-directory',mode).services.includes('telegram'),true);
   assert.equal(effects.newInstallation('/unlikely-new-ours-test-directory',mode,{optionalComponents:['telegram']}).services.includes('telegram'),true);
+  assert.equal(effects.newInstallation('/unlikely-new-ours-test-directory',mode,{optionalComponents:[]}).services.includes('telegram'),false);
  }
  assert.deepEqual(retainOptionalComponents({},record()),['telegram']);
  assert.throws(()=>retainOptionalComponents({optionalComponents:[]},record()),/configure/);
+ // A deliberate earlier opt-out survives update/repair: the new default never re-enables it.
+ const optedOut={...record(),services:record().services.filter(s=>s!=='telegram')};
+ assert.deepEqual(retainOptionalComponents({},optedOut),[]);
+ assert.throws(()=>retainOptionalComponents({optionalComponents:['telegram']},optedOut),/configure/);
 });
 test('disabled Telegram is absent from gateway discovery/routes and Compose default activation',()=>{
  const next={...record(),services:record().services.filter(s=>s!=='telegram')};
@@ -88,14 +92,19 @@ test('public configure command routes without setup identity/options requirement
  const f=fixture();assert.equal(await runSetup(['configure','--state-dir',root,'--disable=telegram','--dry-run'],f.effects),0);
 });
 
-test('installer asks optional selection in the fresh wizard and respects both answers',async()=>{
- for(const selected of [[],['telegram']]){
+test('the fresh wizard never asks about Telegram: enabled by default, an explicit choice is kept, an existing selection is retained',async()=>{
+ for(const [preset,expected] of [[undefined,['telegram']],[['telegram'],['telegram']],[[],[]]]){
   const questions=[];
-  const effects={home:'/home/u',interactive:true,readJson:()=>null,out:()=>{},select:async(_q,_c,d)=>d,ask:async()=>true,
-    multiselect:async(q,choices,defaults)=>{questions.push(q);assert.deepEqual(defaults,[]);assert.equal(choices[0].value,'telegram');return selected;}};
-  const options=await collectSetupOptions(effects,{scope:'server',mode:'docker',stateDir:root,name:'Ada',surname:'Lovelace'});
-  assert.deepEqual(options.optionalComponents,selected);assert.equal(questions.length,1);
+  const effects={home:'/home/u',interactive:true,readJson:()=>null,out:()=>{},select:async(q,_c,d)=>{questions.push(q);return d;},ask:async q=>{questions.push(q);return true;},
+    multiselect:async q=>{questions.push(q);throw new Error('no multiselect expected');}};
+  const options=await collectSetupOptions(effects,{scope:'server',mode:'docker',stateDir:root,name:'Ada',surname:'Lovelace',...(preset?{optionalComponents:preset}:{})});
+  assert.deepEqual(options.optionalComponents,expected);
+  assert(!questions.some(q=>/optional|Telegram/i.test(q)),questions.join(' | '));
  }
+ const optedOut={...record(),services:record().services.filter(s=>s!=='telegram')};
+ const effects={home:'/home/u',interactive:true,readJson:p=>p===root+'/installation.json'?optedOut:null,out:()=>{},select:async(_q,_c,d)=>d,ask:async()=>true,multiselect:async()=>{throw new Error('no multiselect expected');}};
+ const options=await collectSetupOptions(effects,{scope:'server',mode:'docker',stateDir:root,name:'Ada',surname:'Lovelace',operation:'update',compatible:true});
+ assert.deepEqual(options.optionalComponents,[]);
 });
 test('configure discovers an installation outside standard home folders from Compose ownership',async()=>{
  const f=fixture();f.effects.run=async(engine)=>{if(engine==='podman')throw Object.assign(new Error('missing'),{code:'ENOENT'});return {stdout:'ours-workspace\t'+root+'/runtime\n'};};

@@ -5,6 +5,7 @@ import { PRODUCTS, PLUGIN_ONLY, PLUGIN_ONLY_INTEGRATIONS } from './product.mjs';
 import { MIGRATE_FROM_UNSUPPORTED, refuseOldLayout } from './plan.mjs';
 import { InstallUsageError } from './target.mjs';
 import { heading, info, warn } from './ui.mjs';
+import { appReturnUrl } from './app-handoff.mjs';
 
 const scopes = ['all', 'server', 'client'];
 const integrations = ['codex', 'claude-code', 'fleet'];
@@ -12,7 +13,7 @@ const valueFlags = new Map(Object.entries({
   '--optional-components': 'optionalComponents', '--container-engine': 'containerEngine', '--container-orchestrator': 'containerOrchestrator', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
   '--name': 'name', '--surname': 'surname',
   '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
-  '--config': 'config', '--sources': 'sources', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
+  '--config': 'config', '--sources': 'sources', '--return-to-app': 'returnToApp', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
 }));
 const boolFlags = new Map([['--compatible', 'compatible'], ['--dry-run', 'dryRun'], ['--migrate', 'migrate'], ['--disable-fleet-agents-setup', 'disableFleetAgentsSetup']]);
 const allowed = new Set([...valueFlags.values(), ...boolFlags.values(), 'interactive', 'explicitPorts', 'product']);
@@ -55,6 +56,11 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
   }
   if (options.disableFleetAgentsSetup !== undefined && typeof options.disableFleetAgentsSetup !== 'boolean') throw new Error('disableFleetAgentsSetup must be a boolean');
   if (options.disableFleetAgentsSetup && options.fleetSettingsPath) throw new Error('--disable-fleet-agents-setup conflicts with --fleet-settings');
+  if (options.returnToApp !== undefined) {
+    // Only the App-guided full setup hands the person back to the App.
+    if (options.scope !== 'all' || options.disableFleetAgentsSetup !== true) throw new Error('--return-to-app belongs to the App-guided setup: --scope all --disable-fleet-agents-setup');
+    options.returnToApp = appReturnUrl(options.returnToApp);
+  }
   if (options.fleetTaskWorkflowAgents !== undefined) {
     // Fleet owns what the workflow is; the installer only carries which agents the operator named.
     const agents = options.fleetTaskWorkflowAgents;
