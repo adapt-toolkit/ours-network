@@ -12,16 +12,16 @@
       "integrity": "sha512-afZTjOsPJLCDG7Uo8N1+fjzr3Spfadn16T9Mp5aTSJGNKz3nFbfoar2n2/59ul/mRjSBB89AfwrOB23vvpuU2Q=="
     },
     "@ours.network/tg-connector": {
-      "version": "1.0.1-nightly.16",
-      "integrity": "sha512-8GqFZeW1qcuXd8ZLSbxQ3Gl4ju1Eez3EEh9Pua85xYg3lQdIopQYkV2SVamIeMKdV/+CccszkTvXJrkWD1mV/w=="
+      "version": "3.0.0-nightly.1",
+      "integrity": "sha512-QqZQ3cLo+b8pfeO98AjplEFgSvHNoG7Qf+rkZ3Ok+yzVeP7Fh1k36F5wPLzmAf2Iy6Au/FaEgEFHGzpELLl4Nw=="
     },
     "@ours.network/cowork": {
-      "version": "1.3.4-nightly.20261019.b0d73c0",
-      "integrity": "sha512-Jfi4xMjxyVhJ6W8D253nrXZm3Jy51X4enk0+Wk5gZf1noW0ea73fBNEPANTq62CBfP9vum3Bf2LttEUKi/vZeA=="
+      "version": "3.0.0-nightly.20261211.3dd58a6",
+      "integrity": "sha512-GwmxzzQ+b5KDY8wpq0OGgXvS+QlWp47JNPt9tOtM8toaKtS9vxLDlHoFvhhNk+v0Q67OaBMIVdl28QeJd1/Npw=="
     },
     "@ours.network/messenger-server": {
-      "version": "1.0.31-nightly.25",
-      "integrity": "sha512-TX4yBhlCiSUQ+Q3aIYLbIXjAEWbvxPc7rXQEoaU7hQoxq95AL0wJL8xoBV/VYOirDXwPhBG3fzctchEheLELYA=="
+      "version": "3.0.0-nightly.1",
+      "integrity": "sha512-vrWCO4SSPNjwSMCTOH0/3bBywsV++6Hvs4qtADqxwv3yKkzHcgd5FMXOdA41Xj6yRuCExYqGGJEbQq0s1zy9qw=="
     },
     "@ours.network/notifications": {
       "version": "2.0.0-nightly.1",
