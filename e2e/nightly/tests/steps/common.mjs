@@ -103,3 +103,10 @@ After(async function ({ result, pickle }) {
     });
   }
 });
+
+/** Identity addresses `name@<principal CID>`: the name is case-sensitive, only the CID is case-canonical. */
+export function sameAddress(left, right) {
+  const parse = value => /^(.+)@([0-9A-Fa-f]{64})$/.exec(String(value ?? ''));
+  const a = parse(left), b = parse(right);
+  return Boolean(a && b && a[1] === b[1] && a[2].toLowerCase() === b[2].toLowerCase());
+}

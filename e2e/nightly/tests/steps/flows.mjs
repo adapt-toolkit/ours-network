@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Given, When, Then } from '@cucumber/cucumber';
-import { attach, ensureIdentity, identity, nodes, serverSide, until } from './common.mjs';
+import { attach, ensureIdentity, identity, nodes, sameAddress, serverSide, until } from './common.mjs';
 
 function person(world, name) {
   const entry = world.people?.get(name);
@@ -26,7 +26,9 @@ When('{string} adds {string} using the invitation', async function (owner, conta
   const client = person(this, owner).client;
   this.contact = await client.addContact({ invite: this.invite.blob, name: contactName });
   this.contactOwner = owner;
-  assert.ok(this.contact.cid);
+  // The redeemed contact is the inviter's own identity address.
+  const inviter = await person(this, contactName).client.currentIdentity();
+  assert.ok(sameAddress(this.contact.address, inviter.address), `contact ${this.contact.address} is the inviter ${inviter.address}`);
   await until(`${contactName} in ${owner} contacts`, async () => {
     const view = await client.listContacts();
     return view.contacts.some(row => row.name === contactName) ? view : undefined;

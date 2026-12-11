@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { After, Given, When, Then } from '@cucumber/cucumber';
-import { attach, ensureIdentity, identity, nodes, until, recordEvidence } from './common.mjs';
+import { attach, ensureIdentity, identity, nodes, sameAddress, until, recordEvidence } from './common.mjs';
 
 Given('two independent SDK sessions on server A with a Human identity', async function () {
   this.owner = await ensureIdentity(this, 'a', 'SecurityOwner');
@@ -36,7 +36,7 @@ Given('private message and file state exists between two servers', async functio
   this.receiverName = (await this.receiver.currentIdentity()).name;
   const invitation = await this.receiver.generateInvite();
   this.peer = await this.sender.addContact({ invite: invitation.blob });
-  await until('contact establishment', async () => (await this.sender.listContacts()).contacts.some(x => x.cid === this.peer.cid || x.name === this.peer.display) ? true : undefined);
+  await until('contact establishment', async () => (await this.sender.listContacts()).contacts.some(x => sameAddress(x.address, this.peer.address)) ? true : undefined);
   this.privateText = `private-${randomUUID()}`;
   this.message = await this.sender.sendMessage({ contact: this.peer.display, text: this.privateText });
   this.bytes = Buffer.from(`secret fixture ${randomUUID()}`);

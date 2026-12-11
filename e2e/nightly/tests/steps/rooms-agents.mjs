@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { Given, When, Then, After } from '@cucumber/cucumber';
-import { attach, ensureIdentity, identity, nodes, recordEvidence, serverSide, until } from './common.mjs';
+import { attach, ensureIdentity, identity, nodes, recordEvidence, sameAddress, serverSide, until } from './common.mjs';
 
 const execFile = promisify(execFileCallback);
 const bin = name => `/opt/ours/node_modules/.bin/${name}`;
@@ -61,15 +61,16 @@ When('identity {string} on server {word} joins the room as {string}', async func
   const invite = await cowork(this, 'room', 'invite', this.room.room_id, '--role', role);
   assert.ok(invite.blob, 'Cowork must issue a real invitation');
   const contact = await client.addContact({ invite: invite.blob });
-  this.participant = { name, role, cid: joined.info.principalCid, client, contact };
-  recordEvidence(this, 'Remote room admission', { name, role, identityCid: joined.info.principalCid, roomCid: this.room.identity_cid });
+  // A Cowork seat names its member by full identity address.
+  this.participant = { name, role, address: joined.info.address, client, contact };
+  recordEvidence(this, 'Remote room admission', { name, role, identityAddress: joined.info.address, roomCid: this.room.identity_cid });
 });
 
 Then('the room has an active {string} seat for {string}', async function (role, name) {
   assert.equal(this.participant.name, name);
   await until(`${name} active in room`, async () => {
     const seats = await cowork(this, 'room', 'participants', this.room.room_id);
-    const seat = seats.find(item => item.identity === this.participant.cid && item.role === role);
+    const seat = seats.find(item => sameAddress(item.identity, this.participant.address) && item.role === role);
     return seat?.state === 'active' ? seat : undefined;
   }, 90_000);
 });
@@ -148,7 +149,8 @@ Given('Fleet uses a deterministic ACP agent and Cowork on server {word} with roo
     'api_version: ours.network/fleet/v2',
     'rooms:',
     '  owner:',
-    `    expected_cid: ${owner.principalCid}`,
+    // Fleet requires the Owner as a full identity address, not a bare principal CID.
+    `    expected_cid: ${owner.address}`,
     '  defaults:',
     '    attach_owner: false',
     'room_templates:',
@@ -254,7 +256,8 @@ Then('the task is done its room is deleted and members are retired', async funct
   const client = await attach(this, nodes[this.hostSide ?? 'a']);
   await until('finished member identities retired', async () => {
     const identities = await client.listIdentities();
-    return this.memberCids.every(cid => !identities.some(i => i.cid === cid)) ? true : undefined;
+    // Identity rows carry name and principalCid; a retired member's seat address must match none of them.
+    return this.memberCids.every(address => !identities.some(i => sameAddress(`${i.name}@${i.principalCid}`, address))) ? true : undefined;
   }, 15000);
   await until('finished supervisors terminated', () => this.supervisorPids.every(pid => {
     try { const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.split(' ')[0]; return ['Z','X'].includes(state); }
