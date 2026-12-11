@@ -873,9 +873,9 @@ test('configure effects cleanly fence the original container, publish only the c
   await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
   assert.equal(existsSync(join(l.record.workDir,'migration-images.json')),false);
   writeFileSync(pinFile,pins);
-  // Owner M1: a runtime proof persisted by an earlier installer (mode-hashed digest)
-  // is no longer recognised: resume refuses it as changed, identically before and
-  // after a chmod-only change, i.e. the refusal does not depend on mode.
+  // Owner M1: a runtime proof persisted by an earlier installer (mode-hashed digest,
+  // no format field) is refused explicitly, identically before and after a
+  // chmod-only change, i.e. the refusal does not depend on mode.
   {
     const {createHash} = await import('node:crypto');
     const {readdirSync,lstatSync} = await import('node:fs');
@@ -884,10 +884,12 @@ test('configure effects cleanly fence the original container, publish only the c
       else rows.push([rel,st.mode&0o777,createHash('sha256').update(readFileSync(p)).digest('hex')]); };
       walk(dir,''); return createHash('sha256').update(JSON.stringify(rows)).digest('hex'); };
     const proofFile = join(j.staging.path,'runtime-proof.json'), proof = readFileSync(proofFile);
-    writeFileSync(proofFile, JSON.stringify({...JSON.parse(proof), target: legacy(staged)}));
-    await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
+    const {format, ...current} = JSON.parse(proof);
+    assert.equal(format, 2);
+    writeFileSync(proofFile, JSON.stringify({...current, target: legacy(staged)}));
+    await assert.rejects(l.e.activateMigrationTarget(j),/prepared by an earlier installer version/i);
     chmodSync(pinFile,0o664);
-    await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
+    await assert.rejects(l.e.activateMigrationTarget(j),/prepared by an earlier installer version/i);
     chmodSync(pinFile,0o600); writeFileSync(proofFile, proof);
   }
   // Owner M1: a chmod-only change to the staged runtime is not custody change; the
@@ -1002,6 +1004,16 @@ test('precommit recovery proves target isolation before restoring source and del
     }
     return run(engine,args,options);
   };
+  // Owner M1: source recovery with a proof from an earlier installer (no format)
+  // refuses explicitly, before any start, and names the remedy.
+  {
+    const proofFile=join(j.staging.path,'runtime-proof.json'), proof=readFileSync(proofFile);
+    const {format,...legacy}=JSON.parse(proof);
+    writeFileSync(proofFile,JSON.stringify(legacy));
+    await assert.rejects(e.recoverMigrationSource(j),/prepared by an earlier installer version; finish or roll it back with that installer version/);
+    assert.deepEqual(starts,[]);
+    writeFileSync(proofFile,proof);
+  }
   assert.equal(await e.recoverMigrationSource(j),true);
   assert.deepEqual(starts,['authenticated']);
   reserved.CreatedAt='2026-03-02T10:00:00Z';

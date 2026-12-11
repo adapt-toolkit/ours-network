@@ -749,8 +749,8 @@ export async function prepareMigrationImages(source,target,effects) {
 }
 
 // Permission bits are neither validated nor part of the custody digest (Owner M1).
-// Proofs persisted by earlier installers hashed mode and therefore no longer match;
-// such an in-flight migration is refused as changed rather than mode-checked.
+// Proofs persisted by earlier installers hashed mode; they carry no `format` and are
+// refused explicitly by runtimeProof (finish/roll back with that installer).
 function treeDigest(directory, durable = false) {
   const rows=[];
   const walk=(path,relative)=>{
@@ -786,7 +786,7 @@ function stageRuntime(j,pins,gatewayReference) {
     const expected=treeDigest(temporary,true);
     if(existsSync(runtime)) checked(treeDigest(runtime)===expected,'Staged runtime custody changed');
     else renameSync(temporary,runtime);
-    writePrivateJson(join(path,'runtime-proof.json'),{source:digest,target:expected,releaseFingerprint:pins.releaseFingerprint});
+    writePrivateJson(join(path,'runtime-proof.json'),{format:RUNTIME_PROOF_FORMAT,source:digest,target:expected,releaseFingerprint:pins.releaseFingerprint});
   } finally {rmSync(temporary,{recursive:true,force:true});}
 }
 
@@ -1082,8 +1082,14 @@ async function isolated(j,effects) {
   checked(await effects.verifyMigrationMountIsolation(j) === true,'Unproven migration mount isolation');
 }
 
+// Format 2: content-only custody digests. Earlier installers wrote mode-hashed digests
+// without a format field; those cannot be verified without reading mode, so the
+// migration must be finished or rolled back by the installer version that prepared it.
+const RUNTIME_PROOF_FORMAT = 2;
 function runtimeProof(j) {
   const proof = readPrivateJson(join(openStage(j),'runtime-proof.json'));
+  checked(!proof || proof.format === RUNTIME_PROOF_FORMAT,
+    'This migration was prepared by an earlier installer version; finish or roll it back with that installer version');
   checked(proof && /^[0-9a-f]{64}$/.test(proof.source) && /^[0-9a-f]{64}$/.test(proof.target) &&
     proof.releaseFingerprint === j.releaseFingerprint,'Missing retained runtime proof');
   return proof;
