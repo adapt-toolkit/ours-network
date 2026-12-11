@@ -146,3 +146,71 @@ test('while a question has the terminal, the spinner draws nothing', async () =>
     reporter.close();
   } finally { closeSync(fd); rmSync(dir, { recursive: true, force: true }); }
 });
+
+// The worker draws concurrently with this thread. Once this thread has taken the terminal (to print a
+// line, ask a question or report an outcome) no frame may appear until it hands the line back.
+test('no spinner frame is ever written while this thread owns the terminal (stress)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ours-reporter-race-'));
+  const path = join(dir, 'terminal');
+  const fd = openSync(path, 'w');
+  const MARK_OPEN = '<<own>>', MARK_CLOSE = '<</own>>';
+  try {
+    const reporter = createReporter({ live: true, fd, interval: 1, columns: () => 80, write: text => writeSync(fd, text) });
+    await reporter.activity('Race', async () => {
+      for (let round = 0; round < 400; round += 1) {
+        // Let the worker get going, then take the terminal at an arbitrary moment of its tick.
+        const until = Date.now() + 1 + (round % 3);
+        while (Date.now() < until) { /* spin: the worker keeps ticking */ }
+        await reporter.suspend(async () => {
+          writeSync(fd, MARK_OPEN);
+          const spinUntil = Date.now() + 2;
+          while (Date.now() < spinUntil) { /* a frame here would be drawn over the question */ }
+          writeSync(fd, MARK_CLOSE);
+        });
+      }
+    });
+    reporter.close();
+    const text = plain(readFileSync(path, 'utf8'));
+    const owned = text.split(MARK_OPEN).slice(1).map(part => part.split(MARK_CLOSE)[0]);
+    assert.equal(owned.length, 400);
+    assert.deepEqual(owned.filter(part => part !== ''), [], 'frames written inside owned sections');
+  } finally { closeSync(fd); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a worker that never gives the line back is retired: this thread continues and nothing is drawn later', async () => {
+  const { SPINNER_PROTOCOL: P } = await import('../lib/reporter.mjs');
+  // Follows the protocol, but hangs mid-frame while holding the line, then tries to draw again.
+  const stuck = `
+const { workerData } = require('node:worker_threads');
+const { writeSync } = require('node:fs');
+const state = new Int32Array(workerData.state), hang = new Int32Array(new SharedArrayBuffer(4));
+setInterval(() => {
+  if (Atomics.compareExchange(state, ${P.LOCK}, ${P.FREE}, ${P.WORKER}) !== ${P.FREE}) return;
+  if (Atomics.load(state, ${P.RETIRED}) === 1) { Atomics.store(state, ${P.LOCK}, ${P.FREE}); return; }
+  Atomics.store(state, ${P.DRAWN}, 1);
+  writeSync(workerData.fd, '\\r\\x1b[K  * frame');
+  Atomics.wait(hang, 0, 0, 1500);
+  writeSync(workerData.fd, 'STALE');
+  Atomics.store(state, ${P.LOCK}, ${P.FREE});
+}, 5);`;
+  const dir = mkdtempSync(join(tmpdir(), 'ours-reporter-stuck-'));
+  const path = join(dir, 'terminal');
+  const fd = openSync(path, 'w');
+  try {
+    const reporter = createReporter({ live: true, fd, columns: () => 80, write: text => writeSync(fd, text), takeBackMs: 300, spinnerSource: stuck });
+    await reporter.activity('Credential delivery', async () => {
+      spawnSync('sleep', ['0.2']);
+      const began = Date.now();
+      reporter.out('  ! a warning');
+      const waited = Date.now() - began;
+      assert(waited >= 250 && waited < 1200, `bounded wait for the line (${waited} ms)`);
+      await reporter.suspend(async () => { spawnSync('sleep', ['0.3']); });
+    });
+    spawnSync('sleep', ['2']);
+    reporter.close();
+    const text = readFileSync(path, 'utf8');
+    assert.doesNotMatch(text, /STALE/, 'the retired worker never wrote again');
+    assert.equal(plain(text), '\r\x1b[K  * frame\r\x1b[K  ! a warning\n  ✓ Credential delivery\n');
+    assert.equal((text.match(/\* frame/g) ?? []).length, 1, 'no frame after retirement');
+  } finally { closeSync(fd); rmSync(dir, { recursive: true, force: true }); }
+});
