@@ -873,6 +873,23 @@ test('configure effects cleanly fence the original container, publish only the c
   await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
   assert.equal(existsSync(join(l.record.workDir,'migration-images.json')),false);
   writeFileSync(pinFile,pins);
+  // Owner M1: a runtime proof persisted by an earlier installer (mode-hashed digest)
+  // is no longer recognised: resume refuses it as changed, identically before and
+  // after a chmod-only change, i.e. the refusal does not depend on mode.
+  {
+    const {createHash} = await import('node:crypto');
+    const {readdirSync,lstatSync} = await import('node:fs');
+    const legacy = dir => { const rows=[]; const walk=(p,rel)=>{ const st=lstatSync(p);
+      if (st.isDirectory()) { for (const c of readdirSync(p).sort()) walk(join(p,c),join(rel,c)); }
+      else rows.push([rel,st.mode&0o777,createHash('sha256').update(readFileSync(p)).digest('hex')]); };
+      walk(dir,''); return createHash('sha256').update(JSON.stringify(rows)).digest('hex'); };
+    const proofFile = join(j.staging.path,'runtime-proof.json'), proof = readFileSync(proofFile);
+    writeFileSync(proofFile, JSON.stringify({...JSON.parse(proof), target: legacy(staged)}));
+    await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
+    chmodSync(pinFile,0o664);
+    await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
+    chmodSync(pinFile,0o600); writeFileSync(proofFile, proof);
+  }
   // Owner M1: a chmod-only change to the staged runtime is not custody change; the
   // activation below must get past the staged-runtime digest to the publication check.
   chmodSync(pinFile,0o664); chmodSync(staged,0o775);
