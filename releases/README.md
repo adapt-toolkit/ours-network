@@ -26,9 +26,13 @@ node scripts/select-release-package.mjs @ours.network/fleet <published-version>
 node scripts/verify-release.mjs --installed
 ```
 
-`verify-release` also reads `dist/build-info.json` from each downloaded archive
-(`scripts/release-capabilities.mjs`). It refuses a selection that lacks a
-capability the installer cannot work without. For a step the installer only
+`verify-release` also reads the capabilities each downloaded archive declares
+(`scripts/release-capabilities.mjs`). Most components declare them in
+`dist/build-info.json`. Messenger declares them through its own
+`dist/cli.js capabilities` command, which the gate runs from the extracted archive.
+The gate refuses a selection that lacks a capability the installer cannot work
+without. Fleet and Messenger must both declare `principal-identities-v1`, so a
+build still on the Human-root model is never selected. For a step the installer only
 offers when the installed component declares it, a selection without the
 capability is still releasable and the check prints a `NOTICE` naming what
 that installer will skip. `ours-fleet managed-cli setup` is such a step

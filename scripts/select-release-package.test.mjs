@@ -13,9 +13,12 @@ function fixture(mode) {
   const dir = mkdtempSync(join(tmpdir(), 'release-select-fixture-'));
   for (const p of ['scripts', 'releases', 'packages/installer/assets', 'bin', 'archive/package/dist']) mkdirSync(join(dir, p), { recursive: true });
   for (const file of ['release-manifest.mjs', 'release-capabilities.mjs', 'select-release-package.mjs']) cpSync(new URL(file, import.meta.url), join(dir, 'scripts', file));
-  const lacking = { 'effort-bug': 'managed-cli.codex-reasoning-effort-v1', 'no-optional-profile': 'workspace.enroll.optional-profile-v1' }[mode];
+  const lacking = { 'effort-bug': 'managed-cli.codex-reasoning-effort-v1', 'no-optional-profile': 'workspace.enroll.optional-profile-v1', 'human-root-fleet': 'principal-identities-v1' }[mode];
   const capabilities = lacking ? [...REQUIRED_CAPABILITIES[fleet].filter(token => token !== lacking), ...DEGRADING_CAPABILITIES[fleet]] : mode === 'old-fleet' ? REQUIRED_CAPABILITIES[fleet] : [...REQUIRED_CAPABILITIES[fleet], ...DEGRADING_CAPABILITIES[fleet]];
   writeFileSync(join(dir, 'archive/package/dist/build-info.json'), JSON.stringify({ capabilities }));
+  // Messenger declares through its CLI; a Human-root Messenger build lacks the principal token.
+  const messenger = mode === 'human-root-messenger' ? ['messenger.gateway-prefix-v1'] : ['messenger.gateway-prefix-v1', 'principal-identities-v1'];
+  writeFileSync(join(dir, 'archive/package/dist/cli.js'), `if (process.argv[2] === 'capabilities') console.log(JSON.stringify({ capabilities: ${JSON.stringify(messenger)} }));\n`);
   assert.equal(spawnSync('tar', ['-czf', join(dir, 'published.tgz'), '-C', join(dir, 'archive'), 'package']).status, 0);
   const published = `sha512-${createHash('sha512').update(readFileSync(join(dir, 'published.tgz'))).digest('base64')}`;
   const old = `sha512-${createHash('sha512').update('old').digest('base64')}`;
@@ -52,7 +55,7 @@ test('a prerelease checkout selects exact new-major nightly versions with --chan
     const refused = f.run(fleet, '7.0.0-nightly.1');
     assert.notEqual(refused.status, 0);
     assert.equal(f.read('releases/nightly.json'), before, 'without --channel the stable channel is selected and nothing is written');
-    for (const [name, version] of [['@ours.network/sdk', '7.0.0-nightly.1'], ['@ours.network/mcp', '3.0.0-nightly.2'], ['@ours.network/cowork', '3.0.0-nightly.20261211.abcdef1']]) {
+    for (const [name, version] of [['@ours.network/sdk', '7.0.0-nightly.1'], ['@ours.network/mcp', '3.0.0-nightly.2'], ['@ours.network/messenger-server', '3.0.0-nightly.4'], ['@ours.network/cowork', '3.0.0-nightly.20261211.abcdef1']]) {
       const r = f.run('--channel', 'nightly', name, version);
       assert.equal(r.status, 0, r.stderr);
       assert.deepEqual(JSON.parse(f.read('releases/nightly.json')).packages[name], { version, integrity: f.published });
@@ -91,6 +94,9 @@ for (const [mode, args, message] of [
   // Every other capability is present; only the optional-profile enrollment the installer invokes is missing.
   ['no-optional-profile', [fleet, '1.2.0-nightly.66'], /does not declare workspace\.enroll\.optional-profile-v1,/],
   ['old-fleet', [fleet, '1.2.0-nightly.45'], /does not declare .*managed-cli\.setup-v1/],
+  // A build still on the Human-root model never becomes selectable, for Fleet or Messenger.
+  ['human-root-fleet', [fleet, '1.2.0-nightly.46'], /does not declare principal-identities-v1/],
+  ['human-root-messenger', ['@ours.network/messenger-server', '2.1.2'], /messenger-server@2\.1\.2 does not declare principal-identities-v1/],
   ['valid', ['@ours.network/unknown', '1.2.0-nightly.45'], /is not a component/],
   ['valid', [fleet, 'nightly'], /Invalid exact nightly version/],
   ['valid', [fleet], /Usage/],
