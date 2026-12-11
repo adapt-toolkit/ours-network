@@ -8,7 +8,7 @@ const attach=async side=>{const c=await attachOursClient({...nodes[side],expecte
 async function wait(fn){const deadline=Date.now()+30000;while(Date.now()<deadline){if(await fn())return;await new Promise(r=>setTimeout(r,200));}throw Error('Recovery fixture readiness timed out');}
 try {
  const a=await attach('a'),b=await attach('b');
- for(const [c,name] of [[a,'RecoveryA'],[b,'RecoveryB']])await c.createRootIdentity({name,bio:'recovery fixture',exposeLocal:false,localAutoAccept:true,skipIfRootExists:false});
+ for(const [c,name] of [[a,'RecoveryA'],[b,'RecoveryB']])await c.createIdentity({name,type:'human',bio:'recovery fixture'});
  const identities=[await a.currentIdentity(),await b.currentIdentity()];
  const invite=await b.generateInvite();const peer=await a.addContact({invite:invite.blob});
  await wait(async()=> (await a.listContacts()).contacts.length>0 && (await b.listContacts()).contacts.length>0);
@@ -17,6 +17,6 @@ try {
  const file=await a.sendFile({contact:peer.display,data_base64:Buffer.from(bytes).toString('base64'),filename:'durable.txt',mime:'text/plain'});
  assert.equal(message.sent,true);assert.equal(file.sent,true);
  await wait(async()=> (await b.listIncomingMessages()).some(x=>x.wire_id===message.wire_id) && (await b.listIncomingFiles()).some(x=>x.wire_id===file.wire_id));
- writeFileSync('/tmp/recovery.json',JSON.stringify({identities:identities.map(x=>({name:x.name,cid:x.cid})),body,bytes,message:message.wire_id,file:file.wire_id,peer:peer.display,credentialHashes:Object.values(nodes).map(n=>createHash('sha256').update(readFileSync(n.credentialPath)).digest('hex'))}),{mode:0o600});
- console.log('Recovery fixture persisted: two roots, contact, unread message and file.');
+ writeFileSync('/tmp/recovery.json',JSON.stringify({identities:identities.map(x=>({name:x.name,cid:x.principalCid})),body,bytes,message:message.wire_id,file:file.wire_id,peer:peer.display,credentialHashes:Object.values(nodes).map(n=>createHash('sha256').update(readFileSync(n.credentialPath)).digest('hex'))}),{mode:0o600});
+ console.log('Recovery fixture persisted: two identities, contact, unread message and file.');
 } finally {for(const c of clients){await c.releaseLease();await c.close();}}

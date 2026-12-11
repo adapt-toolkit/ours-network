@@ -10,7 +10,7 @@ Current per-execution results and new cases: [COVERAGE_MATRIX.md](./COVERAGE_MAT
 | --- | --- | --- |
 | Topology | Two daemon instances advertise distinct pinned IDs | Implemented |
 | Topology | Two client instances each receive only their assigned server credential | Implemented |
-| Topology | Servers have separate state and root identity hierarchies | Implemented |
+| Topology | Servers have separate state and default principals | Implemented |
 | Packaging | Client image contains pinned SDK, CLI, Fleet, MCP, Codex, Claude Code, Hermes and optional Fleet adapters | Separate image validation |
 | Packaging | Client image has no direct daemon dependency | Separate image validation |
 | Packaging | Installer produces the same role-specific installation plan and package lock | Planned |
@@ -22,11 +22,11 @@ Current per-execution results and new cases: [COVERAGE_MATRIX.md](./COVERAGE_MAT
 | Auth | Credential replacement invalidates old clients and accepts reconfigured clients | Planned |
 | Auth | Malformed, empty, unreadable and symlink credential files fail closed | Planned |
 | Auth | Gateway denies unauthenticated Telegram control operations | Planned |
-| Identity | Create roots independently and attach external sessions | Implemented |
-| Identity | Duplicate root name rejected | Implemented |
+| Identity | Create identities independently and attach external sessions | Implemented |
+| Identity | Duplicate identity name rejected | Implemented |
 | Identity | Competing external lease requires explicit forced transfer | Implemented |
 | Identity | Temporary identity owner, cleanup and stale-owner recovery | Added ownership/force/delete denial and explicit retirement; stale-owner crash reconciliation deferred |
-| Identity | Role delegation and root restart persistence | Planned |
+| Identity | Identity restart persistence | Planned |
 | Contacts | One-time invite, redeem, bidirectional contact view | Implemented |
 | Contacts | Public invite list, revoke, repeated revoke | Implemented |
 | Contacts | Named public invite and malformed invite rejected | Implemented |

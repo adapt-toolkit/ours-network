@@ -41,7 +41,7 @@ async function identities(record) {
   const { realEffects } = await import(pathToFileURL(join(prefix, 'lib/node_modules/@ours.network/install/lib/effects.mjs')).href);
   return realEffects({ out() {}, write() {} }).serverListIdentities(record);
 }
-const args = ['--mode', 'docker', '--state-dir', stateDir, '--username', 'ci', '--name', 'Ada', '--surname', 'Lovelace', '--hostname', 'ci-host', '--integrations', 'fleet', '--disable-fleet-agents-setup'];
+const args = ['--mode', 'docker', '--state-dir', stateDir, '--name', 'Ada', '--surname', 'Lovelace', '--integrations', 'fleet', '--disable-fleet-agents-setup'];
 const install = label => {
   console.log(`\n=== ${label}: ours-install ${args.join(' ')}`);
   const result = spawnSync(installer, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env, maxBuffer: 64 * 1024 * 1024 });
@@ -60,12 +60,13 @@ try {
   console.log('Messenger identity after fresh installation:', JSON.stringify(stored));
   assert.deepEqual({ name: stored.humanProfile?.name, surname: stored.humanProfile?.surname }, { name: 'Ada', surname: 'Lovelace' });
   assert.match(String(stored.cid), /^[0-9A-Fa-f]{64}$/);
-  assert.ok((await identities(record)).some(row => row.kind === 'root' && row.name === 'ci@ci-host'), 'fresh root is <username>@<hostname>');
+  // Messenger runs as the `messenger` identity (actor type application) of the default principal; no root exists.
+  const listed = await identities(record);
+  assert.ok(listed.some(row => row.name === 'messenger' && row.type === 'application' && row.principal === 'default' && row.principalCid === stored.cid), 'Messenger identity is in the default principal');
   // Supplied profile values are used without being echoed back.
-  assert.doesNotMatch(first, /ci@ci-host|Ada Lovelace/);
-  assert.match(first, /Your Human identity is ready\./); assert.match(first, /Your Messenger identity is ready\./);
-  // Messenger does not run as that root: it runs as the person's own identity, created under it.
-  assert.equal(record.messengerIdentity, 'Ada Lovelace'); assert.equal(stored.name, 'Ada Lovelace', 'Messenger is bound to the person\'s own identity');
+  assert.doesNotMatch(first, /Ada Lovelace/);
+  assert.doesNotMatch(first, /Human identity/); assert.match(first, /Your Messenger identity is ready\./);
+  assert.equal(record.messengerIdentity, 'messenger'); assert.equal(stored.name, 'messenger', 'Messenger is bound to the messenger identity');
   const again = install('Repeated installation');
   assert.match(again, /Retained Messenger Name and Surname\./, 'repeat keeps the stored profile, proving the first write reached Messenger');
   assert.doesNotMatch(again, /Messenger Name and Surname initialized\./);
@@ -73,7 +74,7 @@ try {
   const retained = messengerIdentity(readRecord());
   assert.equal(retained.cid, stored.cid, 'repeat retains the same identity');
   assert.match(again, /Retained your Messenger identity\./); assert.doesNotMatch(again, /Creating your Messenger identity/);
-  assert.equal(readRecord().messengerIdentity, 'Ada Lovelace'); assert.equal(retained.name, 'Ada Lovelace');
+  assert.equal(readRecord().messengerIdentity, 'messenger'); assert.equal(retained.name, 'messenger');
   assert.deepEqual(retained.humanProfile, stored.humanProfile, 'repeat retains the stored profile');
   execFileSync(join(prefix, 'bin', 'ours-fleet'), ['setup-tunnel', '--help'], { env, stdio: 'inherit' });
   // The runner has no cloudflared: the installed Fleet must refuse before any workspace proof and say nothing was bound.
@@ -86,7 +87,7 @@ try {
   assert.equal(messengerIdentity(readRecord()).cid, retained.cid);
   console.log('Owner admission:', JSON.stringify(admitted));
   failed = false;
-  console.log('HUMAN_SETUP_E2E_PASS: packed installer, real Docker gateway stack, Messenger stores the requested Name and Surname, identity and profile retained on repeat, installed Fleet offers setup-tunnel and its prerequisite check refuses an unprepared host, a room created by the installed Fleet seats that Messenger identity (not the Human root) as its only active Owner. No tunnel, device link, task or browser exercised.');
+  console.log('HUMAN_SETUP_E2E_PASS: packed installer, real Docker gateway stack, Messenger stores the requested Name and Surname, identity and profile retained on repeat, installed Fleet offers setup-tunnel and its prerequisite check refuses an unprepared host, a room created by the installed Fleet seats that Messenger identity as its only active Owner. No tunnel, device link, task or browser exercised.');
 } finally {
   if (fs.existsSync(join(stateDir, 'installation.json'))) {
     const record = readRecord();

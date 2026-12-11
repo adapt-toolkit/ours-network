@@ -63,7 +63,7 @@ python3 run.py --only rooms-agents --tags '@cowork-room and @host-b' --no-build
 python3 run.py --only regressions-telegram --include-deferred --tags @avoid-duplicate-telegram-send --no-build
 ```
 
-`--include-deferred` explicitly opts into retained TODO/withdrawn checks, which are expected to fail on these unchanged packages. Without it, selecting only deferred checks fails instead of silently passing zero tests. `--tags` requires `--only` and is unavailable for `smoke`, which runs in two separate client containers. To verify room and agent behavior when server roots already exist, add `--seed-roots` to a `rooms-agents` run.
+`--include-deferred` explicitly opts into retained TODO/withdrawn checks, which are expected to fail on these unchanged packages. Without it, selecting only deferred checks fails instead of silently passing zero tests. `--tags` requires `--only` and is unavailable for `smoke`, which runs in two separate client containers.
 
 ## Reports and exit codes
 

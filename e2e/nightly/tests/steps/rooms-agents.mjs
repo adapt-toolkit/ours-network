@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { Given, When, Then, After } from '@cucumber/cucumber';
-import { attach, attachDaemonRoot, nodes, recordEvidence, root, serverSide, until } from './common.mjs';
+import { attach, ensureIdentity, identity, nodes, recordEvidence, serverSide, until } from './common.mjs';
 
 const execFile = promisify(execFileCallback);
 const bin = name => `/opt/ours/node_modules/.bin/${name}`;
@@ -43,7 +43,7 @@ Given('Cowork is connected to server {word}', async function (server) {
   const side = serverSide(server);
   this.hostSide = side;
   process.env.OURS_COWORK_CONFIG = `/cowork/${side}/config.json`;
-  await attachDaemonRoot(this, side, `RoomHost-${side}`);
+  await ensureIdentity(this, side, `RoomHost-${side}`);
   const status = await cowork(this, 'status');
   assert.equal(status.running, true);
 });
@@ -56,13 +56,13 @@ When('the operator creates Cowork room {string} for goal {string}', async functi
 });
 
 When('identity {string} on server {word} joins the room as {string}', async function (name, server, role) {
-  const client = await attachDaemonRoot(this, serverSide(server), `RoomGuestRoot-${server}`);
-  const identity = await client.createIdentity(root(name));
+  const client = await attach(this, nodes[serverSide(server)]);
+  const joined = await client.createIdentity(identity(name));
   const invite = await cowork(this, 'room', 'invite', this.room.room_id, '--role', role);
   assert.ok(invite.blob, 'Cowork must issue a real invitation');
   const contact = await client.addContact({ invite: invite.blob });
-  this.participant = { name, role, cid: identity.info.cid, client, contact };
-  recordEvidence(this, 'Remote room admission', { name, role, identityCid: identity.info.cid, roomCid: this.room.identity_cid });
+  this.participant = { name, role, cid: joined.info.principalCid, client, contact };
+  recordEvidence(this, 'Remote room admission', { name, role, identityCid: joined.info.principalCid, roomCid: this.room.identity_cid });
 });
 
 Then('the room has an active {string} seat for {string}', async function (role, name) {
@@ -122,9 +122,9 @@ Given('Fleet uses a deterministic ACP agent and Cowork on server {word} with roo
   assert.equal(new Set(members.map(member => member.role)).size, members.length, 'Room member roles must be unique');
   this.expectedRoles = members.map(member => member.role);
   this.roomTemplate = template;
-  const host = await attachDaemonRoot(this, side, `RoomHost-${side}`);
+  const host = await ensureIdentity(this, side, `RoomHost-${side}`, 'human');
   const owner = await host.currentIdentity();
-  assert.equal(owner.isRoot, true, 'Fleet owner must be the daemon root identity');
+  assert.equal(owner.principal, 'default', 'Fleet owner is an identity of the default principal');
   const home = `/agent-state/${side}-${randomUUID().slice(0, 6)}`;
   this.fleetHome = home;
   const coworkConfig = `/cowork/${side}/config.json`;
@@ -148,7 +148,7 @@ Given('Fleet uses a deterministic ACP agent and Cowork on server {word} with roo
     'api_version: ours.network/fleet/v2',
     'rooms:',
     '  owner:',
-    `    expected_cid: ${owner.cid}`,
+    `    expected_cid: ${owner.principalCid}`,
     '  defaults:',
     '    attach_owner: false',
     'room_templates:',
