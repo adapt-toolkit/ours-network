@@ -28,7 +28,7 @@ test('Docker gateway cutover failure restores actual legacy ports, then migratio
   writeFileSync(join(fixtureDir, 'daemon-token'), 'fixture-issued', { mode: 0o644 });
   writeFileSync(join(fixtureDir, 'server.cjs'), `const http=require('http');http.createServer((q,s)=>{
     s.setHeader('content-type','application/json');
-    if(q.url==='/selection')return s.end(JSON.stringify({schema:1,instanceId:${JSON.stringify(record.instanceId)},capabilities:['external-sessions-v1']}));
+    if(q.url==='/selection')return s.end(JSON.stringify({schema:1,instanceId:${JSON.stringify(record.instanceId)},capabilities:['external-sessions-v1','principal-identities-v1']}));
     if(q.headers['x-ours-api-token']!=='fixture-issued'){s.writeHead(401);return s.end('{}');}
     if(q.url==='/identities')return s.end('{"identities":[]}');
     if(q.url==='/management/rpc'){let b='';q.on('data',c=>b+=c);q.on('end',()=>s.end(JSON.stringify({version:1,id:JSON.parse(b).id,result:[]})));return;}

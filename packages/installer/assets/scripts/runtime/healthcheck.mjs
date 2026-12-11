@@ -31,7 +31,7 @@ if (live) {
         endpoint: 'http://127.0.0.1:3050',
         expectedInstanceId: process.env.OURS_DAEMON_ID,
         credentialPath: '/var/lib/ours/daemon-token',
-        requiredCapabilities: ['external-sessions-v1'],
+        requiredCapabilities: ['external-sessions-v1', 'principal-identities-v1'],
         sessionMode: 'external',
         leaseToken: 'container-readiness',
         env: {},

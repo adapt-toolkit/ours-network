@@ -147,6 +147,11 @@ async function verifyHostProfile(configPath, { timeoutMs = 5000 } = {}) {
     || !selection.capabilities.includes('external-sessions-v1')) {
     throw new Error('Daemon selection metadata is absent, incompatible or mismatched.');
   }
+  // Clients of this release use named identities in principals (SDK 7); an older
+  // daemon would accept the connection and then fail on the identity API.
+  if (!selection.capabilities.includes('principal-identities-v1')) {
+    throw new Error('The selected daemon predates principal identities; update the server before connecting this client.');
+  }
   assertPrivateRegularFile(profile.credentialPath, 'credential');
   const token = readFileSync(profile.credentialPath, 'utf8').trim();
   if (!token) throw new Error('Invalid external host profile: credential file is empty.');
