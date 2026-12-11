@@ -700,12 +700,19 @@ writes it accepted before a readiness failure. To return to the former backend,
 finish recovery and explicitly configure that destination. A cross-engine
 return transfers the latest state to a fresh generation.
 
-Runtime custody proofs hash file contents only (proof format 2). A migration
-whose staged runtime proof was written by an earlier installer version (which
-also hashed permission bits) cannot be continued or rolled back by this
-installer: it stops with "prepared by an earlier installer version; finish or
-roll it back with that installer version". Complete such a move with the
-installer that started it before upgrading.
+Runtime custody proofs hash file contents only (proof format 2). Earlier
+installer versions also hashed permission bits and wrote proofs without a
+format. For a migration journal left by such a version, what happens depends
+on its phase:
+- **Still `prepared`, no rollback recorded:** continuing it runs preparation
+  again. That stages the runtime again (checking its content) and writes a
+  format-2 proof before anything reads the old one, so the migration continues.
+- **`source-fenced`, `target-verified` or `committed`; `activated` while its
+  staging is not yet retired; or a rollback already recorded in any phase:**
+  the old proof is read, for source fencing, offline verification, activation,
+  source recovery or staging retirement, and refused before anything starts. The message is "prepared by an earlier installer
+  version; finish or roll it back with that installer version". Finish or roll
+  back such a migration with the installer that started it before upgrading.
 
 The private `installation.json` records former cross-engine network and volume
 names, engine endpoint and store ID under `protectedGenerations`. The ordinary
