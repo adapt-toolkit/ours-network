@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { PACKAGE_NAMES } from './release-manifest.mjs';
 import { DEGRADING_CAPABILITIES, REQUIRED_CAPABILITIES } from './release-capabilities.mjs';
 const FLEET='@ours.network/fleet', MESSENGER='@ours.network/messenger-server', ALL=[...REQUIRED_CAPABILITIES[FLEET],...DEGRADING_CAPABILITIES[FLEET]];
-for (const mode of ['valid','wrong-bytes','nested-drift','registry-failure','missing-capability','missing-optional-profile','degraded','degraded-strict','human-root-fleet','human-root-messenger','messenger-without-capabilities']) {
+for (const mode of ['valid','wrong-bytes','nested-drift','registry-failure','missing-capability','missing-optional-profile','degraded','degraded-strict','human-root-fleet','pre-account-path-fleet','human-root-messenger','messenger-without-capabilities']) {
  test(`official artifact gate: ${mode}`,()=>{
   const dir=mkdtempSync(join(tmpdir(),'release-gate-fixture-'));
   try {
@@ -18,7 +18,7 @@ for (const mode of ['valid','wrong-bytes','nested-drift','registry-failure','mis
    cpSync(new URL('../packages/installer/assets/scripts/maintenance/release-graph.mjs',import.meta.url),join(dir,'packages/installer/assets/scripts/maintenance/release-graph.mjs'));
    // A real npm archive: the gate reads the component's own build-info.json out of the pinned bytes.
    mkdirSync(join(dir,'archive/package/dist'),{recursive:true});
-   writeFileSync(join(dir,'archive/package/dist/build-info.json'),JSON.stringify({capabilities:mode==='missing-capability'?ALL.slice(1):mode==='missing-optional-profile'?ALL.filter(token=>token!=='workspace.enroll.optional-profile-v1'):mode.startsWith('degraded')?REQUIRED_CAPABILITIES[FLEET]:mode==='human-root-fleet'?ALL.filter(token=>token!=='principal-identities-v1'):ALL}));
+   writeFileSync(join(dir,'archive/package/dist/build-info.json'),JSON.stringify({capabilities:mode==='missing-capability'?ALL.slice(1):mode==='missing-optional-profile'?ALL.filter(token=>token!=='workspace.enroll.optional-profile-v1'):mode.startsWith('degraded')?REQUIRED_CAPABILITIES[FLEET]:mode==='human-root-fleet'?ALL.filter(token=>token!=='principal-identities-v1'):mode==='pre-account-path-fleet'?ALL.filter(token=>token!=='account-base-path-v1'):ALL}));
    // Messenger declares through its own CLI; the gate runs it from the archive. A Human-root build lacks the principal token.
    const messenger={'human-root-messenger':['messenger.gateway-prefix-v1']}[mode]??['messenger.gateway-prefix-v1',...REQUIRED_CAPABILITIES[MESSENGER]];
    writeFileSync(join(dir,'archive/package/dist/cli.js'),mode==='messenger-without-capabilities'?'process.exit(1);\n':`if(process.argv[2]==='capabilities')console.log(JSON.stringify({capabilities:${JSON.stringify(messenger)}}));\n`);
@@ -54,6 +54,7 @@ if(process.argv[2]==='pack'){
    else assert.doesNotMatch(r.stderr,/NOTICE:/);
    // Archives still on the Human-root model never pass, whichever component carries it.
    if(mode==='human-root-fleet')assert.match(r.stderr,/Release graph refused: @ours\.network\/fleet@9\.9\.9 does not declare principal-identities-v1/);
+   if(mode==='pre-account-path-fleet')assert.match(r.stderr,/Release graph refused: @ours\.network\/fleet@9\.9\.9 does not declare account-base-path-v1/);
    if(mode==='human-root-messenger'||mode==='messenger-without-capabilities')assert.match(r.stderr,/Release graph refused: @ours\.network\/messenger-server@9\.9\.9 does not declare principal-identities-v1/);
    if(mode==='degraded-strict')assert.match(r.stderr,/Release graph refused: @ours\.network\/fleet@9\.9\.9 does not declare managed-cli\.setup-v1/);
    assert.equal(existsSync(join(dir,'packages/installer/assets/release-lock.json')),passes);

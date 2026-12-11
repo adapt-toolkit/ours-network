@@ -31,7 +31,9 @@ node scripts/verify-release.mjs --installed
 `dist/build-info.json`. Messenger declares them through its own
 `dist/cli.js capabilities` command, which the gate runs from the extracted archive.
 The gate refuses a selection that lacks a capability the installer cannot work
-without. Fleet and Messenger must both declare `principal-identities-v1`, so a
+without. Fleet must declare `account-base-path-v1`, so an installer never selects a
+Fleet that cannot redeem the isolated `/nightly` App's version 3 setup grants.
+Fleet and Messenger must both declare `principal-identities-v1`, so a
 build still on the Human-root model is never selected. For a step the installer only
 offers when the installed component declares it, a selection without the
 capability is still releasable and the check prints a `NOTICE` naming what
