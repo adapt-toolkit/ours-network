@@ -72,7 +72,6 @@ export function unsafeTreeReason(path, { home, stat, realpath, uid, privateTree 
   if (realpath(path) !== path) return 'is reached through a symbolic link';
   if (file ? st.type !== 'file' : st.type !== 'dir') return file ? 'is not a regular file' : 'is not a directory';
   if (st.uid !== uid) return 'belongs to another user';
-  if (privateTree && (st.mode & 0o077)) return 'is not private to you';
   return null;
 }
 

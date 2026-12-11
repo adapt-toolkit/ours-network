@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, statSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateImagesManifest, readPackagedImages, selectServerImages, generationEntry, readGenerations, rememberGeneration, pruneGenerations,
-  pullServerImages, readableImageTag, installedImage, retireProjectImageTags, policyBytes, policyHash, imagesRoot, IMAGE_REPOSITORIES } from '../lib/image-acquisition.mjs';
+  pullServerImages, retainedMigrationImages, readableImageTag, installedImage, retireProjectImageTags, policyBytes, policyHash, imagesRoot, IMAGE_REPOSITORIES } from '../lib/image-acquisition.mjs';
 
 const d = c => 'sha256:' + c.repeat(64);
 const h = c => c.repeat(64);
@@ -82,6 +82,16 @@ test('generations are private, conflict-checked, stored at the installation root
   rememberGeneration(root, h('3'), generationEntry(manifest({ installerVersion: '2.2.2' }), 'server'));
   pruneGenerations(root, [h('3'), h('2')]);
   assert.deepEqual(Object.keys(readGenerations(root)).sort(), [h('2'), h('3')]);
+  // Owner M1: a readable 0644/0664 descriptor is not refused for its mode.
+  for (const mode of [0o644, 0o664]) { chmodSync(join(root, 'images.json'), mode); assert.deepEqual(Object.keys(readGenerations(root)).sort(), [h('2'), h('3')]); }
+  chmodSync(join(root, 'images.json'), 0o600);
+  // Retained migration image evidence is read regardless of 0644/0664 mode; only its content is judged.
+  for (const mode of [0o644, 0o664]) {
+    writeFileSync(join(root, 'migration-images.json'), '{}'); chmodSync(join(root, 'migration-images.json'), mode);
+    let message = 'accepted';
+    try { retainedMigrationImages({ engineBinding: {}, workDir: root }); } catch (error) { message = error.message; }
+    assert.doesNotMatch(message, /Unsafe retained migration image file/);
+  }
   writeFileSync(join(root, 'images.json'), JSON.stringify({ schema: 1, generations: { [h('4')]: { role: 'server' } } }));
   assert.throws(() => readGenerations(root), /Invalid image descriptor/);
 });

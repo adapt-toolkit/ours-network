@@ -929,7 +929,6 @@ export function networkEffects(effects) {
         }
         return rows;
       }
-      fs.accessSync(root,fs.constants.R_OK|fs.constants.X_OK);
       const entries=services.map(service=>{
         try { return [service,inventory(service)]; }
         catch(error) {

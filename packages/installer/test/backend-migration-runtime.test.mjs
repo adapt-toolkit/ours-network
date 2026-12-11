@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { realEffects } from '../lib/effects.mjs';
@@ -233,6 +233,23 @@ test('private preparation stages exact image IDs without installing services, an
   assert.equal(existsSync(join(l.record.workDir,'migration-images.json')),false);
   assert.equal(existsSync(join(j.staging.path,'installation.json')),false);
   assert.equal(l.calls.some(([,args])=>args.includes('up')||args.includes('enable')||args.includes('start')),false);
+});
+test('preparation stages a readable 0775/0664 retained runtime without refusing its mode (Owner M1)',async()=>{
+  for (const [dirMode,fileMode] of [[0o755,0o644],[0o775,0o664]]) {
+    const l=lab();
+    mkdirSync(l.record.workDir);chmodSync(l.record.workDir,dirMode);
+    writeFileSync(join(l.record.workDir,'docker-compose.yaml'),'services: {}\n');chmodSync(join(l.record.workDir,'docker-compose.yaml'),fileMode);
+    const j=await journal(l);
+    l.e.transferMigrationImage=async (_source,_target,value)=>{l.images.podman[value.id]={...l.images.docker[value.id]};};
+    const sourceConfig=l.e.migrationComposeConfig;
+    l.e.migrationComposeConfig=async r=>r.workDir===l.record.workDir?sourceConfig(r):({services:Object.fromEntries([...r.services,'prepare','access','state-operation'].map(s=>[s,{image:s==='state-operation'?id('d'):id('c')}])),
+      networks:{ours:{name:r.project+'_ours'}},volumes:Object.fromEntries(['owner-locks','server-storage'].map(k=>[k,{name:r.project+'_'+k}]))});
+    l.e.qualifyMigrationTarget=async()=>{};
+    await l.e.prepareMigration(j);
+    const staged=join(j.staging.path,'runtime');
+    assert.equal(readFileSync(join(staged,'docker-compose.yaml'),'utf8'),'services: {}\n');
+    assert.equal(statSync(l.record.workDir).mode&0o777,dirMode);
+  }
 });
 test('same-store transition retains exact network and volume creation witnesses and creates no generation',async()=>{
   const l=lab(),plan=await inspect(l);

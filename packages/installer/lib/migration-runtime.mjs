@@ -22,7 +22,7 @@ function parsePrivateJson(text) {
 function privatePath(path, directory) {
   const stat = lstatSync(path);
   if (!(directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) || stat.uid !== process.getuid()
-    || (stat.mode & 0o077) || realpathSync(path) !== path) throw new Error('Unsafe private migration path');
+    || realpathSync(path) !== path) throw new Error('Unsafe private migration path');
 }
 
 function readPrivateJson(path) {
@@ -748,21 +748,29 @@ export async function prepareMigrationImages(source,target,effects) {
   return pins;
 }
 
-function treeDigest(directory, durable = false) {
+// Permission bits are neither validated nor part of the custody digest (Owner M1).
+// legacyMode reproduces digests persisted by earlier installers, which hashed
+// mode; it is used only to recognise such an in-flight proof (runtimeMatches).
+function treeDigest(directory, durable = false, legacyMode = false) {
   const rows=[];
   const walk=(path,relative)=>{
     const st=lstatSync(path);
-    checked(!st.isSymbolicLink() && st.uid===process.getuid() && (st.mode&0o022)===0,'Unsafe retained runtime entry');
+    checked(!st.isSymbolicLink() && st.uid===process.getuid(),'Unsafe retained runtime entry');
     if(st.isDirectory()) {
       for(const child of readdirSync(path).sort()) walk(join(path,child),join(relative,child));
     } else {
       checked(st.isFile() && st.nlink===1,'Unsupported retained runtime entry');
-      rows.push([relative,st.mode&0o777,createHash('sha256').update(readFileSync(path)).digest('hex')]);
+      const content=createHash('sha256').update(readFileSync(path)).digest('hex');
+      rows.push(legacyMode ? [relative,st.mode&0o777,content] : [relative,content]);
     }
     if (durable) syncPath(path);
   };
   walk(directory,'');
   return hash(rows);
+}
+
+function runtimeMatches(directory, expected, durable = false) {
+  return treeDigest(directory,durable)===expected || treeDigest(directory,false,true)===expected;
 }
 
 function stageRuntime(j,pins,gatewayReference) {
@@ -931,7 +939,7 @@ const initializeEmptyRoots = `
   for (const path of ['/storage','/owner-locks']) {
     const fd = fs.openSync(path, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
     const st = fs.fstatSync(fd);
-    if (st.uid === uid && st.gid === gid && (st.mode & 0o7777) === 0o700) {
+    if (st.uid === uid && st.gid === gid) {
       if (!retry && fs.readdirSync(path).length) throw Error('Destination root is not fresh');
       continue;
     }
@@ -1147,8 +1155,8 @@ export async function fenceMigrationSource(j,effects) {
   if (j.phase !== 'prepared') return proveSourceFence(j,effects);
   const {source,target} = selectedRecords(j);
   const proof = runtimeProof(j);
-  checked(treeDigest(source.workDir) === proof.source &&
-    treeDigest(join(j.staging.path,'runtime')) === proof.target,'Runtime changed before fencing');
+  checked(runtimeMatches(source.workDir, proof.source) &&
+    runtimeMatches(join(j.staging.path,'runtime'), proof.target),'Runtime changed before fencing');
   await isolated(j,effects);
   if (engineName(target) === 'podman' && (!sameStore(j) || orchestratorName(target) === 'quadlet'))
     await requireAbsentQuadletUnits(effects,target);
@@ -1191,8 +1199,8 @@ export async function verifyMigrationTarget(j,effects) {
   selectedJournal(j,effects);
   checked(['source-fenced','target-verified'].includes(j.phase) && !j.recovery,'Offline target verification requires a fenced source');
   const proof = runtimeProof(j);
-  checked(treeDigest(j.source.workDir) === proof.source &&
-    treeDigest(join(j.staging.path,'runtime')) === proof.target,'Retained migration runtime changed');
+  checked(runtimeMatches(j.source.workDir, proof.source) &&
+    runtimeMatches(join(j.staging.path,'runtime'), proof.target),'Retained migration runtime changed');
   return effects.transferMigrationState(j,current=>proveSourceFence(current,effects));
 }
 
@@ -1202,18 +1210,18 @@ function publishMigrationRuntime(j) {
   const stage = openStage(j), proof = runtimeProof(j);
   const staged = join(stage,'runtime'), former = join(stage,'source-runtime'), active = j.target.workDir;
   if (entryExists(staged)) {
-    checked(treeDigest(staged,true) === proof.target,'Staged target runtime changed');
+    checked(runtimeMatches(staged, proof.target, true),'Staged target runtime changed');
     retainedMigrationImages({...j.target,workDir:staged});
     if (!entryExists(former)) {
-      checked(treeDigest(active) === proof.source,'Cannot identify source runtime for publication');
+      checked(runtimeMatches(active, proof.source),'Cannot identify source runtime for publication');
       renameSync(active,former);
       syncPath(j.source.root); syncPath(stage);
     }
-    checked(!entryExists(active) && treeDigest(former) === proof.source,'Conflicting runtime publication');
+    checked(!entryExists(active) && runtimeMatches(former, proof.source),'Conflicting runtime publication');
     renameSync(staged,active);
   }
   syncPath(stage); syncPath(j.target.root);
-  checked(treeDigest(former) === proof.source && treeDigest(active) === proof.target,'Published migration runtime differs');
+  checked(runtimeMatches(former, proof.source) && runtimeMatches(active, proof.target),'Published migration runtime differs');
   return retainedMigrationImages(j.target);
 }
 
@@ -1358,7 +1366,7 @@ export async function recoverMigrationSource(j,effects) {
   if (readPrivateJson(j.staging.path+'.retiring.json')) finishStageRetirement(j);
   const stage = await ensureStage(j);
   const proof = readPrivateJson(join(stage,'runtime-proof.json'));
-  if (proof) checked(treeDigest(source.workDir) === runtimeProof(j).source,'Original runtime changed during source recovery');
+  if (proof) checked(runtimeMatches(source.workDir, runtimeProof(j).source),'Original runtime changed during source recovery');
   await retainedImages(source,effects,witness.services,j.releaseFingerprint);
   const receipt = cleanExitReceipt(j), restoring = join(stage,'source-restoring.json');
   const restoration = readPrivateJson(restoring);
@@ -1446,7 +1454,7 @@ export async function retireMigrationStaging(j,effects) {
     await proveSourceFence(j,effects);
     await targetCustody(j,effects);
     const proof = runtimeProof(j);
-    checked(treeDigest(j.target.workDir) === proof.target && treeDigest(join(stage,'source-runtime')) === proof.source,
+    checked(runtimeMatches(j.target.workDir, proof.target) && runtimeMatches(join(stage,'source-runtime'), proof.source),
       'Runtime changed before retirement');
   }
   const st = lstatSync(stage,{bigint:true});

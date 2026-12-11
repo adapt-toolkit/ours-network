@@ -148,7 +148,7 @@ test('commit may be visible after directory sync failure but no activation until
 });
 
 test('confirmed plan is revalidated under lock', async t => {
-  for (const change of ['binding', 'facts', 'selection', 'gateway', 'interrupted update', 'concurrent', 'unavailable', 'unsafe file']) {
+  for (const change of ['binding', 'facts', 'selection', 'gateway', 'interrupted update', 'concurrent', 'unavailable']) {
     const f = fixture(t);
     if (change === 'binding') f.facts.targetBinding = { ...podman, storeId: 'c'.repeat(64) };
     if (change === 'facts') f.facts.intent = { actual: ['daemon'], desired: ['daemon'], unknown: ['messenger'] };
@@ -157,9 +157,16 @@ test('confirmed plan is revalidated under lock', async t => {
     if (change === 'gateway') f.effects.readJson = () => ({ phase: 'prepared' });
     if (change === 'concurrent') f.effects.withInstallationLock = () => { throw Error('already active'); };
     if (change === 'unavailable') delete f.effects.activateMigrationTarget;
-    if (change === 'unsafe file') chmodSync(f.path, 0o644);
     await assert.rejects(f.run());
     assert.equal(f.events.includes('prepare'), false); assert.deepEqual(f.writes, []);
+  }
+});
+
+test('readable 0644/0664 selection files are not refused under lock (Owner M1)', async t => {
+  for (const mode of [0o644, 0o664]) {
+    const f = fixture(t); chmodSync(f.path, mode);
+    await f.run();
+    assert.equal(f.read().containerEngine, 'podman');
   }
 });
 
