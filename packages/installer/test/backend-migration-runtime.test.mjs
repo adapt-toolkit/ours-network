@@ -873,6 +873,9 @@ test('configure effects cleanly fence the original container, publish only the c
   await assert.rejects(l.e.activateMigrationTarget(j),/staged target runtime changed/i);
   assert.equal(existsSync(join(l.record.workDir,'migration-images.json')),false);
   writeFileSync(pinFile,pins);
+  // Owner M1: a chmod-only change to the staged runtime is not custody change; the
+  // activation below must get past the staged-runtime digest to the publication check.
+  chmodSync(pinFile,0o664); chmodSync(staged,0o775);
   // Power was lost between moving the source runtime aside and installing the target.
   const {renameSync,symlinkSync,unlinkSync,readlinkSync} = await import('node:fs');
   renameSync(l.record.workDir,join(j.staging.path,'source-runtime'));
