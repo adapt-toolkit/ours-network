@@ -38,6 +38,9 @@ export function refreshDockerPolicyCopy(record) {
     const scriptCopies = new Map(shipped.split('\n').filter(line => line.startsWith('COPY --chmod=644 scripts/')).map(line => [line.replace(' --chmod=644', ''), line]));
     updated = updated.split('\n').map(line => scriptCopies.get(line) || line).join('\n');
     if (updated !== beforeScripts) {
+      // The retained image copied scripts without --chmod=644; rebuild whenever the
+      // COPY lines change. The decision does not read permission bits (Owner M1).
+      rebuildScripts = true;
       for (const directory of ['scripts/maintenance', 'scripts/runtime']) {
         const base = join(record.workDir, directory);
         const dir = lstatSync(base);
@@ -46,7 +49,6 @@ export function refreshDockerPolicyCopy(record) {
           if (!/\.(?:mjs|sh)$/.test(name)) continue;
           const file = join(base, name), st = lstatSync(file);
           if (!st.isFile() || realpathSync(file) !== file) fail('Unsafe retained script file');
-          if (!(st.mode & 0o004)) rebuildScripts = true;
         }
       }
     }

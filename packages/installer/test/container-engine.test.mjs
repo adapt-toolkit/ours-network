@@ -161,8 +161,8 @@ test('repair and conversion native builds retain Docker image format',async()=>{
  assert.deepEqual(actual.slice(actual.indexOf('build'),actual.indexOf('build')+3),['build','--format','docker']);
 });
 
-for (const dnsExit of [0, 1]) {
- test(`capability probe publishes readiness only after successful DNS (exit=${dnsExit})`, async t => {
+for (const [dnsExit, dataMode] of [[0, '700'], [1, '700'], [0, '755'], [0, '775']]) {
+ test(`capability probe publishes readiness only after successful DNS (exit=${dnsExit}, /data mode ${dataMode})`, async t => {
   const data = mkdtempSync(join(tmpdir(), 'probe-dns-test-'));
   t.after(() => rmSync(data, { recursive: true, force: true }));
   let service, cleaned = false, checked = false;
@@ -173,7 +173,8 @@ for (const dnsExit of [0, 1]) {
    if (args.includes('up')) {
     // Run the actual generated shell command with controlled DNS and no container.
     // The stub also asserts that pending DNS has not already published readiness.
-    const script = `stat() { echo 700; }
+    // Owner M1: the probe must not refuse a /data volume whose mode is not 700.
+    const script = `stat() { echo ${dataMode}; }
 nslookup() { test ! -e "$PROBE_DATA/probe" || exit 99; return ${dnsExit}; }
 sleep() { :; }
 ` + service.command[0].replaceAll('/data', '"$PROBE_DATA"');

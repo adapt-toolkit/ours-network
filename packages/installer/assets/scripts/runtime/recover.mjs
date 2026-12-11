@@ -28,7 +28,7 @@ export const DAEMON_STARTUP_COMMAND_MS = (DAEMON_STARTUP_ENGINE_SECONDS + 60) * 
 function readStartupProgress(path, pid, launchedAt) {
   try {
     const stat = lstatSync(path);
-    if (!stat.isFile() || stat.size > 4096 || stat.uid !== process.getuid() || (stat.mode & 0o077)) return null;
+    if (!stat.isFile() || stat.size > 4096 || stat.uid !== process.getuid()) return null;
     const value = JSON.parse(readFileSync(path, 'utf8'));
     if (value.version !== 1 || value.pid !== pid ||
         typeof value.bootId !== 'string' || !value.bootId ||

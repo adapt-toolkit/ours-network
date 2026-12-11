@@ -94,6 +94,16 @@ test('F3: a retried root that lost its record is a residual, never a deletion', 
   assert.equal(code, 1, 'the run stays unfinished and says why');
 });
 
+test('Owner M1: a 0644/0664 unfinished removal record is resumed, not refused for its mode', async () => {
+  for (const mode of [0o644, 0o664]) {
+    const root = '/home/u/.ours-install';
+    const journal = { schema: 1, startedAt: 'x', installations: [{ root, instanceId: A, project: projectForRoot(root), mode: 'packages', candidateProjects: [] }], clientInstanceIds: [], generations: [], fleet: false, legacy: false, installer: false };
+    const files = { [`${home}/.ours-removal.json`]: { type: 'file', mode, text: JSON.stringify(journal) }, [root]: { type: 'dir' }, [`${root}/someone-elses`]: { type: 'file', text: 'x' } };
+    const { effects } = fakeEffects(files, { askLine: async () => 'remove ours' });
+    assert.equal(await runRemoval([], effects), 1, `mode ${mode.toString(8)} resumes (same outcome as a 0600 record)`);
+  }
+});
+
 test('F5: a legacy daemon that is still running blocks its data and packages; a verified stop does not', async () => {
   const dir = `${home}/.ours`;
   const service = { kind: 'daemon', label: 'stop', dir, port: 3050, cliStartedIt: true, unitPath: `${home}/.config/systemd/user/ours.service` };

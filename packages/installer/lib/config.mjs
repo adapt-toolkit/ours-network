@@ -69,7 +69,7 @@ export function transactionalConfigUpdate(path, text, apply) {
 function privateNode(fd, path, directory) {
   const stat = fstatSync(fd), named = lstatSync(path);
   if (!(directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) || stat.uid !== process.getuid()
-    || (stat.mode & 0o077) || stat.dev !== named.dev || stat.ino !== named.ino) throw new Error('Unsafe private migration selection');
+    || stat.dev !== named.dev || stat.ino !== named.ino) throw new Error('Unsafe private migration selection');
 }
 
 function withSelectionDirectory(root, operation) {

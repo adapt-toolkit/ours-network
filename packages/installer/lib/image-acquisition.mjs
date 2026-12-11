@@ -194,7 +194,7 @@ export function configFromImageProof(executionId, proof) {
 function readPrivateMigrationJson(path) {
   let stat;
   try { stat = lstatSync(path); } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
-  if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) || realpathSync(path) !== path)
+  if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || realpathSync(path) !== path)
     throw new Error('Unsafe retained migration image file');
   try { return JSON.parse(readFileSync(path, 'utf8')); }
   catch { throw new Error('Unreadable retained migration image evidence'); }

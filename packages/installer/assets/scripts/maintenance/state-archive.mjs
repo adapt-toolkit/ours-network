@@ -54,11 +54,10 @@ function inputs({ domain, provenance, uid, gid }) {
   if (![uid, gid].every(n => Number.isSafeInteger(n) && n >= 0)) reject('uid/gid must be non-negative integers');
   validateBuildRecordSet(provenance);
 }
-function owner(st, { uid, gid }, label, allowedMode = 0o700) {
+// Ownership only; permission bits are carried, not validated (Owner M1).
+function owner(st, { uid, gid }, label) {
   if (Number(st.uid) !== uid || Number(st.gid) !== gid) reject(`${label} has foreign ownership`);
-  const mode = Number(st.mode) & 0o7777;
-  if (mode & ~allowedMode) reject(`${label} has unsafe permission bits`);
-  return mode;
+  return Number(st.mode) & 0o7777;
 }
 function parent(path, options) {
   const st = fs.lstatSync(dirname(path));
