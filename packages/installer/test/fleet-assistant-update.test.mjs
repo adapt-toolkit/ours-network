@@ -15,6 +15,10 @@ const UNITS = {
   watchdogs: 'ours-fleet-watchdogs.service',
 };
 const SERVICES = Object.keys(UNITS);
+const LEGACY_UNIT = 'ours-fleet-task-provision-task-1-8123abcd.service';
+const LEGACY_LABEL = 'network.ours.fleet.task-provision-task-1.8123abcd';
+const LEGACY_BIN = '/old/release/node_modules/@ours.network/fleet/dist/cli.js';
+const LEGACY_ARGV = ['/usr/bin/node', LEGACY_BIN, 'task', '_provision', 'task-1', '-c', CONFIG];
 const ENTRY = { supervisor: '_run-fleet', web: 'web', watchdogs: '_run-watchdogs' };
 const LABELS = { supervisor: 'network.ours.fleet', web: 'network.ours.fleet.web', watchdogs: 'network.ours.fleet.watchdogs' };
 const RECOVERY = join(HOME, '.ours-fleet/installer-update/assistant.json');
@@ -29,6 +33,10 @@ function fixture({ existing = true, active = ['supervisor', 'web'], collision = 
   const json = {};
   const e = fx({ text, json, fleetCapabilities: capabilities, platform });
   e.uid = 1000;
+  e.legacy = null;
+  e.detached = [];
+  e.ps = '';
+  e.fleetWorkerProcesses = () => e.detached;
   const running = new Set(active);
   const disabledJobs = new Set(disabled);
   const names = platform === 'darwin' ? LABELS : UNITS;
@@ -57,8 +65,22 @@ function fixture({ existing = true, active = ['supervisor', 'web'], collision = 
   e.run = async (command, args, options) => {
     const result = await run(command, args, options);
     const jsonResult = value => ({ ...result, stdout: JSON.stringify(value) });
+    if (command === 'ps') return { ...result, stdout: e.ps };
     if (command === 'busctl') {
+      if (args.includes('ListUnitsByPatterns')) {
+        const workers = e.legacy ? [[LEGACY_UNIT, '', 'loaded', e.legacy.state ?? 'active', 'running',
+          '', '/org/freedesktop/systemd1/unit/ours_2dfleet_2dtask_2dprovision_2dtask_2d1_2d8123abcd_2eservice', e.legacy.job ?? 0, 'start', '/']] : [];
+        return jsonResult({ type: 'a(ssssssouso)', data: [workers] });
+      }
       const id = args[4];
+      if (e.legacy && id.includes('task_2dprovision')) {
+        const property = args.at(-1);
+        if (property === 'Transient') return jsonResult({ type: 'b', data: true });
+        if (property === 'Environment') return jsonResult({ type: 'as', data: e.legacy.environment ?? [`HOME=${HOME}`, `OURS_CONFIG=${PROFILE}`] });
+        if (property === 'ExecStart') return jsonResult({
+          type: 'a(sasbttttuii)', data: [['/usr/bin/node', e.legacy.argv ?? LEGACY_ARGV, false, 0, 0, 0, 0, 0, 0, 0]],
+        });
+      }
       const unit = [...generated.keys()].find(name => id.endsWith(name.replace(/[^a-zA-Z0-9]/g, char => '_' + char.charCodeAt(0).toString(16))));
       if (args.at(-1) === 'ExecStart') {
         const service = SERVICES.find(key => UNITS[key] === unit);
@@ -102,6 +124,12 @@ function fixture({ existing = true, active = ['supervisor', 'web'], collision = 
     }
     if (command === 'launchctl') {
       const [action, target, file] = args;
+      if (action === 'print' && target === 'gui/1000') {
+        return { ...result, stdout: `gui/1000 = {\nservices = {\n${e.legacy ? `912 0 ${LEGACY_LABEL}\n` : ''}}\n}\n` };
+      }
+      if (action === 'print' && target === `gui/1000/${LEGACY_LABEL}`) {
+        return { ...result, stdout: `state = running\npid = 912\narguments = {\n/usr/bin/env\nHOME=${HOME}\nOURS_CONFIG=${PROFILE}\n${LEGACY_ARGV.join('\n')}\n}\n` };
+      }
       const service = SERVICES.find(key => target === `gui/1000/${LABELS[key]}` || file === generated.get(LABELS[key]));
       if (action === 'print-disabled') return { ...result, stdout: `disabled services = {\n${SERVICES.map(key =>
         `"${LABELS[key]}" => ${disabledJobs.has(key) ? 'disabled' : 'enabled'}`).join('\n')}\n}\n` };
@@ -179,6 +207,70 @@ test('quiesces an existing Fleet, then previews and writes Assistant before defa
   assert.match(said(e), /\/recovery\/assistant\//);
   assert.equal(e.json[RECOVERY], undefined);
   assert.equal(Object.keys(e.text).filter(path => path.endsWith('90-ours-install-assistant.conf')).length, 0);
+});
+
+test('a live legacy systemd transient blocks Assistant write and retries after the worker completes', async () => {
+  const e = fixture();
+  e.legacy = {};
+  assert.equal((await GO(e)).state, 'failed');
+  assert.equal(e.events.includes('Assistant write'), false);
+  assert.equal(e.events.includes('role defaults'), false);
+  assert.match(said(e), /ours-fleet-task-provision-task-1-8123abcd\.service/);
+  assert.deepEqual([...e.running], []);
+  assert.equal(e.json[RECOVERY].phase, 'prepared');
+  assert.equal(e.recorder.ran.some(argv => argv.includes(LEGACY_UNIT) && argv.includes('stop')), false);
+  e.legacy = null;
+  assert.equal((await GO(e)).state, 'installed');
+  assert.deepEqual([...e.running].sort(), ['supervisor', 'web']);
+});
+
+test('a queued legacy start must clear before Assistant write', async () => {
+  const e = fixture();
+  e.legacy = { state: 'inactive', job: 14 };
+  assert.equal((await GO(e)).state, 'failed');
+  assert.equal(e.events.includes('Assistant write'), false);
+  assert.match(said(e), /wait for it to finish/i);
+});
+
+test('a legacy worker bound to a disjoint Fleet home, configuration and profile is left alone', async () => {
+  const e = fixture();
+  e.legacy = { environment: ['HOME=/another', 'OURS_CONFIG=/another/profile.json'],
+    argv: [...LEGACY_ARGV.slice(0, -1), '/another/fleet.yaml'] };
+  assert.equal((await GO(e)).state, 'installed');
+  assert.equal(e.events.includes('Assistant write'), true);
+  assert.equal(e.recorder.ran.some(argv => argv.includes(LEGACY_UNIT) && argv.includes('stop')), false);
+});
+
+test('same-name systemd services with an unrelated executable are untouched by the worker check', async () => {
+  const e = fixture();
+  e.legacy = { argv: ['/usr/bin/node', '/another/program.js', ...LEGACY_ARGV.slice(2)] };
+  assert.equal((await GO(e)).state, 'installed');
+  assert.equal(e.events.includes('Assistant write'), true);
+});
+
+test('a live legacy launchd job is reported without a bootout or Assistant write', async () => {
+  const e = fixture({ platform: 'darwin' });
+  e.legacy = {};
+  assert.equal((await GO(e)).state, 'failed');
+  assert.equal(e.events.includes('Assistant write'), false);
+  assert.match(said(e), /network\.ours\.fleet\.task-provision-task-1\.8123abcd/);
+  assert.equal(e.recorder.ran.some(argv => argv.at(-1)?.endsWith(LEGACY_LABEL) && argv.includes('bootout')), false);
+});
+
+test('a detached old Fleet worker with the selected configuration blocks Assistant write', async () => {
+  const e = fixture();
+  e.detached = [{ pid: 765, argv: LEGACY_ARGV, environment: [`HOME=${HOME}`, `OURS_CONFIG=${PROFILE}`], cwd: HOME }];
+  assert.equal((await GO(e)).state, 'failed');
+  assert.equal(e.events.includes('Assistant write'), false);
+  assert.match(said(e), /PID 765/);
+});
+
+test('a Darwin legacy standalone worker blocks the write when its profile cannot be verified', async () => {
+  const e = fixture({ platform: 'darwin' });
+  e.ps = `321 ${LEGACY_ARGV.join(' ')}\n`;
+  assert.equal((await GO(e)).state, 'failed');
+  assert.equal(e.events.includes('Assistant write'), false);
+  assert.match(said(e), /PID 321 \(standalone Fleet profile could not be verified\)/);
 });
 
 test('an interrupted Assistant write leaves old services stopped and a retry resumes only the former runners', async () => {

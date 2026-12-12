@@ -25,6 +25,7 @@ import { commandFailure } from './diagnostics.mjs';
 import { createReporter, activity } from './reporter.mjs';
 import { liveTerminal } from './ui.mjs';
 import { ASSISTANT_MIGRATION_CAPABILITY } from './fleet-assistant-update.mjs';
+import { canonicalFleetWorkerPath, linuxFleetWorkerProcesses } from './fleet-legacy-workers.mjs';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo, platform as osPlatform, release as osRelease, arch as osArch } from 'node:os';
@@ -403,6 +404,8 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     realpath: (path) => { try { return realpathSync(path); } catch { return null; } },
     list: (path) => { try { return readdirSync(path); } catch { return null; } },
     uid: process.getuid?.() ?? -1,
+    fleetWorkerProcesses: () => linuxFleetWorkerProcesses(process.getuid?.()),
+    canonicalFleetWorkerPath,
     home,
     env,
     version,

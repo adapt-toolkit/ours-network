@@ -204,7 +204,10 @@ An update with the Assistant-capable Fleet release renames an existing default
 files and takes the address `Assistant@<same principal CID>`. The installer stops
 the managed Fleet services before applying the migration
 and resumes only the services that were running. A custom identity or a collision
-requires review of Fleet's migration report. If the update is interrupted, keep the
+requires review of Fleet's migration report. Finish standalone Fleet administration
+commands before starting the update and keep them closed until it completes. Legacy
+workers can run outside the Fleet services, and the installer reports detected workers
+that still need to finish. If the update is interrupted, keep the
 stopped Fleet services stopped and retain the reported recovery files. Resolve the
 reported error, then rerun the same installer update to finish migration and service
 resumption.

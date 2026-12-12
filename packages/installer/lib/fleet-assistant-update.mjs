@@ -2,6 +2,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { installerFailure } from './diagnostics.mjs';
 import { shellQuote } from './extras.mjs';
 import { info, ok, warn } from './ui.mjs';
+import { assertLegacyFleetWritersIdle } from './fleet-legacy-workers.mjs';
 
 export const ASSISTANT_MIGRATION_CAPABILITY = 'assistant-migration-v1';
 
@@ -212,6 +213,7 @@ export async function updateFleetAssistant({ effects, fleet, env, configPath, pr
       if (!capabilities.includes('service.refresh-v1')) throw new Error('The selected Fleet cannot verify refreshed service definitions');
       const manager = serviceManager(effects, home);
       if (prior?.phase !== 'resume') {
+        effects.out(info('Finish any standalone Fleet administration commands and keep them closed during this update.'));
         if (prior) await manager.reload(manager.paths.filter(service => prior.services.includes(service.key)));
         let { binPath, services } = await selectedServices(effects, fleet, env, manager, { expectedBin: prior?.fleetBin });
         if (!prior && services.some(service => service.running && service.disabled))
@@ -226,6 +228,7 @@ export async function updateFleetAssistant({ effects, fleet, env, configPath, pr
         if (services.some(service => service.running)) throw new Error('Fleet services are still running after the stop');
         const stoppedPlan = await migrate(false);
         if (stoppedPlan.state === 'planned') {
+          await assertLegacyFleetWritersIdle(effects, { home, configuration: configPath, profile: env.OURS_CONFIG });
           save({ ...prior, phase: 'writing' });
           const applied = await migrate(true);
           if (!['migrated', 'current'].includes(applied.state)) throw new Error('Assistant migration did not complete');
