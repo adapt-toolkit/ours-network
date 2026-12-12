@@ -51,6 +51,7 @@ import {
 import { USAGE } from './usage.mjs';
 import { installerFailure } from './diagnostics.mjs';
 import { setupNativeSessions } from './native-sessions.mjs';
+import { ASSISTANT_MIGRATION_CAPABILITY, hasFleetAssistantUpdate, updateFleetAssistant } from './fleet-assistant-update.mjs';
 import { ok, info, warn, heading, banner, box, c, progress } from './ui.mjs';
 import { activity } from './reporter.mjs';
 
@@ -1159,7 +1160,7 @@ async function restartStaleFleetServices(effects, fleet, shown, env, services) {
  * definitions (it never creates, starts, stops or restarts a service), then
  * restart only the services that were already running the replaced release.
  */
-export async function runFleetServiceRefresh(args, effects, plan, target) {
+export async function runFleetServiceRefresh(args, effects, plan, target, { restart = true } = {}) {
   const fleet = args.acquiredFleet || plan.init[0];
   const env = target.mode === 'host-profile' ? profileEnv(target) : daemonEnv(target.stateDir, target.port);
   const capabilities = await effects.fleetCapabilities(fleet, env);
@@ -1181,7 +1182,7 @@ export async function runFleetServiceRefresh(args, effects, plan, target) {
     if (service.state === 'stale') effects.out(warn(`Fleet ${service.service} service still starts another release${service.detail ? `: ${service.detail}` : ''}; retry: ${manual}`));
     if (service.state === 'reload-failed') effects.out(warn(`Fleet ${service.service} service definition was updated, but the service manager did not reload it, so it still starts the previous release${service.detail ? ` (${service.detail})` : ''}; retry: systemctl --user daemon-reload`));
   }
-  const unrestarted = await restartStaleFleetServices(effects, fleet, shown, env, services);
+  const unrestarted = restart ? await restartStaleFleetServices(effects, fleet, shown, env, services) : [];
   return { state: unrestarted.length || services.some(service => service.state !== 'refreshed' && service.state !== 'current' && service.state !== 'absent') ? 'attention' : 'refreshed', services };
 }
 
@@ -1201,45 +1202,76 @@ export async function runFleetPhase(args, effects, { target, isDefaultStateDir }
     return { key: 'fleet', label: plan.label, state: 'skipped' };
   }
   const install = args.acquiredFleet ? { ok: true } : await attempt(effects, args.dryRun, plan.install.join(' '), () => effects.run(plan.install[0], plan.install.slice(1)));
+  if (!install.ok) return { key: 'fleet', label: plan.label, state: 'failed', note: 'Fleet installation failed' };
+  const fleet = args.acquiredFleet || plan.init[0];
+  const initEnv = target.mode === 'host-profile' ? profileEnv(target) : daemonEnv(target.stateDir, target.port);
+  const initRunner = args.fleetSettingsPath ? effects.run : effects.runInteractive;
+  const initialize = async ({ manualRetry = true } = {}) => {
+    if (args.disableFleetAgentsSetup) return null;
+    // Fleet owns its configuration. The prepared path is noninteractive.
+    const init = await attempt(effects, args.dryRun, `${plan.init.join(' ')} (${args.fleetSettingsPath ? 'prepared' : 'interactive'} Fleet configuration)`, async () => {
+      const result = await initRunner(fleet, plan.init.slice(1), { env: initEnv });
+      if (!result?.ok) throw new Error(`ours-fleet init exited ${result?.code ?? 'without a status'}`);
+      return result;
+    });
+    if (!init.ok) {
+      if (manualRetry) {
+        const selection = target.mode === 'host-profile' ? `OURS_CONFIG=${shellQuote(target.configPath)} ` : '';
+        effects.out(info(`retry manually: ${selection}${plan.init.map(shellQuote).join(' ')}`));
+      }
+      return 'ours-fleet init failed';
+    }
+    if (!args.dryRun && effects.readText(plan.configPath) === null) {
+      effects.out(warn(`Fleet initialization returned without publishing ${plan.configPath}; configuration was not published.`));
+      return 'Fleet configuration was not published';
+    }
+    return null;
+  };
+  const defaultsAndPolicy = async ({ requireSuccess = false } = {}) => {
+    const defaults = await runFleetRoleDefaultMigration(args, effects, plan, target);
+    if (requireSuccess && defaults.state === 'failed') throw new Error('Fleet role-default migration failed');
+    await runFleetManagedCliSetup(args, effects, plan, target);
+  };
+  const retained = !args.dryRun && (effects.readText(plan.configPath) !== null
+    || effects.exists?.(plan.configPath.replace(/\.yaml$/, '')) || hasFleetAssistantUpdate(effects));
+  if (!args.dryRun && (retained || args.requiresAssistantMigration)) {
+    const capabilities = await effects.fleetCapabilities(fleet, initEnv);
+    if (args.requiresAssistantMigration && !capabilities.includes(ASSISTANT_MIGRATION_CAPABILITY)) {
+      effects.out(warn('Selected Fleet did not report Assistant migration support. Review its version before retrying the update.'));
+      return { key: 'fleet', label: plan.label, state: 'failed', note: 'Selected Fleet lacks Assistant migration support' };
+    }
+    const assistant = retained ? await updateFleetAssistant({
+      effects, fleet, env: initEnv, configPath: plan.configPath,
+      profilePath: target.mode === 'host-profile' ? target.configPath : target.stateDir, capabilities,
+      configure: async () => {
+        const error = await initialize({ manualRetry: false });
+        if (error) throw new Error(error);
+        await defaultsAndPolicy({ requireSuccess: true });
+      },
+      refresh: async () => {
+        const refresh = await runFleetServiceRefresh(args, effects, plan, target, { restart: false });
+        if (refresh.state !== 'refreshed') throw new Error('The selected Fleet could not refresh its service definitions');
+      },
+    }) : { state: 'ordinary' };
+    if (assistant.state === 'failed') return { key: 'fleet', label: plan.label, state: 'failed', note: 'Fleet Assistant update requires recovery' };
+    if (assistant.state === 'migrated') return { key: 'fleet', label: plan.label, state: 'installed', note: 'Assistant migration complete' };
+  }
+
   if (args.disableFleetAgentsSetup) {
-    if (!install.ok) return { key: 'fleet', label: plan.label, state: 'failed', note: 'Fleet installation failed' };
     effects.out(ok('Fleet CLI installed; agent and model setup deferred to the App. Existing Fleet configuration was retained.'));
-    // A retained configuration may already declare the workflow; its generated policy names the package path this run just replaced.
-    // A retained configuration means Fleet was set up before, so its service
-    // definitions may pin the release this run just replaced.
     if (!args.dryRun && effects.readText(plan.configPath) !== null) {
-      await runFleetRoleDefaultMigration(args, effects, plan, target);
-      await runFleetManagedCliSetup(args, effects, plan, target);
+      await defaultsAndPolicy();
       await runFleetServiceRefresh(args, effects, plan, target);
     }
     return { key: 'fleet', label: plan.label, state: 'installed', note: 'agents setup deferred' };
   }
-  // Fleet owns its v2 manifest, roles, models and permissions. With no prepared
-  // settings, its wizard keeps the user's terminal while this invocation carries
-  // the selected daemon; --settings makes the same call strictly noninteractive.
-  const initEnv = target.mode === 'host-profile' ? profileEnv(target) : daemonEnv(target.stateDir, target.port);
-  const initRunner = args.fleetSettingsPath ? effects.run : effects.runInteractive;
-  const init = install.ok
-    ? await attempt(effects, args.dryRun, `${plan.init.join(' ')} (${args.fleetSettingsPath ? 'prepared' : 'interactive'} Fleet configuration)`, async () => {
-      const result = await initRunner(args.acquiredFleet || plan.init[0], plan.init.slice(1), { env: initEnv });
-      if (!result?.ok) throw new Error(`ours-fleet init exited ${result?.code ?? 'without a status'}`);
-      return result;
-    })
-    : install;
-  if (!init.ok) {
-    const selection = target.mode === 'host-profile'
-      ? `OURS_CONFIG=${shellQuote(target.configPath)} ` : '';
-    effects.out(info(`retry manually: ${selection}${plan.init.map(shellQuote).join(' ')}`));
-    return { key: 'fleet', label: plan.label, state: 'failed', note: 'ours-fleet init failed' };
-  }
-  if (!args.dryRun && effects.readText(plan.configPath) === null) {
-    effects.out(warn(`Fleet initialization returned without publishing ${plan.configPath}; configuration was not published.`));
-    return { key: 'fleet', label: plan.label, state: 'failed', note: 'Fleet configuration was not published' };
-  }
+  const initError = await initialize();
+  if (initError) return { key: 'fleet', label: plan.label, state: 'failed', note: initError };
   effects.out(ok('ours-fleet installed and initialized; no fleet roles were started.'));
-  if (!args.dryRun) await runFleetRoleDefaultMigration(args, effects, plan, target);
-  if (!args.dryRun) await runFleetManagedCliSetup(args, effects, plan, target);
-  if (!args.dryRun) await runFleetServiceRefresh(args, effects, plan, target);
+  if (!args.dryRun) {
+    await defaultsAndPolicy();
+    await runFleetServiceRefresh(args, effects, plan, target);
+  }
   if (plan.instruction) effects.out(info(plan.instruction));
   return { key: 'fleet', label: plan.label, state: 'installed', note: `configured at ${plan.configPath}; stopped` };
 }
@@ -1725,7 +1757,8 @@ export async function runClientCommand(command, effects) {
     const exactSuite = await activity(effects, 'Client packages', () => effects.acquireClientPackages(imported.configPath, imported.settings.sourcesPath, integrations, { refresh: !!command.preset }),
       { detail: 'Acquire and verify the selected client package versions.', failed: 'Client packages were not installed.' });
     const args = { assumeYes: true, dryRun: false, channel: 'latest', clientIntegrations: integrations,
-      acquiredFleet: exactSuite.fleetBin, fleetSettingsPath: imported.settings.fleetSettingsPath, disableFleetAgentsSetup: imported.settings.disableFleetAgentsSetup,
+      acquiredFleet: exactSuite.fleetBin, requiresAssistantMigration: exactSuite.requiresAssistantMigration,
+      fleetSettingsPath: imported.settings.fleetSettingsPath, disableFleetAgentsSetup: imported.settings.disableFleetAgentsSetup,
       fleetTaskWorkflowAgents: command.fleetTaskWorkflowAgents };
     const target = { mode: 'host-profile', managed: true, configPath: imported.configPath, profile: imported.profile, endpoint: imported.profile.endpoint };
     phase = 'Register client integrations';

@@ -6,15 +6,16 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { PACKAGE_NAMES } from './release-manifest.mjs';
-import { DEGRADING_CAPABILITIES, REQUIRED_CAPABILITIES } from './release-capabilities.mjs';
+import { DEGRADING_CAPABILITIES, requiredArchiveCapabilities } from './release-capabilities.mjs';
 
 const fleet = '@ours.network/fleet';
 function fixture(mode) {
   const dir = mkdtempSync(join(tmpdir(), 'release-select-fixture-'));
   for (const p of ['scripts', 'releases', 'packages/installer/assets', 'bin', 'archive/package/dist']) mkdirSync(join(dir, p), { recursive: true });
   for (const file of ['release-manifest.mjs', 'release-capabilities.mjs', 'select-release-package.mjs']) cpSync(new URL(file, import.meta.url), join(dir, 'scripts', file));
-  const lacking = { 'effort-bug': 'managed-cli.codex-reasoning-effort-v1', 'no-optional-profile': 'workspace.enroll.optional-profile-v1', 'human-root-fleet': 'principal-identities-v1', 'pre-account-path-fleet': 'account-base-path-v1' }[mode];
-  const capabilities = lacking ? [...REQUIRED_CAPABILITIES[fleet].filter(token => token !== lacking), ...DEGRADING_CAPABILITIES[fleet]] : mode === 'old-fleet' ? REQUIRED_CAPABILITIES[fleet] : [...REQUIRED_CAPABILITIES[fleet], ...DEGRADING_CAPABILITIES[fleet]];
+  const lacking = { 'effort-bug': 'managed-cli.codex-reasoning-effort-v1', 'no-optional-profile': 'workspace.enroll.optional-profile-v1', 'human-root-fleet': 'principal-identities-v1', 'pre-account-path-fleet': 'account-base-path-v1', 'pre-assistant-fleet': 'assistant-migration-v1' }[mode];
+  const required = requiredArchiveCapabilities(fleet, '1.2.0-nightly.45');
+  const capabilities = lacking ? [...required.filter(token => token !== lacking), ...DEGRADING_CAPABILITIES[fleet]] : mode === 'old-fleet' ? required : [...required, ...DEGRADING_CAPABILITIES[fleet]];
   writeFileSync(join(dir, 'archive/package/dist/build-info.json'), JSON.stringify({ capabilities }));
   // Messenger declares through its CLI; a Human-root Messenger build lacks the principal token.
   const messenger = mode === 'human-root-messenger' ? ['messenger.gateway-prefix-v1'] : ['messenger.gateway-prefix-v1', 'principal-identities-v1'];
@@ -98,6 +99,7 @@ for (const [mode, args, message] of [
   ['human-root-fleet', [fleet, '1.2.0-nightly.46'], /does not declare principal-identities-v1/],
   // Fleet 3.0.0-nightly.1 predates account deployments by path: an App issuing v3 grants needs a later Fleet.
   ['pre-account-path-fleet', [fleet, '1.2.0-nightly.48'], /does not declare account-base-path-v1/],
+  ['pre-assistant-fleet', [fleet, '1.2.0-nightly.49'], /does not declare assistant-migration-v1/],
   ['human-root-messenger', ['@ours.network/messenger-server', '2.1.2'], /messenger-server@2\.1\.2 does not declare principal-identities-v1/],
   ['valid', ['@ours.network/unknown', '1.2.0-nightly.45'], /is not a component/],
   ['valid', [fleet, 'nightly'], /Invalid exact nightly version/],

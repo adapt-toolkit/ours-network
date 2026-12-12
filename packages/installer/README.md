@@ -189,15 +189,28 @@ ours-install all update --mode docker --state-dir "$HOME/ours-docker" \
 installers. `--integrations none` explicitly skips client integrations. Use
 `--dry-run` with a complete preset to preview it, and `--help` for all options.
 Fleet's own wizard is available only in interactive setup; CLI Fleet setup requires
-its JSON settings file. Fleet stays stopped until you review and activate it.
+its JSON settings file. A fresh Fleet setup stays stopped until you review and activate it.
 
 The server installs the daemon/SDK/CLI, Telegram, Cowork and Messenger.
 It starts the daemon, keeps the Messenger identity of the daemon's default principal
 (named `messenger` unless retained otherwise; created once with actor type `application`),
 then starts its applications. There is no Human root identity. Full-stack setup issues a separate local client
 credential and configures the selected Codex, Claude Code and Fleet integrations.
-Existing identity keys and names are retained on update. An update's storage
-compatibility must be reviewed before supplying `--compatible`.
+Updates retain identity keys. An update's storage compatibility must be reviewed
+before supplying `--compatible`.
+
+An update with the Assistant-capable Fleet release renames an existing default
+`FleetCoordinator` to `Assistant`. The identity keeps its principal, history and
+files and takes the address `Assistant@<same principal CID>`. The installer stops
+the managed Fleet services before applying the migration
+and resumes only the services that were running. A custom identity or a collision
+requires review of Fleet's migration report. Finish standalone Fleet administration
+commands before starting the update and keep them closed until it completes. Legacy
+workers can run outside the Fleet services, and the installer reports detected workers
+that still need to finish. If the update is interrupted, keep the
+stopped Fleet services stopped and retain the reported recovery files. Resolve the
+reported error, then rerun the same installer update to finish migration and service
+resumption.
 
 The installer embeds exact component versions and SHA-512 values for its release.
 An existing server's retained release selects matching local clients. Secrets are
@@ -216,14 +229,14 @@ runs beside the harnesses on the client machine and calls the daemon HTTP API.
 Client commands report an unavailable server and never start one automatically.
 
 The checked-in source policy and packed installer retain the existing server
-release set (SDK `7.0.0-nightly.2`, CLI `7.0.0-nightly.2`, daemon
-`7.0.0-nightly.2`). The isolated host CLI uses published SDK
-`7.0.0-nightly.2` and CLI `7.0.0-nightly.2`, including the shared gateway
+release set (SDK `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon
+`7.0.0-nightly.3`). The isolated host CLI uses published SDK
+`7.0.0-nightly.3` and CLI `7.0.0-nightly.3`, including the shared gateway
 profile resolver. `releases/nightly.json` binds both selections to verified
 SHA512 integrities. Fleet and the MCP harness packages are selected on the
 same SDK/CLI graph; installer publication and rollout are separate steps, see
 [GATEWAY_SETUP.md](GATEWAY_SETUP.md). Mixed or unselected nested ours
-versions remain rejected within each selected graph. The same nightly set selects Cowork `3.0.0-nightly.20261211.b778382`, Telegram `3.0.0-nightly.2`, Messenger `3.0.0-nightly.2`, Notifications `2.0.0-nightly.1`, and the MCP/Codex/Claude Code suite `3.0.0-nightly.5`. An explicit `--sources`
+versions remain rejected within each selected graph. The same nightly set selects Cowork `3.0.0-nightly.20261212.717d139`, Telegram `3.0.0-nightly.3`, Messenger `3.0.0-nightly.3`, Notifications `2.0.0-nightly.2`, and the MCP/Codex/Claude Code suite `3.0.0-nightly.6`. An explicit `--sources`
 override remains available for development.
 
 ## Old installation layouts
@@ -921,7 +934,7 @@ Existing installation records keep their ports and identities. A listener acquir
 by another process after preflight still causes startup to fail safely; no foreign
 process is stopped and no retained installation is silently moved.
 
-Workspace setup pins Fleet `3.0.0-nightly.6` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+Workspace setup pins Fleet `3.0.0-nightly.7` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
 
 ### App tunnel setup prerelease sequencing
 
@@ -938,7 +951,7 @@ connection code automatically; the App checks readiness and opens the code field
 Private `--file`/`--stdin` transports remain optional and are the only transports
 for legacy v1 payloads with long-lived credentials.
 
-The nightly installer release manifest selects published Fleet `3.0.0-nightly.6`
+The nightly installer release manifest selects published Fleet `3.0.0-nightly.7`
 and its actual registry integrity through the normal release manifest/source-policy
 generators. This release includes v2 argument and private-input support. The former
 nightly.41 selection predates this capability. Merge and publish the repinned

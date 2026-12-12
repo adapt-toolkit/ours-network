@@ -24,8 +24,10 @@ import { publishClientCli } from './client-cli.mjs';
 import { commandFailure } from './diagnostics.mjs';
 import { createReporter, activity } from './reporter.mjs';
 import { liveTerminal } from './ui.mjs';
+import { ASSISTANT_MIGRATION_CAPABILITY } from './fleet-assistant-update.mjs';
+import { canonicalFleetWorkerPath, linuxFleetWorkerProcesses } from './fleet-legacy-workers.mjs';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo, platform as osPlatform, release as osRelease, arch as osArch } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
@@ -402,6 +404,8 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     realpath: (path) => { try { return realpathSync(path); } catch { return null; } },
     list: (path) => { try { return readdirSync(path); } catch { return null; } },
     uid: process.getuid?.() ?? -1,
+    fleetWorkerProcesses: () => linuxFleetWorkerProcesses(process.getuid?.()),
+    canonicalFleetWorkerPath,
     home,
     env,
     version,
@@ -418,6 +422,18 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     removeFile: (path) => { rmSync(resolve(path), { force: true }); },
     removeEmptyDir: (path) => { rmdirSync(resolve(path)); },
     renamePath: (from, to) => { renameSync(resolve(from), resolve(to)); },
+    // Keep an update record or start gate, including new parent directories,
+    // across a reboot. After a removal this synchronizes the parent directory.
+    syncFleetUpdatePath: (path, homeDir) => {
+      if (!path.startsWith(homeDir + '/') || !homeDir.startsWith('/')) throw new Error('Invalid Fleet update path');
+      for (let current = path; ; current = dirname(current)) {
+        if (existsSync(current)) {
+          const fd = openSync(current, constants.O_RDONLY | constants.O_NOFOLLOW);
+          try { fsyncSync(fd); } finally { closeSync(fd); }
+        }
+        if (current === homeDir) break;
+      }
+    },
     sleep: (ms) => new Promise(done => setTimeout(done, ms)),
     copyDir: (source, destination) => {
       mkdirSync(dirname(resolve(destination)), { recursive: true, mode: 0o700 });
@@ -2039,11 +2055,18 @@ export function networkEffects(effects) {
         writePrivateNew(join(root, '.packages-ready'), 'ready\n');
       }
       verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
-      if (selected.includes('fleet') && (gatewayServerUrl || readHostProfileFile(configPath)?.serverUrl)) {
+      const release = releaseBinding(manifest);
+      const requiresAssistantMigration = selected.includes('fleet') && release?.channel === 'nightly'
+        && release.installerVersion === effects.version;
+      const requiresGatewayManagement = selected.includes('fleet') && (gatewayServerUrl || readHostProfileFile(configPath)?.serverUrl);
+      if (requiresAssistantMigration || requiresGatewayManagement) {
         let info;
         try { info = JSON.parse(readFileSync(join(root, 'node_modules/@ours.network/fleet/dist/build-info.json'), 'utf8')); } catch {}
-        if (!Array.isArray(info?.capabilities) || !info.capabilities.includes('cowork.http-management-v1'))
+        const capabilities = Array.isArray(info?.capabilities) ? info.capabilities : [];
+        if (requiresGatewayManagement && !capabilities.includes('cowork.http-management-v1'))
           throw new Error('Selected Fleet artifact does not support gateway HTTP management; select a compatible client release');
+        if (requiresAssistantMigration && !capabilities.includes(ASSISTANT_MIGRATION_CAPABILITY))
+          throw new Error('Selected Fleet artifact does not support the Assistant migration');
       }
       if (qualifyOnly) return;
       const cliPolicy = hostCliOnly ? null : hostCliPolicy(manifest);
@@ -2065,7 +2088,8 @@ export function networkEffects(effects) {
         await publishClientCli(effects, join(root, 'node_modules', '@ours.network/cli'), { policy: manifest, isolated: hostCliOnly });
       }
       const localPackages = Object.fromEntries(integrations.filter(n => n !== 'fleet').map(name => [name, join(root, 'node_modules', '@ours.network', name)]));
-      return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null };
+      return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null,
+        requiresAssistantMigration };
     },
     /** Capability tokens the given Fleet executable reports for itself; [] when it reports none. */
     async fleetCapabilities(fleetBin, env = null) {
