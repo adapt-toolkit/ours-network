@@ -189,15 +189,25 @@ ours-install all update --mode docker --state-dir "$HOME/ours-docker" \
 installers. `--integrations none` explicitly skips client integrations. Use
 `--dry-run` with a complete preset to preview it, and `--help` for all options.
 Fleet's own wizard is available only in interactive setup; CLI Fleet setup requires
-its JSON settings file. Fleet stays stopped until you review and activate it.
+its JSON settings file. A fresh Fleet setup stays stopped until you review and activate it.
 
 The server installs the daemon/SDK/CLI, Telegram, Cowork and Messenger.
 It starts the daemon, keeps the Messenger identity of the daemon's default principal
 (named `messenger` unless retained otherwise; created once with actor type `application`),
 then starts its applications. There is no Human root identity. Full-stack setup issues a separate local client
 credential and configures the selected Codex, Claude Code and Fleet integrations.
-Existing identity keys and names are retained on update. An update's storage
-compatibility must be reviewed before supplying `--compatible`.
+Updates retain identity keys. An update's storage compatibility must be reviewed
+before supplying `--compatible`.
+
+An update with the Assistant-capable Fleet release renames an existing default
+`FleetCoordinator` to `Assistant`. The identity keeps its principal, history and
+files and takes the address `Assistant@<same principal CID>`. The installer stops
+the managed Fleet services before applying the migration
+and resumes only the services that were running. A custom identity or a collision
+requires review of Fleet's migration report. If the update is interrupted, keep the
+stopped Fleet services stopped and retain the reported recovery files. Resolve the
+reported error, then rerun the same installer update to finish migration and service
+resumption.
 
 The installer embeds exact component versions and SHA-512 values for its release.
 An existing server's retained release selects matching local clients. Secrets are

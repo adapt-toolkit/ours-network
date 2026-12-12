@@ -174,10 +174,10 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   effects.out(ok(`Requested ${plan.operation} completed. Existing identities were retained.`));
   if (plan.scope !== 'client') effects.out(info(`Ours: ${plan.stateDir}, running ${plan.mode === 'packages' ? 'natively' : plan.containerEngine === 'podman' ? 'in Podman' : 'in Docker'}`));
   if (plan.scope !== 'server') effects.out(info(`Connected: ${plan.integrations.map(name => ({ codex: 'Codex', 'claude-code': 'Claude Code', fleet: 'Fleet' })[name]).join(', ') || 'none'}`));
-  if (plan.retainFleetConfiguration && plan.integrations?.includes('fleet')) effects.out(info('Fleet was updated; your existing Fleet agents and their configuration were kept. Restart running agents when convenient: ours-fleet restart'));
+  if (plan.retainFleetConfiguration && plan.integrations?.includes('fleet')) effects.out(info('Fleet was updated using your existing configuration. The Fleet update messages above show the service status.'));
   const appGuided = !plan.retainFleetConfiguration && plan.disableFleetAgentsSetup && plan.integrations?.includes('fleet');
   if (appGuided) effects.out(info('Fleet CLI is installed; agents and models are configured in the App.'));
-  if (plan.integrations?.includes('fleet') && !plan.disableFleetAgentsSetup) effects.out(info('Fleet is configured but stopped. Review its settings, then run ours-fleet doctor, ours-fleet config and ours-fleet up.'));
+  if (plan.operation === 'install' && plan.integrations?.includes('fleet') && !plan.disableFleetAgentsSetup) effects.out(info('Fleet is configured but stopped. Review its settings, then run ours-fleet doctor, ours-fleet config and ours-fleet up.'));
   if (isPluginOnly(plan.product) && plan.scope === 'all') {
     effects.out(info('Collaboration tools are ready. Restart Claude Code and start a new Codex session so they load the Ours tools; then ask your agent to create its Ours identity.'));
     effects.out(info(KEEPS_YOUR_SETUP));

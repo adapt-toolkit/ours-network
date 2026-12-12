@@ -22,6 +22,13 @@ export const REQUIRED_CAPABILITIES = {
   ],
 };
 
+export function requiredArchiveCapabilities(name, version) {
+  const required = REQUIRED_CAPABILITIES[name] ?? [];
+  return name === '@ours.network/fleet' && version.includes('-nightly.')
+    ? [...required, 'assistant-migration-v1']
+    : required;
+}
+
 // Components that declare capabilities through their own CLI rather than dist/build-info.json.
 // The gate runs that command from the extracted archive with only PATH in its environment.
 export const CAPABILITY_COMMANDS = {
@@ -65,7 +72,7 @@ function commandCapabilities(archive, [script, ...args]) {
   finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-export function assertArchiveCapabilities(name, version, archive, { strict = false, required = REQUIRED_CAPABILITIES[name] ?? [], degrading = DEGRADING_CAPABILITIES[name] ?? [], notice = console.warn } = {}) {
+export function assertArchiveCapabilities(name, version, archive, { strict = false, required = requiredArchiveCapabilities(name, version), degrading = DEGRADING_CAPABILITIES[name] ?? [], notice = console.warn } = {}) {
   if (!required.length && !degrading.length) return;
   const declared = archiveCapabilities(archive, name);
   const lacks = tokens => tokens.filter(token => !declared.includes(token));
