@@ -118,7 +118,7 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
     effects.writeJson(settingsPath, JSON.stringify(settings, null, 2) + '\n');
   }
   installMcp();
-  if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Reload existing Claude sessions.'));
+  if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Open Claude sessions join Ours within a few seconds and new ones join when they start; a session already running an earlier Ours plugin keeps it until that session restarts.'));
   if (codex) {
     effects.writeJson(unitPath, unit);
     await effects.run('systemctl', ['--user', 'daemon-reload']);

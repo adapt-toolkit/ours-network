@@ -59,7 +59,13 @@ test('a post-consent failure reports the retained grant and explicit revocation 
   assert.equal(e.calls.filter(x => x.cmd === 'claude' && x.args[1] === 'install').length, 1);
   assert.equal(e.calls.filter(x => x.args[1] === 'enable').length, 1);
   assert.equal(e.calls.some(x => x.args.includes('disable')), false);
-  assert.deepEqual(e.writes, []);
+  // The participation hooks are written before the plugin install (see below) and are kept, not rolled back; nothing
+  // else is written: no post-install merge, no MCP registration, no Codex unit.
+  assert.deepEqual(e.writes.map(x => x.path), ['/home/user/.claude/settings.json']);
+  const written = JSON.parse(e.writes[0].text);
+  assert.deepEqual(written.hooks.SessionStart[0], e.identityHook);
+  assert.equal(written.userSetting, true);
+  assert.equal(JSON.stringify(written.hooks).includes('participation'), true);
 });
 
 test('no selected terminal integration skips without reading or changing the workspace', async () => {
