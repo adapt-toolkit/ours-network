@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.9`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.10`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.4`, Messenger `3.0.0-nightly.3`, Notifications
 `2.0.0-nightly.2`, and Cowork `3.0.0-nightly.20261212.717d139`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
