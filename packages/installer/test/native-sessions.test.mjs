@@ -5,15 +5,15 @@ import { mergeNativeHooks, nativeCodexUnit, setupNativeSessions, staleNativeMark
 const hooks = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: '/node', args: ['/fleet/dist/cli.js', 'participation', 'hook'], asyncRewake: true }] }] } };
 const plan = { fleetBin: '/fleet/bin', configPath: '/private/profile.json', integrations: ['fleet', 'codex', 'claude-code'] };
 function fixture(fail, markets = [], marketplaceName = 'ours-fleet') {
-  const calls = [], writes = [];
+  const calls = [], writes = [], order = [];
   const identityHook = { hooks: [{ type: 'command', command: '/ours/session-start' }] };
-  return { calls, writes, identityHook, home: '/home/user', env: { PATH: '/bin', CODEX_HOME: '/home/user/.codex' },
+  return { calls, writes, order, identityHook, home: '/home/user', env: { PATH: '/bin', CODEX_HOME: '/home/user/.codex' },
     interactive: false, platform: { platform: 'linux' }, realpath: () => '/fleet/dist/cli.js',
     readText: path => path.endsWith('settings.json') ? JSON.stringify({ hooks: { SessionStart: [identityHook] }, userSetting: true })
       : path === '/fleet/contrib/.claude-plugin/marketplace.json' ? JSON.stringify({ name: marketplaceName }) : null,
-    writeJson: (path, text) => writes.push({ path, text }), writeText: (path, text) => writes.push({ path, text }), out: () => {},
+    writeJson: (path, text) => { writes.push({ path, text }); order.push(`write ${path}`); }, writeText: (path, text) => writes.push({ path, text }), out: () => {},
     run: async (cmd, args, options) => {
-      calls.push({ cmd, args, options });
+      calls.push({ cmd, args, options }); order.push(`${cmd} ${args.slice(0, 2).join(' ')}`);
       if (cmd === 'claude' && args[1] === 'marketplace' && args[2] === 'list') return { stdout: JSON.stringify(markets) };
       if (fail?.(cmd, args)) throw new Error('test failure');
       return { stdout: args[0] === 'participation' && args[1] === 'hooks' ? JSON.stringify(hooks) : '' };
@@ -121,4 +121,16 @@ test('a marketplace of that name this installer did not create is retained and s
 test('the marketplace name comes from the installed Fleet', async () => {
   const e = fixture(undefined, [{ name: 'ours-fleet-experiment', source: 'directory', path: owned('old') }], 'ours-fleet-experiment');
   assert.deepEqual(await staleNativeMarketplaces(e, '/fleet/contrib'), { name: 'ours-fleet-experiment', stale: ['ours-fleet-experiment'] });
+});
+
+test('the participation hooks are written before the plugin install, and kept after it', async () => {
+  // Installing the plugin loads it into running Claude sessions, which start their Fleet watcher with the launcher
+  // these hooks name; the install also edits enabledPlugins in the same file, so the hooks are merged again after it.
+  const e = fixture(undefined, [{ name: 'ours-fleet', source: 'directory', path: owned('old') }]);
+  assert.equal((await setupNativeSessions({}, e, claudeOnly)).state, 'configured');
+  const settings = '/home/user/.claude/settings.json';
+  const firstWrite = e.order.indexOf(`write ${settings}`), install = e.order.indexOf('claude plugin install');
+  assert.ok(firstWrite >= 0 && install > firstWrite, e.order.join(' | '));
+  assert.ok(e.order.lastIndexOf(`write ${settings}`) > e.order.findIndex(x => x === 'claude plugin install'));
+  for (const write of e.writes.filter(w => w.path === settings)) assert.match(write.text, /participation/);
 });

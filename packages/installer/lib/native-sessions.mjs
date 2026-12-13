@@ -103,6 +103,11 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   await cli(['participation', 'enable', '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
   try {
   if (claude) {
+    // The participation hooks first: installing the plugin loads it into Claude sessions that are already running, and
+    // the plugin starts its Fleet watcher at once with the Node and entry these hooks name. Written after the install,
+    // a running session could start its watcher before they exist.
+    const current = effects.readText(settingsPath);
+    effects.writeJson(settingsPath, JSON.stringify(mergeNativeHooks(current === null ? {} : JSON.parse(current), generatedHooks), null, 2) + '\n');
     // Removing a marketplace also uninstalls its plugin; the install below adds both back from this release.
     for (const name of marketplace.stale) await effects.run('claude', ['plugin', 'marketplace', 'remove', name, '--json']);
     await effects.run('claude', ['plugin', 'install', 'ours-fleet-native', '--marketplace', contrib, '--scope', 'user', '--json']);
