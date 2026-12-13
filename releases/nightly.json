@@ -12,8 +12,8 @@
       "integrity": "sha512-vTiAwXSAEoEB4VpzzcxoLSA8q8BKEWc6KsSzGPeIFbWVXyUOguIV+15IsZxcZIKiNmIZ3mixBFhBpMFO49GhAA=="
     },
     "@ours.network/tg-connector": {
-      "version": "3.0.0-nightly.3",
-      "integrity": "sha512-OT4EKC60dezqKxceALItkk5LJ7z9v0O0Bl8l7iq1k3c9lNum8KKSAoHjL/ODzq7J8W0BlvUlmcfjBFUukWwd3g=="
+      "version": "3.0.0-nightly.4",
+      "integrity": "sha512-2EzDSNvdtPFuwXph8muC7V1NDu5KRVrvFh5q7dxWNS8iznbnNeiFwQM+nEvNUa1Dgg2j9ClBXe2oyQf2Uonr7Q=="
     },
     "@ours.network/cowork": {
       "version": "3.0.0-nightly.20261212.717d139",
@@ -28,20 +28,20 @@
       "integrity": "sha512-U0kYKJEnEYXjMqTfSR5iGZgtChtNCGaUqdMICynfaSFVSAQH8ltAylrMR8hzqMwmyEnecHgrol7+KPo0UH0Z9A=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.0-nightly.7",
-      "integrity": "sha512-3rZ2/i/XHILDqCGDQ5+HcsMJGzGKv4ONCV1yRs0ws5Oy6m+/oHieeOAwp/yuGUfKhSfvZ0FJ5Fw0OQoO25RB8g=="
+      "version": "3.0.0-nightly.8",
+      "integrity": "sha512-Z6jaGBi9Oeumxq40557PVoVK9wm1aJF4H8emPC1pjfx5sI8SmHN4/YzORyYsp5zZmHp/mVSzz8pUrpvipqynIw=="
     },
     "@ours.network/mcp": {
-      "version": "3.0.0-nightly.6",
-      "integrity": "sha512-iiB0oIkoUhocKZJSDGtO1EHuiv9BAjog2vsyoQVBfrm7N3QL98GOlSC1E5XjMHQMPVWefxANB1tRSdXd20tdig=="
+      "version": "3.0.0-nightly.7",
+      "integrity": "sha512-KACBq92avkgiE+V3ZDsY4br/Wj/kakdAQKtaKfGWkEPY3Cppr8M2K9yLGvxM9USD96lnIFqoJLVPRQS0WGx+9Q=="
     },
     "@ours.network/codex": {
-      "version": "3.0.0-nightly.6",
-      "integrity": "sha512-ZDfAwo8TMGf7UuAvDOeJNqu9zDdmKkMgHIjqFCJDK8Tho1f/BB2j1L3BEtDY+xD5d5CNahHwzo8McZsaMWp+Eg=="
+      "version": "3.0.0-nightly.7",
+      "integrity": "sha512-pYOZ5aA+fci8hiEMxWwqSQMwR66dZQrdOw1l7pURXRRKNZdV3bz6aFyFPNSYIQcfbuWAxDYBz8hkYqy6nBmI4g=="
     },
     "@ours.network/claude-code": {
-      "version": "3.0.0-nightly.6",
-      "integrity": "sha512-AukJzeV/bdXcEWQo/gVve+A4T8LE1AZI+YKdILm8jDR42VLc37uY7i7iWDweq5ocFZVakhwKCuQS39y9wcxmug=="
+      "version": "3.0.0-nightly.7",
+      "integrity": "sha512-vzUZmtyO8qD2SaitBVmDMZIm6seDtgd3FWGJQTjP3c4vQMoDJLALkxEjej5cNw6fJ+xXyosKw6fWBYLHu6RDXg=="
     },
     "@ours.network/daemon": {
       "version": "7.0.0-nightly.3",
