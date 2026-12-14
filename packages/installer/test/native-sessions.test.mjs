@@ -140,3 +140,31 @@ test('the participation hooks are written before the plugin install, and kept af
   assert.ok(e.order.lastIndexOf(`write ${settings}`) > e.order.findIndex(x => x === 'claude plugin install'));
   for (const write of e.writes.filter(w => w.path === settings)) assert.match(write.text, /participation/);
 });
+
+
+test('Linux installs a same-profile startup-only oneshot ordered before discovery', async () => {
+  const e = fixture();
+  await setupNativeSessions({}, e, {...plan,integrations:['codex']});
+  const startup = e.writes.find(x => x.text.includes('Type=oneshot'));
+  assert.ok(startup, 'a reboot starts the authorized default daemon before discovery');
+  assert.match(startup.text, /participation start-codex/);
+  assert.match(startup.text, /RemainAfterExit=yes/);
+  assert.match(startup.text, /Environment="CODEX_HOME=\/home\/user\/.codex"/);
+  assert.match(startup.text, /Environment="OURS_CONFIG=\/private\/profile.json"/);
+  assert.doesNotMatch(startup.text, /Restart=|daemon restart|daemon update/);
+  const name = startup.path.split('/').at(-1);
+  const discovery = e.writes.find(x => x.path.endsWith('/'+NATIVE_CODEX_SERVICE));
+  assert.ok(discovery.text.includes('After='+name));
+  assert.ok(discovery.text.includes('Wants='+name));
+  const started = e.calls.findIndex(x => x.cmd === 'systemctl' && x.args.join(' ') === '--user start '+name);
+  const discover = e.calls.findIndex(x => x.cmd === 'systemctl' && x.args.join(' ') === '--user restart '+NATIVE_CODEX_SERVICE);
+  assert.ok(started >= 0 && discover > started);
+  assert.equal(e.calls.some(x => x.cmd === 'codex'), false, 'startup goes through the grant-checking Fleet command');
+});
+
+test('an intentional startup oneshot failure is reported once and does not start discovery', async () => {
+  const e = fixture((cmd,args) => cmd === 'systemctl' && args[1] === 'start');
+  await assert.rejects(setupNativeSessions({},e,{...plan,integrations:['codex']}), /sharing remains authorized/);
+  assert.equal(e.calls.filter(x => x.cmd === 'systemctl' && x.args[1] === 'start').length,1);
+  assert.equal(e.calls.some(x => x.cmd === 'systemctl' && x.args[1] === 'restart'),false);
+});
