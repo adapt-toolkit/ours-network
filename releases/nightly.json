@@ -28,8 +28,8 @@
       "integrity": "sha512-U0kYKJEnEYXjMqTfSR5iGZgtChtNCGaUqdMICynfaSFVSAQH8ltAylrMR8hzqMwmyEnecHgrol7+KPo0UH0Z9A=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.0-nightly.15",
-      "integrity": "sha512-aGDHsQnyrtum40z0ZPUSUA8QyiD8NBcj2UNX1ojuHY0X9oU2DOo4gegk5G9h+g3gVN/324fze8kI1v7fjx6WoQ=="
+      "version": "3.0.0-nightly.16",
+      "integrity": "sha512-HHAyQwDihoCou/hpEPslPzD54d3ruOfpR9PRKBz1a/IceoLSmDelv3sLF0c4Z8bmz6sa/vSs4Oj7qHFCr2FoUQ=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0-nightly.7",
