@@ -5,6 +5,7 @@ import { shellQuote } from './extras.mjs';
 import { prepareNativeMcp } from './native-mcp.mjs';
 
 export const NATIVE_CODEX_SERVICE = 'ours-fleet-native-codex.service';
+export const NATIVE_CODEX_STARTUP_SERVICE = 'ours-fleet-native-codex-start.service';
 const marker = '# Ours Fleet native terminal discovery';
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const unitQuote = value => '"' + String(value).replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%') + '"';
@@ -29,12 +30,17 @@ export function mergeNativeHooks(settings, addition) {
   return { ...settings, hooks };
 }
 
-export function nativeCodexUnit({ fleetEntry, profile, env = {} }) {
+export function nativeCodexUnit({ fleetEntry, profile, env = {}, kind = 'discovery' }) {
   const selected = { ...env, OURS_CONFIG: profile };
   if ([fleetEntry, ...Object.values(selected)].some(value => /[\r\n\0]/.test(String(value)))) throw new Error('Invalid newline in native discovery service configuration.');
-  return `${marker}\n# Profile: ${profile}\n[Unit]\nDescription=Ours Fleet terminal session discovery\n[Service]\nType=simple\n`
+  if (kind !== 'startup' && kind !== 'discovery') throw new Error('Invalid native Codex service kind.');
+  const startup = kind === 'startup';
+  const dependencies = startup ? `Before=${NATIVE_CODEX_SERVICE}\n` : `Wants=${NATIVE_CODEX_STARTUP_SERVICE}\nAfter=${NATIVE_CODEX_STARTUP_SERVICE}\n`;
+  const service = startup ? 'Type=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=35\n' : 'Type=simple\n';
+  return `${marker}\n# Profile: ${profile}\n[Unit]\nDescription=Ours Fleet Codex ${kind}\n${dependencies}[Service]\n${service}`
     + Object.entries(selected).map(([key, value]) => `Environment=${unitQuote(`${key}=${value}`)}\n`).join('')
-    + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation serve-codex\nRestart=on-failure\nRestartSec=5\n[Install]\nWantedBy=default.target\n`;
+    + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation ${startup ? 'start-codex' : 'serve-codex'}\n`
+    + (startup ? '' : 'Restart=on-failure\nRestartSec=5\n') + '[Install]\nWantedBy=default.target\n';
 }
 
 // Claude Code records a local marketplace by its directory and refuses to add the same name from
@@ -73,20 +79,19 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   const cli = (args, options = {}) => effects.run(fleetBin, args, { env, ...options });
   const codex = selected.includes('codex');
   const claude = selected.includes('claude-code');
-  let unitPath, unit;
+  const units = [];
   if (codex) {
     if (effects.platform.platform !== 'linux') throw new Error('Automatic Codex discovery service setup currently supports Linux. Run ours-fleet participation serve-codex manually on this platform.');
     await effects.run('systemctl', ['--user', 'show-environment']);
-    // Starting the selected App Server is an installation action, not a
-    // response to a failed health check. Execute once; surface any failure.
-    try { await effects.run('codex', ['app-server', 'daemon', 'start'], { timeout: 30_000 }); }
-    catch (error) { throw new Error(`Could not start the Codex App Server: ${installerFailure(error)}. Check codex app-server daemon start, then run the installer again.`); }
-    unitPath = join(effects.home, '.config/systemd/user', NATIVE_CODEX_SERVICE);
-    const previous = effects.readText(unitPath);
-    if (previous !== null && (!previous.startsWith(marker + '\n') || !previous.includes(`# Profile: ${configPath}\n`)))
-      throw new Error(`${unitPath} belongs to another configuration; it was retained. Configure its discovery service manually.`);
     const serviceEnv = Object.fromEntries(['PATH', 'CODEX_HOME', 'OURS_MCP_CONFIG'].filter(key => effects.env[key]).map(key => [key, effects.env[key]]));
-    unit = nativeCodexUnit({ fleetEntry, profile: configPath, env: serviceEnv });
+    // Both services use the same profile/home. Startup runs once per login, not as daemon crash supervision.
+    for (const [name, kind] of [[NATIVE_CODEX_STARTUP_SERVICE, 'startup'], [NATIVE_CODEX_SERVICE, 'discovery']]) {
+      const path = join(effects.home, '.config/systemd/user', name);
+      const previous = effects.readText(path);
+      if (previous !== null && (!previous.startsWith(marker + '\n') || !previous.includes(`# Profile: ${configPath}\n`)))
+        throw new Error(`${path} belongs to another configuration; it was retained. Configure its discovery service manually.`);
+      units.push({ path, text: nativeCodexUnit({ fleetEntry, profile: configPath, env: serviceEnv, kind }) });
+    }
   }
   let settingsPath, generatedHooks, contrib, marketplace;
   if (claude) {
@@ -120,14 +125,15 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   installMcp();
   if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Open Claude sessions join Ours within a few seconds and new ones join when they start; a session already running an earlier Ours plugin keeps it until that session restarts.'));
   if (codex) {
-    effects.writeJson(unitPath, unit);
+    for (const unit of units) effects.writeJson(unit.path, unit.text);
     await effects.run('systemctl', ['--user', 'daemon-reload']);
-    await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_SERVICE]);
+    await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_STARTUP_SERVICE, NATIVE_CODEX_SERVICE]);
+    await effects.run('systemctl', ['--user', 'start', NATIVE_CODEX_STARTUP_SERVICE]);
     await effects.run('systemctl', ['--user', 'restart', NATIVE_CODEX_SERVICE]);
-    effects.out(ok(`Codex ours-fleet MCP registered alongside ours. Discovery service enabled and restarts after a failure; inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}. Reload existing Codex sessions.`));
+    effects.out(ok(`Codex ours-fleet MCP registered alongside ours. The default App Server starts at login; discovery can recover a missing authorized default server with bounded retries. Inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}. Reload existing Codex sessions.`));
   }
   } catch (error) {
-    throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable. No automatic recovery was attempted.`);
+    throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable.`);
   }
   effects.out(info('Inspect terminal sessions with ours-fleet participation ls --json. Revoke sharing with ours-fleet participation disable.'));
   return { state: 'configured' };
