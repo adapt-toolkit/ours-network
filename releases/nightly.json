@@ -12,8 +12,8 @@
       "integrity": "sha512-vTiAwXSAEoEB4VpzzcxoLSA8q8BKEWc6KsSzGPeIFbWVXyUOguIV+15IsZxcZIKiNmIZ3mixBFhBpMFO49GhAA=="
     },
     "@ours.network/tg-connector": {
-      "version": "3.0.0-nightly.4",
-      "integrity": "sha512-2EzDSNvdtPFuwXph8muC7V1NDu5KRVrvFh5q7dxWNS8iznbnNeiFwQM+nEvNUa1Dgg2j9ClBXe2oyQf2Uonr7Q=="
+      "version": "3.0.0-nightly.5",
+      "integrity": "sha512-0k3zwLWyVIBUfG9ol1dQwuDxR+PAtazWq9PA3XhH2TSPl94M3WSrz1UDex7kGJEZQp8VNSyj8ajTlv27/MNm3g=="
     },
     "@ours.network/cowork": {
       "version": "3.0.0-nightly.20261212.717d139",
@@ -24,12 +24,12 @@
       "integrity": "sha512-+JcGMmznWmsQWgfN49uKvuH1/X1JaAPj7DthiAOtVpH19Kv+9RV46u9mg5rxFra+tbsqOV2Ln2vMRoQT6BUGEw=="
     },
     "@ours.network/notifications": {
-      "version": "2.0.0-nightly.2",
-      "integrity": "sha512-U0kYKJEnEYXjMqTfSR5iGZgtChtNCGaUqdMICynfaSFVSAQH8ltAylrMR8hzqMwmyEnecHgrol7+KPo0UH0Z9A=="
+      "version": "2.0.0-nightly.3",
+      "integrity": "sha512-5pWFwrPfqinia4MFf1dnSPGnSk8ca9TlmoLo+t5RmVZR2vUi/iyCnrsYNHYix0hKV6+Z+7aV9DwwpniMWNzVXg=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.0-nightly.16",
-      "integrity": "sha512-HHAyQwDihoCou/hpEPslPzD54d3ruOfpR9PRKBz1a/IceoLSmDelv3sLF0c4Z8bmz6sa/vSs4Oj7qHFCr2FoUQ=="
+      "version": "3.0.0-nightly.18",
+      "integrity": "sha512-wzTpayT5RBvZsUnUyBOGhTrKv/naZetY0UphW9NZSQKojhOwDEPwqS/CzeedemNtNM+cyMxx3NDzenzyVaaRlA=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0-nightly.7",
