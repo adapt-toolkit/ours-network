@@ -121,6 +121,11 @@ Client/all setup automatically connects terminal sessions when Claude Code and/o
 
 Setup uses the installed Fleet's participation commands and local native plugin. It merges participation hooks while retaining Ours identity hooks and other settings. Existing Claude sessions need a plugin reload. For Codex, setup starts its App Server once with `codex app-server daemon start`. A start failure is reported directly; setup does not retry. Linux setup installs the user service `ours-fleet-native-codex.service` with `Restart=on-failure`. While the Codex App Server is not running, the watcher waits for it; after a crash systemd restarts it. Inspect `journalctl --user -u ours-fleet-native-codex.service`. Automatic service setup for other platforms is not provided.
 
+For open Codex Desktop chats on Linux, enable read-only viewing on the same host with
+`ours-fleet participation enable --codex --codex-desktop --authorize-registration-and-wake`.
+Open chats appear under Sessions while Desktop holds their history open. Use Desktop to send
+messages and answer approvals. The integration does not start a second copy of the chat.
+
 Inspect sessions with `ours-fleet participation ls --json`. Revoke access with `ours-fleet participation disable`; stop discovery with `systemctl --user disable --now ours-fleet-native-codex.service`. Existing identity creation and retirement remain owned by the native Ours hooks.
 
 Native setup also registers the separate `ours-fleet` MCP server alongside the existing `ours` server for each selected Claude/Codex client. It pins the installed Node/Fleet command and passes the same workspace profile, including non-default `CLAUDE_CONFIG_DIR` and `CODEX_HOME` locations. Restart or reload existing client sessions to load the new tools. Fleet statuses remain user-requested; registration does not grant a managed agent's identity.
