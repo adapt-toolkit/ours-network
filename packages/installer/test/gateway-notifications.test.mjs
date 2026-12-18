@@ -92,3 +92,10 @@ test('client import publishes the bound producer credential beside the profile c
   assert.equal(statSync(published).mode & 0o777, 0o600);
   assert.equal(JSON.parse(readFileSync(join(home, '.ours-client', 'profile.json'), 'utf8')).credentialPath, join(home, '.ours-client', 'credential'));
 });
+
+test('Messenger can send external statuses to the internal Telegram connector without publishing its port', () => {
+  const overlay = gatewayCompose(without);
+  assert.match(overlay, /telegram:\n    ports: !reset \[\]\n    environment:\n      OURS_TG_CONTROL_HOST: "0.0.0.0"/);
+  const messenger = overlay.split('\n  messenger:\n')[1].split('\n  gateway:\n')[0];
+  assert.ok(messenger.includes('OURS_TG_CONTROL_URL: "http://telegram:3051"'));
+});
