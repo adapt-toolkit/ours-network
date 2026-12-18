@@ -51,6 +51,7 @@ export function gatewayCompose(record) {
     environment:
       OURS_MESSENGER_PUBLIC_ORIGIN: ${JSON.stringify(origin)}
       OURS_MESSENGER_BASE_PATH: ${JSON.stringify(prefix + "/messenger/")}
+      OURS_TG_CONTROL_URL: "http://telegram:3051"
   gateway:
     image: "${GATEWAY_IMAGE}"
     entrypoint: ["/bin/sh", "-ec", ${composeString(GATEWAY_ENTRYPOINT)}]
