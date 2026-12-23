@@ -24,12 +24,12 @@
       "integrity": "sha512-Z7SCCeDUY4vIn/2ln9b7+jRO9OubyDHWxS/ZhKbInxv0fOg8apHNYxCuqsMzSSSVA1aTqBYULu1a4fBtVnZAbw=="
     },
     "@ours.network/notifications": {
-      "version": "2.0.0-nightly.3",
-      "integrity": "sha512-5pWFwrPfqinia4MFf1dnSPGnSk8ca9TlmoLo+t5RmVZR2vUi/iyCnrsYNHYix0hKV6+Z+7aV9DwwpniMWNzVXg=="
+      "version": "2.0.0-nightly.4",
+      "integrity": "sha512-qdv4W7aw/ATia/7L++5aKxloINuqYSi6gqs5s2ayf5sM9e0pCegpLX2CHzO/q/eapPNsmF0ZaT/CbOShOS0pGw=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.0-nightly.30",
-      "integrity": "sha512-8nuK6hZJ4/X8sw+n2acoww5b/HJMTEQK7iY5eCVHx50+mqQWwexLA+B+xv0eoEJuhZwC9qGC6QaZOYXgYAkuPQ=="
+      "version": "3.0.0-nightly.31",
+      "integrity": "sha512-5AuZjqtj9Tklq3KT538WCxzNcId6/6eknnzHQyzC9mF0g6RDtY0fjym/Quwj5g2MzQaa9tRTXg4SS/fy0vvi4Q=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0-nightly.7",
