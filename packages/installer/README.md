@@ -977,10 +977,8 @@ for legacy v1 payloads with long-lived credentials.
 
 The nightly installer release manifest selects published Fleet `3.0.0-nightly.41`
 and its actual registry integrity through the normal release manifest/source-policy
-generators. This release includes v2 argument and private-input support. The former
-nightly.41 selection predates this capability. Merge and publish the repinned
-installer before deploying the App; the pin change alone is not an installer
-publication. Existing v1 private-file enrollment remains compatible. The legacy
+generators. This release includes v2 argument and private-input support.
+Existing v1 private-file enrollment remains compatible. The legacy
 App wrapper refuses an older Fleet before reading or redeeming its grant.
 
 The nightly MCP suite discovers all identities on the selected daemon, including
