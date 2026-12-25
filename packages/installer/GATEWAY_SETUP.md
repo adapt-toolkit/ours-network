@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.38`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.39`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.7`, Messenger `3.0.0-nightly.7`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261225.10b2033`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -63,6 +63,28 @@ ours-fleet assistant-chat status
 The optional restart affects Assistant alone and requests context resumption. Wait for
 readiness and reload the App. Confirm a message and reply in the conversation.
 The setting persists across updates. System push is disabled in `/nightly/`.
+
+## Resuming a managed Codex conversation after a provider change
+
+Fleet checks the saved provider before resuming a managed Codex conversation
+through ACP or a direct app-server connection. If the providers differ, Fleet
+stops before sending a model request. The saved conversation ID stays in place.
+
+If you see “This chat uses a different provider”, choose one of these actions.
+
+- To keep the model context, restore the original provider and run
+  `ours-fleet restart Assistant`.
+- To use the new provider, save any context you still need and run
+  `ours-fleet force-restart Assistant`. **This clears the model context.**
+
+**Always include the agent name.** Replace `Assistant` with the affected
+agent's exact name. Omitting the name targets every agent.
+
+These checks were tested on Linux with Codex 0.166.0 and 0.177.4.
+For a Windows proxy with startup arguments, use the path to the Codex
+`.exe` instead of `codex.cmd`. Windows and macOS were not tested.
+Conversations opened manually in the regular Codex client follow Codex's
+own resume rules and were outside this test.
 
 ## Changing the Assistant model
 
