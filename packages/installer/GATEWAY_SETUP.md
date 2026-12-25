@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.37`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.38`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.7`, Messenger `3.0.0-nightly.7`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261225.10b2033`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -31,7 +31,10 @@ First-time setup through this Fleet CLI or a matching nightly App enables
 personal chat before Assistant starts. The App must request personal chat
 during setup. Older Apps leave the mode unchanged. The setting affects new
 profiles only. Existing profiles, paused delivery and environment overrides
-keep their previous behaviour.
+keep their previous behaviour. This release writes the selected chat mode
+before publishing the first configuration. If setup was interrupted on an
+older release, check the selected mode as described below. An update does
+not infer a different choice for an existing profile.
 
 ## Personal Assistant on an existing nightly workspace
 
@@ -46,8 +49,10 @@ manager interrupts all its agents. Wait for them to resume.
 
 Run `ours-fleet --version` and `ours-fleet service check`. Confirm the Fleet version
 above and resolve any stale or unconfirmed service before continuing. Use the same
-Fleet home as the services. In the absence of an environment override, enable
-personal chat with these commands.
+Fleet home as the services. Run `ours-fleet assistant-chat status` first.
+If the mode is already `on`, skip the next three commands. Keep an existing
+pause or legacy choice unless the owner chooses to switch. Without an
+environment override, use these commands to enable personal chat.
 
 ```sh
 ours-fleet assistant-chat on
@@ -55,9 +60,22 @@ ours-fleet restart Assistant
 ours-fleet assistant-chat status
 ```
 
-The second restart affects Assistant alone and resumes its context. Wait for
+The optional restart affects Assistant alone and requests context resumption. Wait for
 readiness and reload the App. Confirm a message and reply in the conversation.
 The setting persists across updates. System push is disabled in `/nightly/`.
+
+## Changing the Assistant model
+
+In the personal conversation, open **Session settings**. Compare **Running now**
+with **After restart**. Choose an available harness, model and effort for
+Assistant. **Save** records the next start without changing the current
+session or shared Brains. To apply it now, finish any active work first and
+confirm **Restart Assistant**. Switching harness starts a new model context.
+Personal messages remain available. A restart can interrupt an active turn.
+If the dialog was closed during restart, reopen it to check the same operation
+before requesting another restart.
+
+## Pausing delivery
 
 To pause delivery, run `ours-fleet assistant-chat pause`. In-flight work may
 finish. Personal history remains readable after activation. To resume, repeat
