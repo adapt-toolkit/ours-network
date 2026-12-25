@@ -204,6 +204,25 @@ credential and configures the selected Codex, Claude Code and Fleet integrations
 Updates retain identity keys. An update's storage compatibility must be reviewed
 before supplying `--compatible`.
 
+**Launching teams after an update**
+
+Existing installations keep their chat setting. Assistant needs personal chat to
+launch a team from either the App or a verified private Telegram message. The
+agent CLI cannot start a team in its place. Check `ours-fleet assistant-chat status`.
+If the setting is already `on`, skip activation. If the source is the environment,
+remove the `OURS_FLEET_ASSISTANT_CHAT` override before changing the saved setting.
+
+To opt in, the Owner runs `ours-fleet assistant-chat on`. When current work
+finishes, run `ours-fleet restart Assistant` and reload the App. Keep the name
+`Assistant` in the command so only that agent restarts. Confirm the required roles
+under **Settings → Brains → Assistant team permissions**, then send a new request
+in the original chat. Enabling personal chat alone grants no team permissions.
+
+An update preserves a customized Coordinator. Merge the packaged instructions for
+acknowledging requests, reporting progress and using `fleet_assistant_task` into
+your copy of `roles/Coordinator.yaml` before using automatic launch. If you prefer
+to keep personal chat off, you can still start a mission manually in the App.
+
 An update with the Assistant-capable Fleet release renames an existing default
 `FleetCoordinator` to `Assistant`. The identity keeps its principal, history and
 files and takes the address `Assistant@<same principal CID>`. The installer stops

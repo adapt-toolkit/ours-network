@@ -17,10 +17,11 @@ const PLAN = { init: ['ours-fleet'], configPath: CONFIG };
 const managedReport = JSON.stringify({ version: 1, configuration: CONFIG, roles: [], removed: [], disclosure: [], enabled: [] });
 
 /** Fleet's own text report for a plan (dry) or an applied migration (write). */
-const report = ({ write = false, removals = [], replacements = [], additions = [], preserved = [] } = {}) => [
+const report = ({ write = false, removals = [], replacements = [], additions = [], preserved = [], notices = [] } = {}) => [
   write ? 'Applied packaged role-default migration.' : 'Dry run only; no files were changed.',
   ...removals.map(path => `Remove ${path}`), ...replacements.map(path => `Replace ${path}`),
   ...additions.map(path => `Add ${path}`), ...preserved.map(path => `Preserve customized ${path}`),
+  ...notices,
   `Staging path: ${HOME}/.fleet.role-defaults-stage-1`, `Recovery backup: ${HOME}/.fleet.role-defaults-backup-1`,
   ...(write ? [] : ['Re-run with --write to adopt only these exact recognized defaults.']), ''].join('\n');
 
@@ -121,3 +122,21 @@ test('a dry run or a missing configuration migrates nothing', async () => {
   await runFleetPhase({ ...ARGS, disableFleetAgentsSetup: true }, fresh, { target: TARGET, isDefaultStateDir: false });
   assert.deepEqual(fresh.recorder.ran, []);
 });
+
+for (const replacements of [[], ['Developer.yaml']]) {
+  test('shows team upgrade actions once without changing the owner preference, replacements=' + replacements.length, async () => {
+    const role = join(ROOT, 'roles/Coordinator.yaml');
+    const e = fleet({ plan: { replacements, preserved: [role], notices: [
+      'Customized Coordinator kept at ' + role + '. Review Assistant team instructions before relying on automatic launch.',
+      'Assistant team launch requires personal chat (default).',
+    ] } });
+    await runFleetRoleDefaultMigration(ARGS, e, PLAN, TARGET);
+    const out = said(e);
+    assert.match(out, /customized Coordinator.*manually/i);
+    assert.doesNotMatch(out, /Fleet role defaults are current/);
+    assert.match(out, /Telegram/);
+    assert.equal(out.split('ours-fleet assistant-chat on').length, 2);
+    assert.equal(out.split('ours-fleet restart Assistant').length, 2);
+    assert.ok(e.recorder.ran.every(call => call[1] === 'migrate-role-defaults'));
+  });
+}

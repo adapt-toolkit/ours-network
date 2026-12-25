@@ -1046,6 +1046,9 @@ export async function runFleetRoleDefaultMigration(args, effects, plan, target) 
     if (lines[0] !== (write ? 'Applied packaged role-default migration.' : 'Dry run only; no files were changed.')) throw new Error('unrecognised report');
     const listed = prefix => lines.filter(line => line.startsWith(prefix)).map(line => line.slice(prefix.length));
     return { removals: listed('Remove '), replacements: listed('Replace '), additions: listed('Add '),
+      coordinatorConflict: lines.some(line => line.startsWith('Customized Coordinator kept at ')),
+      needsPersonalChat: lines.some(line => line.startsWith('Assistant team launch requires personal chat (')),
+      chatOverride: lines.some(line => line.startsWith('Assistant team launch requires personal chat (') && line.includes('OURS_FLEET_ASSISTANT_CHAT')),
       preserved: listed('Preserve customized '), backup: listed('Recovery backup: ')[0] ?? null };
   };
   let dry;
@@ -1053,11 +1056,25 @@ export async function runFleetRoleDefaultMigration(args, effects, plan, target) 
     effects.out(warn(`Fleet role defaults were not checked (${installerFailure(error)}); existing role files are unchanged. Review with: ${shown}`));
     return { state: 'failed' };
   }
+  // Read only recognized markers. Never relay arbitrary CLI output as upgrade instructions.
+  const showTeamActions = report => {
+    if (report.coordinatorConflict) {
+      effects.out(warn('Kept your customized Coordinator unchanged. Merge the packaged Assistant team instructions into roles/Coordinator.yaml manually before relying on automatic launch.'));
+    }
+    if (report.needsPersonalChat) {
+      const override = report.chatOverride ? ' Remove the OURS_FLEET_ASSISTANT_CHAT override first.' : '';
+      effects.out(warn('Assistant needs personal chat to launch teams from the App or Telegram. Your chat setting is unchanged.' + override
+        + ' To enable this, run ours-fleet assistant-chat on. When current work finishes, run ours-fleet restart Assistant and reload the App.'));
+    }
+  };
   if (!dry.removals.length && !dry.replacements.length && !dry.additions.length) {
+    showTeamActions(dry);
+    if (dry.coordinatorConflict) return { state: 'attention', plan: dry };
     effects.out(ok(`Fleet role defaults are current${dry.preserved.length ? `; ${dry.preserved.length} customized file(s) left unchanged` : ''}.`));
     return { state: 'current', preserved: dry.preserved };
   }
   if (dry.removals.length) {
+    showTeamActions(dry);
     effects.out(warn('Newer Fleet role defaults are available, but adopting them removes files, so nothing was changed:'));
     for (const path of dry.removals) effects.out(info(`  remove ${path}`));
     effects.out(info(`Review the plan with: ${shown}  — then apply it with --write.`));
@@ -1068,6 +1085,7 @@ export async function runFleetRoleDefaultMigration(args, effects, plan, target) 
     effects.out(warn(`Fleet role-default migration failed (${installerFailure(error)}). Inspect any staging or recovery path named in that error before retrying: ${shown}`));
     return { state: 'failed' };
   }
+  showTeamActions(applied);
   for (const path of applied.replacements) effects.out(ok(`Updated unmodified Fleet default ${path}.`));
   for (const path of applied.additions) effects.out(ok(`Added Fleet default ${path}.`));
   for (const path of applied.preserved) effects.out(info(`Kept customized ${path} unchanged.`));
