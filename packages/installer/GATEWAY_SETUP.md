@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.40`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.41`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.8`, Messenger `3.0.0-nightly.7`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261225.10b2033`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -63,6 +63,21 @@ ours-fleet assistant-chat status
 The optional restart affects Assistant alone and requests context resumption. Wait for
 readiness and reload the App. Confirm a message and reply in the conversation.
 The setting persists across updates. System push is disabled in `/nightly/`.
+
+## Personal conversations with persistent agents
+
+Update Ours App and reload open tabs on each device before switching modes.
+An older tab can retain previously displayed work logs. New managed persistent
+agents start with personal conversations. For an existing named agent, open
+its profile, select **Enable personal chat** and confirm. Wait for its current
+work to finish, then restart that agent by name. Assistant has its own controls
+described above. A worker still on Fleet nightly.40 can create cards that appear
+as already read during a rolling upgrade.
+
+To suspend personal delivery, choose **Pause** in the agent profile. **Show
+work log** exposes internal prompts and tool activity after confirmation.
+Keep the updated Fleet server in place. Earlier servers do not enforce work
+log restrictions for named personal conversations.
 
 ## Resuming a managed Codex conversation after a provider change
 
