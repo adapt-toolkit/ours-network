@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.41`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.42`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.8`, Messenger `3.0.0-nightly.7`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261225.10b2033`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -78,6 +78,18 @@ To suspend personal delivery, choose **Pause** in the agent profile. **Show
 work log** exposes internal prompts and tool activity after confirmation.
 Keep the updated Fleet server in place. Earlier servers do not enforce work
 log restrictions for named personal conversations.
+
+## Channels in Ours App
+
+Refresh the App on each device. The owner can send from **You** only when
+connected to the contact. Managed agent histories are read-only and omit
+files. **Discuss** opens a private message to that agent. The owner chooses
+whether to include the reference and must explicitly send the message.
+
+A worker on older Fleet may not list contacts until its next planned restart.
+Let its active work finish. Before rolling back to Fleet nightly.41, wait for
+pending discussions to finish. Older workers do not process those references.
+Do not downgrade to nightly.40 after enabling personal chats for named agents.
 
 ## Resuming a managed Codex conversation after a provider change
 
