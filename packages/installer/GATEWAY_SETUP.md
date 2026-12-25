@@ -11,9 +11,9 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.34`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.36`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.7`, Messenger `3.0.0-nightly.7`, Notifications
-`2.0.0-nightly.4`, and Cowork `3.0.0-nightly.20261212.717d139`. Exact archive checksums are retained in
+`2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261212.717d139`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
 
 The coordinated installer release must include these pins before using the
@@ -24,6 +24,42 @@ These checks do not deploy or certify an existing server installation.
 The daemon includes ADAPT SDK/native `0.12.1` and the shutdown socket-reset
 correction from [SDK PR70](https://github.com/adapt-toolkit/ours-sdk/pull/70).
 Client profile commands do not control server processes.
+
+## Personal Assistant on an existing nightly workspace
+
+Use a matching nightly App and a full installation with the Fleet integration.
+Wait for active work to finish and run `ours-install update --nightly` as the
+installing user in a separate terminal outside Fleet. Select **Update Ours**
+for the existing workspace and keep the recovery backup. Check that the release
+and installation match before proceeding. A server update can interrupt client
+connections. On Linux the installer refreshes existing Fleet service definitions
+and restarts active services still running the replaced release. Restarting the
+manager interrupts all its agents. Wait for them to resume.
+
+Run `ours-fleet --version` and `ours-fleet service check`. Confirm the Fleet version
+above and resolve any stale or unconfirmed service before continuing. Use the same
+Fleet home as the services. In the absence of an environment override, enable
+personal chat with these commands.
+
+```sh
+ours-fleet assistant-chat on
+ours-fleet restart Assistant
+ours-fleet assistant-chat status
+```
+
+The second restart affects Assistant alone and resumes its context. Wait for
+readiness and reload the App. Confirm a message and reply in the conversation.
+The setting persists across updates. System push is disabled in `/nightly/`.
+
+To pause delivery, run `ours-fleet assistant-chat pause`. In-flight work may
+finish. Personal history remains readable after activation. To resume, repeat
+the commands above. Keep the local Fleet state, including the identity marker
+and chat database. The server recovery backup covers server data separately.
+
+**Privacy warning.** Only if you accept exposing internal session activity,
+run `ours-fleet assistant-chat legacy --confirm-private-transcript`, restart
+Assistant and reload the App. This changes the conversation view and preserves
+the personal history.
 
 ## Fresh full-stack setup on localhost:4050
 

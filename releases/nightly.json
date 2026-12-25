@@ -24,12 +24,12 @@
       "integrity": "sha512-eu/YMllP0xmR4pNq/CUkK4tHcX2H96M8JLT9IfpJVm64rOF+IPoeZ9ujS0Qdyw2IKHTnaauVslBQLUPZPU0L3Q=="
     },
     "@ours.network/notifications": {
-      "version": "2.0.0-nightly.4",
-      "integrity": "sha512-qdv4W7aw/ATia/7L++5aKxloINuqYSi6gqs5s2ayf5sM9e0pCegpLX2CHzO/q/eapPNsmF0ZaT/CbOShOS0pGw=="
+      "version": "2.0.0-nightly.5",
+      "integrity": "sha512-nL7nPBFzK6pFsuACP1GCPG6klIPHp/1dGJdCSi+BZJMIx5SebKzp6g+cD1ZGdBiAlEi8OwALGopkWrSfT90Wkg=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.0-nightly.34",
-      "integrity": "sha512-OWx0pZP+GnoWsJOQFi2FyJjAFn7mipOtUR25Ao6VafnxAcA1u42GbAILf0updFD11c5qXfit/gJD4B+VQwMHIw=="
+      "version": "3.0.0-nightly.36",
+      "integrity": "sha512-fNDhyOfavU0Qcld59R50SIig3Mt3w+zqBTcLABThFj9RGg02GEMnKngQGD8lbHV4rIW3nwon8hDCfCbFrabqpw=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0-nightly.7",

@@ -241,7 +241,7 @@ profile resolver. `releases/nightly.json` binds both selections to verified
 SHA512 integrities. Fleet and the MCP harness packages are selected on the
 same SDK/CLI graph; installer publication and rollout are separate steps, see
 [GATEWAY_SETUP.md](GATEWAY_SETUP.md). Mixed or unselected nested ours
-versions remain rejected within each selected graph. The same nightly set selects Cowork `3.0.0-nightly.20261212.717d139`, Telegram `3.0.0-nightly.4`, Messenger `3.0.0-nightly.3`, Notifications `2.0.0-nightly.3`, and the MCP/Codex/Claude Code suite `3.0.0-nightly.7`. An explicit `--sources`
+versions remain rejected within each selected graph. See [the nightly release selection](GATEWAY_SETUP.md#release-availability) for the other component versions and [personal Assistant setup](GATEWAY_SETUP.md#personal-assistant-on-an-existing-nightly-workspace) for the update and activation commands. An explicit `--sources`
 override remains available for development.
 
 ## Old installation layouts
