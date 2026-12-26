@@ -214,9 +214,13 @@ remove the `OURS_FLEET_ASSISTANT_CHAT` override before changing the saved settin
 
 To opt in, the Owner runs `ours-fleet assistant-chat on`. When current work
 finishes, run `ours-fleet restart Assistant` and reload the App. Keep the name
-`Assistant` in the command so only that agent restarts. Confirm the required roles
-under **Settings → Brains → Assistant team permissions**, then send a new request
-in the original chat. Enabling personal chat alone grants no team permissions.
+`Assistant` in the command so only that agent restarts.
+
+Update Fleet before switching to the matching nightly App. Agree on team models
+and effort with Assistant in the original conversation. There is no separate
+team permissions screen. Existing selections still require a matching account,
+available model and sufficient quota. If a selection is unavailable, resolve the
+issue or agree on another option before continuing the same task.
 
 An update preserves a customized Coordinator. Merge the packaged instructions for
 acknowledging requests, reporting progress and using `fleet_assistant_task` into
@@ -958,7 +962,7 @@ Existing installation records keep their ports and identities. A listener acquir
 by another process after preflight still causes startup to fail safely; no foreign
 process is stopped and no retained installation is silently moved.
 
-Workspace setup pins Fleet `3.0.0-nightly.42` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+Workspace setup pins Fleet `3.0.0-nightly.43` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
 
 ### App tunnel setup prerelease sequencing
 
@@ -975,7 +979,7 @@ connection code automatically; the App checks readiness and opens the code field
 Private `--file`/`--stdin` transports remain optional and are the only transports
 for legacy v1 payloads with long-lived credentials.
 
-The nightly installer release manifest selects published Fleet `3.0.0-nightly.42`
+The nightly installer release manifest selects published Fleet `3.0.0-nightly.43`
 and its actual registry integrity through the normal release manifest/source-policy
 generators. This release includes v2 argument and private-input support.
 Existing v1 private-file enrollment remains compatible. The legacy

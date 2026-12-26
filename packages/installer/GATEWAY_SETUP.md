@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.42`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
+Fleet `3.0.0-nightly.43`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
 Telegram `3.0.0-nightly.8`, Messenger `3.0.0-nightly.7`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261225.10b2033`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -116,13 +116,23 @@ own resume rules and were outside this test.
 ## Changing the Assistant model
 
 In the personal conversation, open **Session settings**. Compare **Running now**
-with **After restart**. Choose an available harness, model and effort for
-Assistant. **Save** records the next start without changing the current
-session or shared Brains. To apply it now, finish any active work first and
-confirm **Restart Assistant**. Switching harness starts a new model context.
+with **After restart**. Choose an available model or effort. **Save** records
+the next start without changing the current session or shared Brains. Save or
+cancel the pending selection before restarting or choosing **Change harness**.
+To apply the saved settings, finish any active work first and confirm
+**Restart Assistant**. Switching harness starts a new model context.
 Personal messages remain available. A restart can interrupt an active turn.
 If the dialog was closed during restart, reopen it to check the same operation
 before requesting another restart.
+
+## Choosing team models
+
+Update Fleet first, then open the matching nightly App. Agree on models and
+effort with Assistant in the original conversation. If a choice is missing,
+Assistant proposes an option from the active subscriptions. Changing the
+provider or increasing the cost requires agreement. The current account,
+quota and model availability are checked again at launch. A returning member
+keeps the model recorded for that task even if its template has changed.
 
 ## Pausing delivery
 
