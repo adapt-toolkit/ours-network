@@ -12,7 +12,7 @@ import { PRODUCTS } from './product.mjs';
 
 import { join, resolve, basename, dirname } from 'node:path';
 import { valid, validRange, satisfies } from 'semver';
-import { releaseBinding } from '../assets/scripts/maintenance/release-graph.mjs';
+import { fleetPluginNames, releaseBinding } from '../assets/scripts/maintenance/release-graph.mjs';
 
 export const CLI_UNIT_MARKER = '# Managed by @ours.network/cli';
 export const SYSTEMD_USER_DIR = ['.config', 'systemd', 'user'];
@@ -305,9 +305,14 @@ export function maintenanceServices(record, domain) {
   return record.services.filter(service => selected.has(service));
 }
 
+export function clientSourceNames(manifest, clients) {
+  const names = clients.map(name => `@ours.network/${name}`);
+  return clients.includes('fleet') ? [...names, ...fleetPluginNames(manifest?.release)] : names;
+}
+
 /** Validate exact supplied selections, without rewriting the source authority. */
 export function selectSourcePackages(manifest, role, clients = []) {
-  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clients.map(n => `@ours.network/${n}`);
+  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clientSourceNames(manifest, clients);
   const result = {};
   for (const name of names) {
     const selected = manifest?.packages?.[name];
@@ -325,7 +330,7 @@ export function selectSourcePackages(manifest, role, clients = []) {
 /** Resolve a packaged compatibility policy into a role-filtered exact selection. */
 export async function resolveSourcePolicy(manifest, role, clients = [], resolveNpm) {
   const release = releaseBinding(manifest);
-  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clients.map(name => `@ours.network/${name}`);
+  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clientSourceNames(manifest, clients);
   const packages = {};
   const sourceNames = new Set();
   for (const name of names) {

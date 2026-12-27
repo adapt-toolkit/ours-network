@@ -17,6 +17,18 @@ function file(path) {
 }
 const json = path => JSON.parse(file(path));
 
+// Older releases did not distribute the Fleet plugins. Once selected they are
+// part of the same acquisition as Fleet, independent of the MCP integrations.
+export function fleetPluginNames(release) {
+  const plugins = ['@ours.network/fleet-codex', '@ours.network/fleet-claude-code'];
+  const packages = release?.packages;
+  if (!plugins.some(name => Object.hasOwn(packages ?? {}, name))) return [];
+  const version = packages['@ours.network/fleet']?.version;
+  if (!version || plugins.some(name => packages[name]?.version !== version))
+    fail('Fleet plugins must both match the Fleet version');
+  return plugins;
+}
+
 export function releaseBinding(policy) {
   // Only an absent binding denotes explicit development/retained legacy inputs.
   if (!Object.hasOwn(policy ?? {}, 'release')) return null;
@@ -25,7 +37,7 @@ export function releaseBinding(policy) {
   const pattern = release.channel === 'nightly' ? nightly : stable;
   if (typeof release.installerVersion !== 'string' || !pattern.test(release.installerVersion)) fail('invalid installer version/channel');
   if (release.scope !== undefined && release.scope !== 'host-cli') fail('invalid release scope');
-  const required = release.scope === 'host-cli' ? ['@ours.network/cli', '@ours.network/sdk'] : [...names, ...['@ours.network/daemon', '@ours.network/notifications'].filter(name => release.packages?.[name])];
+  const required = release.scope === 'host-cli' ? ['@ours.network/cli', '@ours.network/sdk'] : [...names, ...fleetPluginNames(release), ...['@ours.network/daemon', '@ours.network/notifications'].filter(name => release.packages?.[name])];
   if (!release.packages || JSON.stringify(Object.keys(release.packages).sort()) !== JSON.stringify([...required].sort())) fail('release must select exactly the required ours packages');
   if (release.scope === 'host-cli' && Object.hasOwn(release, 'hostCli')) fail('nested host CLI selection');
   for (const [name, entry] of Object.entries(release.packages)) {

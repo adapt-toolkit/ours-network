@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { fleetPluginNames } from '../packages/installer/assets/scripts/maintenance/release-graph.mjs';
 import { validateRelease } from './release-manifest.mjs';
 import { assertArchiveCapabilities } from './release-capabilities.mjs';
 
@@ -42,7 +43,7 @@ const dir = mkdtempSync(join(tmpdir(), 'ours-release-select-'));
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('OURS_') && !key.toLowerCase().startsWith('npm_config_')));
 Object.assign(env, { HOME: dir, NPM_CONFIG_USERCONFIG: join(dir, '.npmrc'), NPM_CONFIG_CACHE: join(dir, 'cache') });
 const npm = args => execFileSync('npm', [...args, '--registry=https://registry.npmjs.org'], { cwd: dir, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 8 * 1024 * 1024 });
-try {
+function verifyPackage(name) {
   const published = JSON.parse(npm(['view', `${name}@${version}`, 'dist.integrity', '--json']) || 'null');
   if (typeof published !== 'string' || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(published))
     throw new Error(`${name}@${version} is not published with a SHA-512 integrity; publish it first`);
@@ -53,10 +54,15 @@ try {
   // A newly selected release must carry everything this installer offers: selecting is how a step gets delivered.
   assertArchiveCapabilities(name, version, join(dir, packed.filename), { strict: true });
 
+  return { version, integrity: published };
+}
+
+try {
   const previous = manifest.packages[name].version;
   const next = structuredClone(manifest);
-  next.packages[name] = { version, integrity: published };
-  if (next.hostCli && Object.hasOwn(next.hostCli, name)) next.hostCli[name] = { version, integrity: published };
+  const names = name === '@ours.network/fleet' ? [name, ...fleetPluginNames(manifest)] : [name];
+  for (const component of names) next.packages[component] = verifyPackage(component);
+  if (next.hostCli && Object.hasOwn(next.hostCli, name)) next.hostCli[name] = next.packages[name];
   validateRelease(next, installerVersion);
   writeFileSync(manifestUrl, `${JSON.stringify(next, null, 2)}\n`);
   // The embedded policy follows the checked-out installer's channel; the publication build regenerates it.
@@ -70,6 +76,6 @@ try {
   const title = label[0].toUpperCase() + label.slice(1);
   const updated = readme.replaceAll(`${title} \`${previous}\``, `${title} \`${version}\``);
   if (updated !== readme) writeFileSync(readmeUrl, updated);
-  console.log(`Selected ${name}@${version} (${published}) in releases/${channel}.json and the embedded source policy; was ${previous}.`);
+  console.log(`Selected ${name}@${version} (${next.packages[name].integrity}) in releases/${channel}.json and the embedded source policy; was ${previous}.`);
   console.log('Next: node scripts/verify-release.mjs --installed && npm run test:release && npm test');
 } finally { rmSync(dir, { recursive: true, force: true }); }

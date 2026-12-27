@@ -13,6 +13,8 @@ function fixture(mode) {
   const dir = mkdtempSync(join(tmpdir(), 'release-select-fixture-'));
   for (const p of ['scripts', 'releases', 'packages/installer/assets', 'bin', 'archive/package/dist']) mkdirSync(join(dir, p), { recursive: true });
   for (const file of ['release-manifest.mjs', 'release-capabilities.mjs', 'select-release-package.mjs']) cpSync(new URL(file, import.meta.url), join(dir, 'scripts', file));
+  const graph = 'packages/installer/assets/scripts/maintenance/release-graph.mjs';
+  cpSync(new URL('../' + graph, import.meta.url), join(dir, graph));
   const lacking = { 'effort-bug': 'managed-cli.codex-reasoning-effort-v1', 'no-optional-profile': 'workspace.enroll.optional-profile-v1', 'human-root-fleet': 'principal-identities-v1', 'pre-account-path-fleet': 'account-base-path-v1', 'pre-assistant-fleet': 'assistant-migration-v1' }[mode];
   const required = requiredArchiveCapabilities(fleet, '1.2.0-nightly.45');
   const capabilities = lacking ? [...required.filter(token => token !== lacking), ...DEGRADING_CAPABILITIES[fleet]] : mode === 'old-fleet' ? required : [...required, ...DEGRADING_CAPABILITIES[fleet]];
@@ -112,5 +114,19 @@ for (const [mode, args, message] of [
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, message);
     assert.deepEqual([f.read('releases/nightly.json'), f.read('packages/installer/assets/sources.json'), f.read('packages/installer/README.md')], before);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('updating pinned Fleet selects its two plugin archives together', () => {
+  const f = fixture('valid');
+  try {
+    const plugins = [fleet + '-codex', fleet + '-claude-code'];
+    for (const name of plugins) f.manifest.packages[name] = f.manifest.packages[fleet];
+    writeFileSync(join(f.dir, 'releases/nightly.json'), JSON.stringify(f.manifest));
+    const version = '3.0.0-nightly.55';
+    const result = f.run(fleet, version);
+    assert.equal(result.status, 0, result.stderr);
+    const { packages } = JSON.parse(f.read('releases/nightly.json'));
+    for (const name of [fleet, ...plugins]) assert.deepEqual(packages[name], {version, integrity: f.published});
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });

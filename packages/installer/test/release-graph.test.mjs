@@ -196,3 +196,26 @@ test('consistent stable local archives resolve without ours dependency overrides
   const entries = JSON.parse(readFileSync(join(root, 'package-lock.json'))).packages;
   assert.deepEqual(Object.entries(entries).filter(([path]) => path.endsWith('node_modules/@ours.network/sdk')).map(([, p]) => p.version), ['6.2.1']);
 });
+
+test('a Fleet acquisition selects both pinned plugins, while CLI-only and retained releases stay unchanged', async () => {
+  const p = policy();
+  const fleet = '@ours.network/fleet';
+  const plugins = [fleet + '-codex', fleet + '-claude-code'];
+  const selected = { type: 'npm', version: p.release.packages[fleet].version };
+  p.packages[fleet] = selected;
+  const clients = ['sdk', 'cli', 'fleet'];
+  assert.deepEqual(Object.keys((await resolveSourcePolicy(p, 'client', clients)).packages), [sdk, cli, fleet]);
+  for (const name of plugins) {
+    p.release.packages[name] = { ...p.release.packages[fleet] };
+    p.packages[name] = selected;
+  }
+  const exact = await resolveSourcePolicy(p, 'client', clients);
+  assert.deepEqual(Object.keys(exact.packages), [sdk, cli, fleet, ...plugins]);
+  assert.deepEqual(Object.keys((await resolveSourcePolicy(p, 'client', ['sdk','cli'])).packages), [sdk, cli]);
+  delete p.packages[plugins[0]];
+  await assert.rejects(resolveSourcePolicy(p, 'client', clients), /fleet-codex/);
+  p.release.packages[plugins[0]].version = '9.9.9-nightly.2';
+  assert.throws(() => releaseBinding(p), /Fleet plugins/);
+  delete p.release.packages[plugins[0]];
+  assert.throws(() => releaseBinding(p), /Fleet plugins/);
+});
