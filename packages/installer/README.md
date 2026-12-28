@@ -199,7 +199,10 @@ its JSON settings file. A fresh Fleet setup stays stopped until you review and a
 The server installs the daemon/SDK/CLI, Telegram, Cowork and Messenger.
 It starts the daemon, keeps the Messenger identity of the daemon's default principal
 (named `messenger` unless retained otherwise; created once with actor type `application`),
-then starts its applications. There is no Human root identity. Full-stack setup issues a separate local client
+then starts its applications. There is no Human root identity.
+That principal is named after your user and computer, for example `vitaly@macbook`.
+The installer does not ask for the name; it prints it, because contacts see it. A
+principal that already exists keeps its name, even if the user or host name has changed. Full-stack setup issues a separate local client
 credential and configures the selected Codex, Claude Code and Fleet integrations.
 Updates retain identity keys. An update's storage compatibility must be reviewed
 before supplying `--compatible`.
@@ -228,8 +231,8 @@ your copy of `roles/Coordinator.yaml` before using automatic launch. If you pref
 to keep personal chat off, you can still start a mission manually in the App.
 
 An update with the Assistant-capable Fleet release renames an existing default
-`FleetCoordinator` to `Assistant`. The identity keeps its principal, history and
-files and takes the address `Assistant@<same principal CID>`. The installer stops
+`FleetCoordinator` to `Assistant`. The identity keeps its address, contacts, history
+and files; only its name changes. The installer stops
 the managed Fleet services before applying the migration
 and resumes only the services that were running. A custom identity or a collision
 requires review of Fleet's migration report. Finish standalone Fleet administration
@@ -434,6 +437,13 @@ ours-install server restore server snapshot --state-dir /path/to/installation
 ours-install server rebuild --state-dir /path/to/installation
 ours-install server update --mode docker --state-dir /path/to/installation --compatible
 ```
+
+**Data from before permanent agent IDs.** Releases with permanent agent IDs cannot
+read data from earlier releases, and there is no conversion. `server update` checks
+this first and refuses before it stops anything, so the current version keeps running
+with its data unchanged. To move to the new release, save anything worth keeping and
+install it into a new folder. Identities, contacts, rooms and saved Fleet addresses
+do not carry over, and both sides of a contact need a release with permanent agent IDs.
 
 Backup and restore support the full server or an individual `daemon`, `telegram`,
 `cowork`, or `messenger` domain. Reset requires an individual domain and `--confirm`.

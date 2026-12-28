@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync, statSync, chmodSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { createServerOnboarding, retainedCredentialRefused } from '../lib/server-onboarding.mjs';
 
 const P = 'p'.repeat(64);
 // listIdentities rows of a daemon with principal identities.
-const row = (name, over = {}) => ({ name, displayName: name, type: 'application', principal: 'default', principalCid: P, exposed: false, temporary: false, ...over });
+const id = name => createHash('sha256').update(name).digest('hex').slice(0, 32);
+const row = (name, over = {}) => ({ id: id(name), name, type: 'application', principal: 'default', principalCid: P, exposed: false, temporary: false, ...over });
 const messenger = row('messenger');
-const created = (over = {}) => ({ info: { name: messenger.name, type: 'application', principal: 'default', principalCid: P, ...over } });
+const created = (over = {}) => ({ info: { id: messenger.id, name: messenger.name, type: 'application', principal: 'default', principalCid: P, ...over } });
 
 function fixture(t, rows = [[]]) {
   const root = mkdtempSync(join(tmpdir(), 'ours-server-onboarding-'));
@@ -30,18 +32,18 @@ function fixture(t, rows = [[]]) {
 }
 test('an existing permanent identity of the default principal is the Messenger identity, without creation', async t => {
   const f = fixture(t, [[messenger, row('planner', { type: 'agent' })]]);
-  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, created: false });
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, agentId: id('messenger'), created: false });
   assert.equal(f.calls.length, 1); assert.equal(JSON.parse(f.calls[0].args.at(-1)).operation, 'list');
   assert.match(f.messages.join('\n'), /Retained your Messenger identity/);
 });
 test('an existing identity of any actor type is retained as it is; the type is never changed', async t => {
   const f = fixture(t, [[row('Ada Lovelace', { type: 'human' })]]);
-  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'Ada Lovelace'), { name: 'Ada Lovelace', cid: P, created: false });
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'Ada Lovelace'), { name: 'Ada Lovelace', cid: P, agentId: id('Ada Lovelace'), created: false });
   assert.equal(f.calls.length, 1);
 });
 test('a missing Messenger identity is created as an application in the default principal and reread', async t => {
   const f = fixture(t, [[], created(), [messenger]]);
-  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, created: true });
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, agentId: id('messenger'), created: true });
   const call = f.calls[1];
   assert.equal(call.command, process.execPath);
   assert.deepEqual(call.args.slice(0, 2), ['--input-type=module', '-e']);
@@ -84,7 +86,7 @@ for (const [label, rows] of [['an object', { identities: [] }], ['a root/role tr
   });
 for (const [label, result, after] of [
   ['the result names another principal CID', created({ principalCid: 'q'.repeat(64) }), [messenger]],
-  ['the result names another identity', created({ name: 'other' }), [messenger]],
+  ['the result names another identity', created({ id: id('other') }), [messenger]],
   ['the reread list lacks it', created(), []],
   ['the reread list shows it temporary', created(), [row('messenger', { temporary: true })]],
 ]) test('creation is not accepted when ' + label, async t => {
@@ -93,7 +95,7 @@ for (const [label, result, after] of [
 });
 test('a concurrent creator of the same name is accepted only when the reread list shows a usable identity', async t => {
   const winner = fixture(t, [[], { onboardingError: 'NAME_TAKEN' }, [messenger]]);
-  assert.deepEqual(await winner.helper().serverEnsureMessengerIdentity(winner.record, 'messenger'), { name: 'messenger', cid: P, created: false });
+  assert.deepEqual(await winner.helper().serverEnsureMessengerIdentity(winner.record, 'messenger'), { name: 'messenger', cid: P, agentId: id('messenger'), created: false });
   const temporary = fixture(t, [[], { onboardingError: 'NAME_TAKEN' }, [row('messenger', { temporary: true })]]);
   await assert.rejects(temporary.helper().serverEnsureMessengerIdentity(temporary.record, 'messenger'), /already used/);
   const absent = fixture(t, [[], { onboardingError: 'NAME_TAKEN' }, []]);
@@ -107,24 +109,36 @@ test('permission and lifecycle failures never trigger a reread or retry', async 
   }
 });
 test('the default principal CID is read from the principal list', async t => {
-  const f = fixture(t, [[{ name: 'secure', cid: 'q'.repeat(64), routable: true, identities: 1 }, { name: 'default', cid: P, routable: false, identities: 0 }]]);
+  const f = fixture(t, [[{ handle: 'secure', name: 'me@home', cid: 'q'.repeat(64), routable: true, identities: 1 }, { handle: 'default', name: 'me@home', cid: P, routable: false, identities: 0 }]]);
   assert.equal(await f.helper().serverDefaultPrincipal(f.record), P);
   assert.equal(JSON.parse(f.calls[0].args.at(-1)).operation, 'principals');
   assert.match(f.calls[0].args[2], /client\.listPrincipals\(\)/);
-  for (const rows of [[], [{ name: 'secure', cid: P }], [{ name: 'default', cid: P }, { name: 'default', cid: P }], [{ name: 'default' }], { principals: [] }]) {
+  for (const rows of [[], [{ handle: 'secure', name: 'me@home', cid: P }], Array(2).fill({ handle: 'default', name: 'me@home', cid: P }), [{ handle: 'default', name: 'me@home' }], { principals: [] }]) {
     const bad = fixture(t, [rows]);
     await assert.rejects(bad.helper().serverDefaultPrincipal(bad.record), /principal list/);
   }
 });
+test('the principal is found by its handle; its name is the one contacts see', async t => {
+  const rows = [{ handle: 'other', name: 'default', cid: 'q'.repeat(64) }, { handle: 'default', name: 'vitaly@macbook', cid: P }];
+  assert.equal(await fixture(t, [rows]).helper().serverPrincipalName(fixture(t).record), 'vitaly@macbook');
+});
+test('a renamed Messenger identity is kept by its agent ID, also when its first name is free or taken', async t => {
+  for (const other of [[], [row('messenger', { id: id('newcomer') })]]) {
+    const f = fixture(t, [[...other, { ...messenger, name: 'Chats' }]]);
+    Object.assign(f.record, { messengerIdentity: 'messenger', messengerAgentId: messenger.id });
+    assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), { name: 'messenger', cid: P, agentId: messenger.id, created: false });
+    assert.equal(f.calls.length, 1);
+  }
+});
 test('explicit Messenger recovery verifies an existing permanent identity of the given principal without creation', async t => {
   for (const [rows, expected] of [
-    [[messenger], { name: 'messenger', cid: P }],
+    [[messenger], { name: 'messenger', cid: P, agentId: id('messenger') }],
     [[row('messenger', { principalCid: 'q'.repeat(64) })], null],
     [[row('messenger', { temporary: true })], null],
     [[], null],
   ]) {
     const f = fixture(t, [rows]);
-    assert.deepEqual(await f.helper().serverVerifyMessengerIdentity(f.record, 'messenger', P), expected);
+    assert.deepEqual(await f.helper().serverVerifyMessengerIdentity(f.record, id('messenger'), P), expected);
     assert.ok(f.calls.every(c => JSON.parse(c.args.at(-1)).operation === 'list'));
   }
 });
@@ -133,7 +147,7 @@ test('ordinary setup refuses a pending reset before contacting the owner; explic
   f.record.daemonResetRecovery = { version: 1, phase: 'pending', originalPrincipalCid: P, bindings: {} };
   await assert.rejects(f.helper().serverEnsureMessengerIdentity(f.record, 'messenger'), /server recover/);
   assert.equal(f.calls.length, 0);
-  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger', { recover: true }), { name: 'messenger', cid: P, created: false });
+  assert.deepEqual(await f.helper().serverEnsureMessengerIdentity(f.record, 'messenger', { recover: true }), { name: 'messenger', cid: P, agentId: id('messenger'), created: false });
 });
 test('the identity script releases its lease once, reports an incomplete release, and keeps the first failure', async t => {
   const f = fixture(t, [[messenger]]); await f.helper().serverListIdentities(f.record);

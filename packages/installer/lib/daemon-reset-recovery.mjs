@@ -4,6 +4,7 @@ const consumers = ['messenger','cowork','telegram'];
 const text = s => typeof s === 'string' && s.length > 0 && s.length <= 512 && !/[\x00-\x1f\x7f]/.test(s);
 const publicCid = cid => typeof cid==='string' && /^[a-f0-9]{64}$/i.test(cid);
 const binding = row => row && text(row.name) && text(row.cid);
+const messengerBinding = row => binding(row) && /^[0-9a-f]{32}$/.test(row.agentId ?? '');
 export function readResetRecovery(record) {
   const r = record.daemonResetRecovery;
   if (r === undefined) return null;
@@ -11,7 +12,7 @@ export function readResetRecovery(record) {
       || !text(r.originalPrincipalCid)
       || (r.confirmedPrincipalCid !== undefined && (!['exchanging','pending'].includes(r.phase) || !publicCid(r.confirmedPrincipalCid)))
       || (r.messengerRebind !== undefined && (!record.services.includes('messenger') ||
-        (r.messengerRebind!==null && !binding(r.messengerRebind))))
+        (r.messengerRebind!==null && !messengerBinding(r.messengerRebind))))
       || (r.nativeMessengerBefore !== undefined && (record.mode!=='packages' || !record.services.includes('messenger') ||
         (r.nativeMessengerBefore!==null && !text(r.nativeMessengerBefore))))
       || (r.verified !== undefined && (!Array.isArray(r.verified?.services)
@@ -29,7 +30,7 @@ export function readResetRecovery(record) {
       || Object.keys(r.bindings).some(s => !consumers.includes(s) || !record.services.includes(s))
       || consumers.filter(s => record.services.includes(s)).some(s => {
         const b = r.bindings[s];
-        return b !== null && (s === 'messenger' ? !binding(b) : !Array.isArray(b) || !b.every(binding));
+        return b !== null && (s === 'messenger' ? !messengerBinding(b) : !Array.isArray(b) || !b.every(binding));
       })
       || (record.mode === 'packages' && (!r.nativeActivation || record.services.some(s =>
         !['enabled','disabled','absent'].includes(r.nativeActivation[s])))))
@@ -89,7 +90,8 @@ export function saveResetRecovery(record, condition) {
 }
 
 // Identity-bound consumers are bound to (principal CID, identity name). Only a permanent identity counts.
-const permanent = (rows, name, cid) => rows.some(row=>row.name===name && row.principalCid===cid && row.temporary===false);
+// An agent is found by its ID; its name can change.
+const permanent = (rows, agentId, cid) => rows.some(row=>row.id===agentId && row.principalCid===cid && row.temporary===false);
 
 // A changed default principal is accepted only after the operator confirms its displayed public CID.
 // Authorization is durable before any consumer is verified against it.
@@ -121,7 +123,7 @@ function storedBindingsMatch(service, stored, condition, rows, principalCid) {
   return stored.every(item=>{
     const prior=condition.bindings[service]?.find(row=>row.name===item.name);
     const cid=service==='cowork'?item.cid:prior?.cid;
-    return cid && (!prior || prior.cid===cid) && permanent(rows,item.identity,cid);
+    return cid && (!prior || prior.cid===cid) && permanent(rows,item.agentId,cid);
   });
 }
 
@@ -133,7 +135,7 @@ export async function verifiedBindingsStillMatch(record,observed,inspectInventor
   if (services.includes('messenger')) {
     const rebind=condition.messengerRebind;
     const binding=rebind?.cid===principalCid ? rebind : principalCid===condition.originalPrincipalCid ? condition.bindings.messenger : null;
-    if (!binding || record.messengerIdentity!==binding.name || !permanent(observed.rows,binding.name,binding.cid)) return false;
+    if (!binding || record.messengerIdentity!==binding.name || !permanent(observed.rows,binding.agentId,binding.cid)) return false;
   }
   const storedServices=services.filter(service=>service==='cowork' || service==='telegram');
   if (!storedServices.length) return true;
@@ -155,8 +157,8 @@ export async function verifyRecoveryBindings(record,args,owner,principalCid,insp
     // An explicit selection is the operator's request to use (or create) that identity in the current principal.
     const current=args.messengerIdentity
       ? await owner.serverEnsureMessengerIdentity(record,name,{recover:true})
-      : await owner.serverVerifyMessengerIdentity(record,name,principalCid);
-    if (current?.cid===principalCid && (args.messengerIdentity || current.cid===former.cid)) messenger={name,cid:current.cid};
+      : await owner.serverVerifyMessengerIdentity(record,former.agentId,principalCid);
+    if (current?.cid===principalCid && (args.messengerIdentity || current.cid===former.cid)) messenger={name,cid:current.cid,agentId:current.agentId};
   }
   const rows=await owner.serverListIdentities(record);
   const changingCid=messenger && (messengerRebind===null || messenger.cid!==previous?.cid);
@@ -166,7 +168,7 @@ export async function verifyRecoveryBindings(record,args,owner,principalCid,insp
     if (!metadataErrors.messenger) messengerState=inventories.messenger ?? 'unknown';
   } else if (messenger) {
     services.push('messenger');
-    record={...record,messengerIdentity:name};
+    record={...record,messengerIdentity:name,messengerAgentId:messenger.agentId};
     if (args.messengerIdentity) messengerRebind=messenger;
     else if (original && messengerRebind?.cid!==principalCid) messengerRebind=undefined;
   }

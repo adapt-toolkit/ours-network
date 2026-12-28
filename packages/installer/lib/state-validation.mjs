@@ -68,6 +68,62 @@ export function validatePackageState(record, tree = installationPaths(record).st
   }
 }
 
+// Asks the SELECTED SDK, which alone knows what its daemon can read. An SDK
+// without this entry has no such rule of its own, so it refuses nothing here.
+const STATE_LAYOUT_CHECK = `
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const [anchor, stateDir] = process.argv.slice(1);
+let entry, refused = false;
+try { entry = createRequire(anchor).resolve('@ours.network/sdk/state-layout'); }
+catch (error) { if (error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error; }
+if (entry) {
+  try { (await import(pathToFileURL(entry).href)).assertNoOldStateLayout(stateDir); }
+  catch (error) { if (error?.code !== 'STATE_DIR_NOT_EMPTY_OLD_LAYOUT') throw error; refused = true; }
+}
+process.stdout.write(JSON.stringify({ refused }));
+`;
+export const OLD_STATE_REFUSED = 'The selected release cannot use this installation\'s data: it comes from a release in which agents had no permanent ID. '
+  + 'Nothing was changed and the current version keeps running. There is no conversion: identities, contacts, rooms and saved Fleet addresses do not carry over. '
+  + 'Save anything worth keeping, then install the new release into a new folder.';
+
+/** Before an update stops anything: refuse stored state that the candidate daemon cannot read. */
+export async function refuseOldDaemonState(record, candidate, effects) {
+  let result;
+  if (record.mode === 'docker') {
+    result = await withComposeDefinition(record, {
+      services: {
+        'state-check': {
+          image: installedImage(candidate, 'runtime'), platform: 'linux/amd64',
+          user: `${record.uid ?? 1000}:${record.gid ?? 1000}`,
+          network_mode: 'none', read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges:true'],
+          entrypoint: ['node'], environment: { HOME: '/tmp' },
+          volumes: [{ type: 'volume', source: 'storage', target: '/storage', read_only: true, volume: { nocopy: true } }],
+        },
+      },
+      volumes: { storage: { external: true, name: `${record.project}_server-storage` } },
+    }, path => runContainer(effects, record, ['compose', '--file', path, '--project-name', `${record.project}-check`,
+      'run', '--rm', '--no-deps', '-T', 'state-check', '--input-type=module', '-e', STATE_LAYOUT_CHECK, '/opt/ours/package.json', '/storage/state/daemon']));
+  } else {
+    result = await effects.run(process.execPath, ['--input-type=module', '-e', STATE_LAYOUT_CHECK,
+      join(candidate.workDir, 'package.json'), installationPaths(record).daemon]);
+  }
+  let refused;
+  try { ({ refused } = JSON.parse(result.stdout)); } catch { /* reported below */ }
+  if (typeof refused !== 'boolean') throw new Error('The stored daemon state could not be checked against the selected release');
+  if (refused) throw new Error(OLD_STATE_REFUSED);
+}
+
+async function withComposeDefinition(record, definition, run) {
+  const path = join(record.root, `.validation-compose-${randomUUID()}.json`);
+  try {
+    fs.writeFileSync(path, JSON.stringify(definition), { mode: 0o600, flag: 'wx' });
+    return await run(path);
+  } finally {
+    fs.rmSync(path, { force: true });
+  }
+}
+
 /** Offline validation of stopped Docker state in the selected maintenance image. */
 export async function validateDockerState(record, effects) {
   const mount = (target, subpath, readOnly) => ({ type: 'volume', source: 'storage', target, read_only: readOnly, volume: { nocopy: true, ...(subpath ? { subpath } : {}) } });
@@ -88,12 +144,6 @@ export async function validateDockerState(record, effects) {
     },
     volumes: { storage: { external: true, name: `${record.project}_server-storage` } },
   };
-  const path = join(record.root, `.validation-compose-${randomUUID()}.json`);
-  try {
-    fs.writeFileSync(path, JSON.stringify(definition), { mode: 0o600, flag: 'wx' });
-    await runContainer(effects, record, ['compose', '--file', path, '--project-name', record.project,
-      'run', '--rm', '--no-deps', '-T', 'state-operation', 'validate']);
-  } finally {
-    fs.rmSync(path, { force: true });
-  }
+  await withComposeDefinition(record, definition, path => runContainer(effects, record, ['compose', '--file', path, '--project-name', record.project,
+    'run', '--rm', '--no-deps', '-T', 'state-operation', 'validate']));
 }

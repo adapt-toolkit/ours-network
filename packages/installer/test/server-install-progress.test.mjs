@@ -44,6 +44,7 @@ function fixture(mode, failAt, { live = false } = {}) {
     initializeSelection: async () => stage(labels[2]),
     writeJson: () => events.push({ type: 'write' }),
     prepareInstallation: async () => stage(labels[3]),
+    serverPrincipalName: async () => 'vitaly@macbook',
     serverLifecycle: async (_record, operation) => stage(operation === 'stop' ? labels[4] : labels[8]),
     serverAccess: async (_record, operation) => stage(operation === 'access-init' ? labels[5] : labels[6]),
     recordInstallationBuild: async () => stage(labels[7]),
@@ -73,7 +74,7 @@ for (const mode of ['docker', 'packages']) {
     const f = fixture(mode);
     assert.equal(await runServerCommand(f.args, f.effects), 0);
     assert.equal(f.events.filter(event => event.type === 'live').length, 0);
-    assert.deepEqual(outLines(f), [...labels.slice(0, -1).map(label => `  ✓ ${label}`), '  ✓ Ready: daemon', '  ✓ Server install completed for /private/progress-fixture']);
+    assert.deepEqual(outLines(f), [...labels.slice(0, -1).map(label => `  ✓ ${label}`), '  ✓ Ready: daemon', '  • Your agents belong to vitaly@macbook. Contacts will see this name.', '  ✓ Server install completed for /private/progress-fixture']);
   });
 
   for (const label of labels) {
