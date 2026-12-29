@@ -445,6 +445,20 @@ with its data unchanged. To move to the new release, save anything worth keeping
 install it into a new folder. Identities, contacts, rooms and saved Fleet addresses
 do not carry over, and both sides of a contact need a release with permanent agent IDs.
 
+When reinstalling natively under the same OS user, a new folder alone is not enough:
+the background services of the old native installation are still registered for that
+user, and the installer refuses to replace them. Remove those services first, then
+install into the new folder:
+
+```sh
+ours-install server uninstall --state-dir /path/to/old-installation
+ours-install server install --mode native --state-dir /path/to/new-installation
+```
+
+`server uninstall` stops the old server, so Ours is offline until the new installation
+is ready. It removes only the services; the old folder keeps its identities, messages
+and settings. `ours-install remove` is different: it deletes that data permanently.
+
 Backup and restore support the full server or an individual `daemon`, `telegram`,
 `cowork`, or `messenger` domain. Reset requires an individual domain and `--confirm`.
 The installer stops affected writers and preserves a validated pre-operation
