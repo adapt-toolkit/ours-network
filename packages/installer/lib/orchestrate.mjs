@@ -50,6 +50,7 @@ import {
 } from './marketplace.mjs';
 import { USAGE } from './usage.mjs';
 import { installerFailure } from './diagnostics.mjs';
+import { codexProgramNote } from './codex-program.mjs';
 import { setupNativeSessions } from './native-sessions.mjs';
 import { ASSISTANT_MIGRATION_CAPABILITY, hasFleetAssistantUpdate, updateFleetAssistant } from './fleet-assistant-update.mjs';
 import { ok, info, warn, heading, banner, box, c, progress } from './ui.mjs';
@@ -1592,6 +1593,8 @@ async function executeServerCommand(args, effects) {
         requireResetComplete(record);
     }
     retainOptionalComponents(args, record);
+    // Used only if the daemon has still to create its principal, as after an interrupted first setup.
+    if (['install', 'update'].includes(args.operation) && args.principalName) record.principalName = args.principalName;
     if (args.containerEngine && args.containerEngine !== (record.containerEngine ?? 'docker')) throw new Error('Conflicting container engine; explicit migration is required');
     if (args.containerOrchestrator && args.containerOrchestrator !== (record.containerOrchestrator ?? 'compose')) throw new Error('Conflicting container orchestrator; explicit migration is required');
     if (args.mode && args.mode !== record.mode) throw new Error('Conflicting runtime mode; retained installation was not changed');
@@ -1654,8 +1657,9 @@ async function executeServerCommand(args, effects) {
     await installStage('Build verification', 'Record the installed runtime and selected package versions.', () => effects.recordInstallationBuild(record));
     if (record.services.includes('messenger')) {
       await installStage('Daemon startup', 'Start the daemon and restore its retained identities.', () => effects.serverLifecycle(record, 'start', ['daemon']), 'Daemon ready');
-      // Messenger runs as one identity of the daemon's default principal. A retained selection is kept.
-      const name = record.messengerIdentity ?? DEFAULT_MESSENGER_IDENTITY;
+      // Messenger runs as one identity of the daemon's default principal, named after the person it speaks for.
+      // A retained selection is kept.
+      const name = record.messengerIdentity ?? (args.name && args.surname ? `${args.name} ${args.surname}` : DEFAULT_MESSENGER_IDENTITY);
       const own = await installStage('Messenger identity', 'Keep or create the identity Messenger runs as.', () => effects.serverEnsureMessengerIdentity(record, name));
       record.messengerIdentity = own.name;
       record.messengerAgentId = own.agentId;
@@ -1666,7 +1670,8 @@ async function executeServerCommand(args, effects) {
       await installStage('Service startup', 'Start the daemon and selected services, then check readiness.', () => effects.serverLifecycle(record, 'start'), `Ready: ${record.services.join(', ')}`);
     }
     // Whether the principal is new or was here before, its name stays the one it was created with.
-    effects.out(info(`Your agents belong to ${await effects.serverPrincipalName(record)}. Contacts will see this name.`));
+    const origin = existing || record.principalName ? '' : ' It comes from the user and host name of this computer.';
+    effects.out(info(`Workspace name: ${await effects.serverPrincipalName(record)}. Your agents belong to it, and contacts see this name.${origin}`));
     if (record.gateway) await effects.verifyGateway(record);
   } else if (args.operation === 'uninstall') {
     await effects.serverUninstall(record);
@@ -1797,11 +1802,18 @@ export async function runClientCommand(command, effects) {
     }
     if (effects.env.OURS_CONFIG && resolve(effects.env.OURS_CONFIG) !== imported.configPath)
       effects.out(warn('This shell has an explicit OURS_CONFIG override. Unset it for new clients to use the saved default; installer did not edit your shell.'));
+    const codexNote = codexProgramNote(exactSuite.codexProgram);
     if (incomplete.length) {
       effects.out(warn(`Client setup incomplete (${incomplete.join(', ')}). The selected client integrations need attention:`));
       for (const name of incomplete) explainClientFailure(effects, name, summary.find(row => row.key === name));
       clientRetry(effects, imported, integrations);
-    } else effects.out(ok(`Client setup complete. New clients discover ${imported.configPath}; no OURS_CONFIG export is required.`));
+    } else {
+      const discovery = `New clients discover ${imported.configPath}; no OURS_CONFIG export is required.`;
+      effects.out(codexNote ? warn(`Client setup complete, except Codex. ${discovery}`) : ok(`Client setup complete. ${discovery}`));
+    }
+    // Guided setup repeats the outcome in its closing summary, where it is not scrolled away.
+    if (codexNote && command.notes && !incomplete.length) command.notes.push(codexNote);
+    else if (codexNote) effects.out(warn(codexNote));
     // Fleet's web service reads its producer credential when it starts; agents keep running across a web restart.
     if (imported.notificationsProducerChanged && integrations.includes('fleet'))
       effects.out(info('Notifications are ready for Fleet. Run `ours-fleet web restart` so a running Fleet web console starts producing them.'));

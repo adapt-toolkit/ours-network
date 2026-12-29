@@ -21,6 +21,7 @@ import { engineName, orchestratorName, bindPodman, inspectEngineBinding, runCont
 // unit file or the service manager directly.
 
 import { publishClientCli } from './client-cli.mjs';
+import { ensureCodexProgram } from './codex-program.mjs';
 import { commandFailure } from './diagnostics.mjs';
 import { createReporter, activity } from './reporter.mjs';
 import { liveTerminal } from './ui.mjs';
@@ -36,7 +37,7 @@ import { connect as netConnect } from 'node:net';
 import { clientPackageNames, clientSourceNames, maintenanceServices, installationPaths, validateInstallation, consumerServiceState, unitNameForStateDir, launchdLabelForStateDir, messengerServicePlan, selectSourcePackages, resolveSourcePolicy, SERVER_SERVICES } from './plan.mjs';
 import { validateHostProfile, validateGatewayClientProfile } from './target.mjs';
 import { GATEWAY_IMAGE, serverBase, validateGatewayDiscovery, gatewayCompose, gatewayNginx, gatewayAddress, gatewayReadinessScript, describeGatewayReadiness } from './gateway.mjs';
-import { hostPrincipalName } from './principal-name.mjs';
+import { newPrincipalName } from './principal-name.mjs';
 import { createServerOnboarding, validateIdentityName, retainedCredentialRefused } from './server-onboarding.mjs';
 import { atomicWriteConfig, snapshotConfig, restoreConfig } from './config.mjs';
 import { select as selectOnTty, multiselect as multiselectOnTty, askLine as askLineOnTty } from './prompt.mjs';
@@ -712,7 +713,7 @@ export function networkEffects(effects) {
       OURS_COWORK_PORT: String(ports.coworkPort),
       OURS_MESSENGER_PORT: String(ports.messengerPort),
       OURS_MESSENGER_IDENTITY: record.messengerIdentity ?? '',
-      OURS_PRINCIPAL_NAME: hostPrincipalName(),
+      OURS_PRINCIPAL_NAME: newPrincipalName(record),
     };
   };
   const composeArgs = (record, args) => {
@@ -798,7 +799,7 @@ export function networkEffects(effects) {
     const state = paths[service];
     const credentialPath = paths.credentials[service];
     const common = { OURS_DAEMON_ID: record.instanceId, OURS_DAEMON_URL: `http://127.0.0.1:${record.port}`, OURS_DAEMON_CREDENTIAL_PATH: credentialPath };
-    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId, OURS_PRINCIPAL_NAME: hostPrincipalName() };
+    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId, OURS_PRINCIPAL_NAME: newPrincipalName(record) };
     if (service === 'telegram') return { OURS_TG_CONFIG: join(state, 'config.json'), OURS_TG_STATE_DIR: state, OURS_TG_CONTROL_PORT: '3051', OURS_TG_DAEMON_URL: common.OURS_DAEMON_URL, OURS_TG_DAEMON_ID: record.instanceId, OURS_TG_DAEMON_CREDENTIAL_PATH: credentialPath };
     if (service === 'cowork') return { ...common, OURS_COWORK_CONFIG: join(state, 'config.json'), OURS_COWORK_STATE_DIR: state, OURS_COWORK_REST_PORT: String(record.coworkPort) };
     return { ...common, OURS_MESSENGER_STATE_DIR: state, ...(record.messengerIdentity ? { OURS_MESSENGER_IDENTITY: record.messengerIdentity } : {}), OURS_MESSENGER_PORT: String(record.messengerPort), OURS_MESSENGER_HOST: '127.0.0.1', OURS_MESSENGER_PUBLIC_ORIGIN: `http://127.0.0.1:${record.messengerPort}` };
@@ -1244,7 +1245,7 @@ export function networkEffects(effects) {
         return version;
       });
     },
-    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, optionalComponents = DEFAULT_OPTIONAL_COMPONENTS } = {}) {
+    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, principalName, optionalComponents = DEFAULT_OPTIONAL_COMPONENTS } = {}) {
       if (existsSync(root)) {
         privateDirectory(root);
         if (readdirSync(root).some(name => name !== '.operation.lock')) throw new Error('Installation root is not empty and has no selection record');
@@ -1255,7 +1256,7 @@ export function networkEffects(effects) {
       if (isPluginOnly(product ?? 'workspace') && mode !== 'docker') throw new Error('Collaboration tools for existing agent apps run in Docker or Podman');
       const services = isPluginOnly(product ?? 'workspace') ? ['daemon'] : [...SERVER_SERVICES.filter(name => name !== 'telegram' || validateOptionalComponents(optionalComponents).includes(name)), ...(mode === 'docker' ? ['gateway'] : [])];
       const gateway = mode === 'docker' && !isPluginOnly(product ?? 'workspace');
-      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
+      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, ...(principalName ? { principalName } : {}), project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
     },
     async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, explicitPorts } = {}) {
       if (!existing && operation === 'install' && Number.isInteger(record.port)) selectServerPorts(record, portTakenSync, explicitPorts, effects.out);
@@ -2050,6 +2051,7 @@ export function networkEffects(effects) {
       const selectionBytes = JSON.stringify(integrations);
       if (existsSync(selectionPath) && readFileSync(selectionPath, 'utf8') !== selectionBytes) throw new Error('Client installation has another integration selection; retain its settings or select a distinct profile');
       if (!existsSync(selectionPath)) writePrivateNew(selectionPath, selectionBytes);
+      const installPackages = () => effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
       if (!existsSync(join(root, '.packages-ready'))) {
         if (hasGit) {
           const sourceRoot = join(root, `build-${randomUUID()}`);
@@ -2060,7 +2062,7 @@ export function networkEffects(effects) {
         } else {
           writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: selectedDependencyOverrides(packages, manifest.release?.channel), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
         }
-        await effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
+        await installPackages();
         verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
         writePrivateNew(join(root, '.packages-ready'), 'ready\n');
       }
@@ -2079,6 +2081,9 @@ export function networkEffects(effects) {
           throw new Error('Selected Fleet artifact does not support the Assistant migration');
       }
       if (qualifyOnly) return;
+      // Also on a repeated run: an earlier one may have accepted Codex without its program.
+      const codexProgram = selected.includes('fleet') ? await ensureCodexProgram(effects, root, { reinstall: installPackages }) : 'absent';
+      verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
       const cliPolicy = hostCliOnly ? null : hostCliPolicy(manifest);
       // Local acquisition alone does not publish native commands. Use the user's
       // configured npm prefix and retained dependency closure, including on retry.
@@ -2099,7 +2104,7 @@ export function networkEffects(effects) {
       }
       const localPackages = Object.fromEntries(integrations.filter(n => n !== 'fleet').map(name => [name, join(root, 'node_modules', '@ours.network', name)]));
       return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null,
-        requiresAssistantMigration };
+        requiresAssistantMigration, codexProgram };
     },
     /** Capability tokens the given Fleet executable reports for itself; [] when it reports none. */
     async fleetCapabilities(fleetBin, env = null) {
@@ -2335,6 +2340,12 @@ async function nativeLifecycle(record, operation, selected, { effects, localEnv,
         }
         await manager(service, 'start');
       } else if (service === 'daemon') {
+        // The daemon's own service definition carries no principal name. Its first start, which creates
+        // the principal, therefore runs outside the service, with the chosen name in its environment.
+        if (record.principalName && !existsSync(join(daemonState, 'principals.json'))) {
+          await ownerCommand(record, service, 'start');
+          await ownerCommand(record, service, 'stop');
+        }
         await ownerCommand(record, service, 'install-service');
         await manager(service, 'start');
       } else if (!existsSync(plans[service].path)) {

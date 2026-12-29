@@ -12,6 +12,7 @@ import { runServerCommand, runClientCommand } from './orchestrate.mjs';
 import { banner, box, c, heading, info, ok, warn } from './ui.mjs';
 import { activity } from './reporter.mjs';
 import { appHandoff } from './app-handoff.mjs';
+import { principalNameNote, validPrincipalName } from './principal-name.mjs';
 import { isCancel } from './prompt.mjs';
 import { USAGE } from './usage.mjs';
 import { validateFleetSettings } from './fleet-settings.mjs';
@@ -127,6 +128,7 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   effects.out(info(`Scope: ${plan.scope}; ${plan.scope === 'client' ? `profile: ${plan.config}` : `mode: ${plan.mode === 'packages' ? 'native' : 'docker'}; directory: ${plan.stateDir}`}`));
   if (plan.scope !== 'client' && plan.containerEngine === 'podman') effects.out(info(`Podman orchestrator: ${plan.containerOrchestrator ?? 'compose'}`));
   if (plan.scope !== 'client' && !isPluginOnly(plan.product)) effects.out(info(`Optional components: ${(plan.optionalComponents ?? []).join(', ') || 'none'}`));
+  if (plan.principalName) effects.out(info(`Workspace name of a new installation: ${plan.principalName}`));
   if (plan.scope !== 'server') effects.out(info(`Client integrations: ${plan.integrations.join(', ') || 'none'}`));
   if (plan.dryRun) {
     effects.out(info('Preview only. No packages, identities, credentials or services will be changed.'));
@@ -136,6 +138,7 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   }
   let clientConfig = plan.config;
   let clientPolicy = plan.sourcePolicy;
+  const notes = [];
   if (plan.scope !== 'client') {
     effects.out(heading(plan.operation === 'update' ? 'Server update and identity restoration' : 'Server installation'));
     const result = await server({ ...plan, product: plan.product === 'workspace' ? undefined : plan.product, role: 'server', operation: plan.operation, sourcePolicy: plan.sourcePolicy }, effects);
@@ -155,6 +158,16 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
           { detail: 'existing names and keys are retained', done: 'Retained identities verified.' });
         else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
       }
+      if (plan.principalName && (plan.operation === 'install' || (await effects.serverLifecycle(record, 'status', ['daemon'])).includes('daemon'))) {
+        const actual = await effects.serverPrincipalName(record);
+        const note = principalNameNote(actual, plan.principalName);
+        if (note) {
+          notes.push(note);
+          // The installation record keeps the name in use, not the unused choice.
+          if (validPrincipalName(actual)) record.principalName = actual; else delete record.principalName;
+          effects.writeJson(join(plan.stateDir, 'installation.json'), JSON.stringify(record, null, 2) + '\n');
+        }
+      }
       if (plan.scope === 'all') {
         clientPolicy = completeReleasePolicy(readObject(effects, record.sourcesPath, 'Server source policy'), plan.sourcePolicy);
         effects.out(heading('Connect local clients'));
@@ -167,11 +180,13 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
     const result = await client({ role: 'client', operation: 'install', config: clientConfig,
       integrations: plan.integrations, fleetSettingsPath: plan.fleetSettingsPath, sourcePolicy: clientPolicy,
       disableFleetAgentsSetup: plan.disableFleetAgentsSetup, fleetTaskWorkflowAgents: plan.fleetTaskWorkflowAgents,
-      preset: true, nonInteractive: !plan.interactive }, effects);
+      preset: true, nonInteractive: !plan.interactive, notes }, effects);
     if (result !== 0) return result;
   }
   effects.out(heading('Your installation summary'));
-  effects.out(ok(`Requested ${plan.operation} completed. Existing identities were retained.`));
+  effects.out(notes.length ? warn(`Requested ${plan.operation} completed, except the following. Existing identities were retained.`)
+    : ok(`Requested ${plan.operation} completed. Existing identities were retained.`));
+  for (const note of notes) effects.out(warn(note));
   if (plan.scope !== 'client') effects.out(info(`Ours: ${plan.stateDir}, running ${plan.mode === 'packages' ? 'natively' : plan.containerEngine === 'podman' ? 'in Podman' : 'in Docker'}`));
   if (plan.scope !== 'server') effects.out(info(`Connected: ${plan.integrations.map(name => ({ codex: 'Codex', 'claude-code': 'Claude Code', fleet: 'Fleet' })[name]).join(', ') || 'none'}`));
   if (plan.retainFleetConfiguration && plan.integrations?.includes('fleet')) effects.out(info('Fleet was updated using your existing configuration. The Fleet update messages above show the service status.'));

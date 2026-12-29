@@ -68,6 +68,22 @@ test('missing Fleet settings file refuses before server preparation', async () =
   assert.deepEqual(events, []);
 });
 
+for (const operation of ['install', 'update']) test(`${operation} of an installation with another name keeps it and says so in the closing summary`, async () => {
+  const { effects, lines, events, files } = fixture();
+  const run = async principalName => {
+    lines.length = 0; files.clear();
+    assert.equal(await executeSetupPlan({ ...options, operation, principalName, sourcePolicy: policy }, { ...effects, readJson: path => path.endsWith('installation.json') ? record : policy,
+      serverLifecycle: async (_record, op) => op === 'status' ? ['daemon'] : [] }, { server: async () => 0, client: async () => 0 }), 0);
+    return lines.join('\n').split('Your installation summary')[1];
+  };
+  const kept = await run('alex@laptop');
+  assert.match(kept, /completed, except the following/);
+  assert.match(kept, /already named vitaly@macbook, so the chosen name alex@laptop was not used/);
+  assert.equal(files.get(`${root}/installation.json`).principalName, 'vitaly@macbook', 'the record keeps the name in use');
+  assert.doesNotMatch(await run('vitaly@macbook'), /except|already named/);
+  assert.doesNotMatch(await run(undefined), /except|already named/);
+});
+
 test('full installation starts daemon, ensures the Messenger identity, starts consumers, then connects clients', async () => {
   const { effects, events, files } = fixture();
   const result = await executeSetupPlan({ ...options, sourcePolicy: policy }, effects, { server: runServerCommand, client: async command => { events.push(['clients', command]); return 0; } });
@@ -91,10 +107,10 @@ const selectedMessenger = async (setup, extra = {}) => {
   assert.equal(await executeSetupPlan({ ...options, ...retained, ...extra, sourcePolicy: policy }, effects, { server: runServerCommand, client: async () => 0 }), 0);
   return { events, selected: files.get(`${root}/installation.json`).messengerIdentity };
 };
-test('Name and Surname set the Messenger profile only; Messenger runs as the messenger identity', async () => {
+test('Name and Surname name a new Messenger identity and set its profile', async () => {
   const { events, selected } = await selectedMessenger(fixture(), person);
-  assert.deepEqual(events.filter(e => Array.isArray(e) && e[0] === 'messenger-identity'), [['messenger-identity', 'messenger']]);
-  assert.equal(selected, 'messenger');
+  assert.deepEqual(events.filter(e => Array.isArray(e) && e[0] === 'messenger-identity'), [['messenger-identity', 'Ada Lovelace']]);
+  assert.equal(selected, 'Ada Lovelace');
   assert.ok(!events.some(e => e === 'list-identities'), 'no identity hierarchy is inspected');
 });
 test('an installation keeps the identity its Messenger already runs as, with or without Name and Surname', async () => {

@@ -6,12 +6,13 @@ import { MIGRATE_FROM_UNSUPPORTED, refuseOldLayout } from './plan.mjs';
 import { InstallUsageError } from './target.mjs';
 import { heading, info, warn } from './ui.mjs';
 import { appReturnUrl } from './app-handoff.mjs';
+import { validPrincipalName } from './principal-name.mjs';
 
 const scopes = ['all', 'server', 'client'];
 const integrations = ['codex', 'claude-code', 'fleet'];
 const valueFlags = new Map(Object.entries({
   '--optional-components': 'optionalComponents', '--container-engine': 'containerEngine', '--container-orchestrator': 'containerOrchestrator', '--server-url': 'serverUrl', '--scope': 'scope', '--action': 'operation', '--mode': 'mode', '--state-dir': 'stateDir',
-  '--name': 'name', '--surname': 'surname',
+  '--name': 'name', '--surname': 'surname', '--principal-name': 'principalName',
   '--integrations': 'integrations', '--fleet-settings': 'fleetSettingsPath', '--fleet-task-workflow': 'fleetTaskWorkflowAgents',
   '--config': 'config', '--sources': 'sources', '--return-to-app': 'returnToApp', '--port': 'port', '--cowork-port': 'coworkPort', '--messenger-port': 'messengerPort',
 }));
@@ -54,6 +55,8 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
     if ([...person].length > 64 || person !== person.normalize('NFC') || /[\\/\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(person))
       throw new Error('Name and Surname together must contain at most 64 NFC characters, including the space between them, without slashes or control characters');
   }
+  if (options.principalName !== undefined && !validPrincipalName(options.principalName))
+    throw new Error('--principal-name must contain 1 to 64 NFC characters without slashes, control characters or spaces at its ends');
   if (options.disableFleetAgentsSetup !== undefined && typeof options.disableFleetAgentsSetup !== 'boolean') throw new Error('disableFleetAgentsSetup must be a boolean');
   if (options.disableFleetAgentsSetup && options.fleetSettingsPath) throw new Error('--disable-fleet-agents-setup conflicts with --fleet-settings');
   if (options.returnToApp !== undefined) {
@@ -100,7 +103,7 @@ export function validateSetupOptions(input, { interactive = input?.interactive =
     options.serverUrl = serverBase(options.serverUrl);
   }
   if (server && options.config !== undefined) throw new Error('--config is only valid for client scope');
-  if (!server) for (const key of ['mode', 'stateDir', 'name', 'surname', ...Object.keys(defaults), 'compatible', 'migrate']) {
+  if (!server) for (const key of ['mode', 'stateDir', 'name', 'surname', 'principalName', ...Object.keys(defaults), 'compatible', 'migrate']) {
     if (options[key] !== undefined) throw new Error(`${key} is only valid for server or all scope`);
   }
   if (!client && (options.integrations !== undefined || options.fleetSettingsPath !== undefined)) throw new Error('--integrations and --fleet-settings require all or client scope');

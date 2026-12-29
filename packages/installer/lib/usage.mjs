@@ -36,7 +36,8 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
     ours-install remove [--state-dir PATH] [--dry-run]
 
   Install now, configure Fleet agents in the App after linking:
-    ours-install --scope all --name Alex --surname Taylor --disable-fleet-agents-setup \\
+    ours-install --scope all --name Alex --surname Taylor --principal-name alex@laptop \\
+      --disable-fleet-agents-setup \\
       --optional-components telegram --return-to-app https://example.com/
     Remaining installation choices are prompted on a terminal. No enrollment credentials or expiry.
     When it finishes, the terminal directs you back to the App (the given address, display only).
@@ -64,6 +65,8 @@ export const USAGE = `ours-install — interactive setup with optional CLI prese
   --state-dir PATH          installation root; required for all/server
   --name NAME               Messenger given name
   --surname SURNAME         Messenger family name
+  --principal-name NAME     permanent name of a new installation, shown to contacts, e.g. alex@laptop;
+                            without it, this computer's user and host name. An existing name is kept
   --disable-fleet-agents-setup  install Fleet CLI without its roles/model wizard
   --return-to-app URL       App-guided setup: App address to show when done (https, ends in /)
   --optional-components LIST  telegram or none; fresh installs enable telegram, updates retain selection

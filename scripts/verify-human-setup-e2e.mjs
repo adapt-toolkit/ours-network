@@ -36,12 +36,12 @@ const { agentId, name, principalCid, address, humanProfile } = await response.js
 process.stdout.write(JSON.stringify({ agentId, name, principalCid, address, humanProfile }));`;
   return JSON.parse(execFileSync('docker', ['exec', `${record.project}-messenger-1`, 'node', '--input-type=module', '-e', script], { encoding: 'utf8' }));
 }
-/** The daemon's own identity list, read through the installed installer. */
-async function identities(record) {
+/** The daemon's own answers, read through the installed installer. */
+async function daemon() {
   const { realEffects } = await import(pathToFileURL(join(prefix, 'lib/node_modules/@ours.network/install/lib/effects.mjs')).href);
-  return realEffects({ out() {}, write() {} }).serverListIdentities(record);
+  return realEffects({ out() {}, write() {} });
 }
-const args = ['--mode', 'docker', '--state-dir', stateDir, '--name', 'Ada', '--surname', 'Lovelace', '--integrations', 'fleet', '--disable-fleet-agents-setup'];
+const args = ['--mode', 'docker', '--state-dir', stateDir, '--name', 'Ada', '--surname', 'Lovelace', '--principal-name', 'ada@laptop', '--integrations', 'fleet', '--disable-fleet-agents-setup'];
 const install = label => {
   console.log(`\n=== ${label}: ours-install ${args.join(' ')}`);
   const result = spawnSync(installer, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env, maxBuffer: 64 * 1024 * 1024 });
@@ -49,6 +49,7 @@ const install = label => {
   assert.equal(result.status, 0, `${label} exited ${result.status}`);
   return result.stdout + result.stderr;
 };
+const person = 'Ada Lovelace';
 let failed = true;
 try {
   const first = install('Fresh installation');
@@ -62,13 +63,16 @@ try {
   assert.match(String(stored.principalCid), /^[0-9A-Fa-f]{64}$/);
   assert.match(String(stored.agentId), /^[0-9a-f]{32}$/, 'Messenger has a permanent agent ID');
   assert.equal(stored.address, `${stored.agentId}@${stored.principalCid}`, 'Messenger reports its full identity address');
-  // Messenger runs as the `messenger` identity (actor type application) of the default principal; no root exists.
-  const listed = await identities(record);
-  assert.ok(listed.some(row => row.name === 'messenger' && row.type === 'application' && row.principal === 'default' && row.address === stored.address), 'Messenger identity is in the default principal');
+  // The containers' daemon created its principal with the chosen name, not with a name of this runner.
+  assert.equal(await (await daemon()).serverPrincipalName(record), 'ada@laptop');
+  assert.equal(record.principalName, 'ada@laptop'); assert.match(first, /Workspace name: ada@laptop\./);
+  // Messenger runs as an identity named after the person (actor type application) of the default principal; no root exists.
+  const listed = await (await daemon()).serverListIdentities(record);
+  assert.ok(listed.some(row => row.name === person && row.type === 'application' && row.principal === 'default' && row.address === stored.address), 'Messenger identity is in the default principal');
   // Supplied profile values are used without being echoed back.
   assert.doesNotMatch(first, /Ada Lovelace/);
   assert.doesNotMatch(first, /Human identity/); assert.match(first, /Your Messenger identity is ready\./);
-  assert.equal(record.messengerIdentity, 'messenger'); assert.equal(stored.name, 'messenger', 'Messenger is bound to the messenger identity');
+  assert.equal(record.messengerIdentity, person); assert.equal(stored.name, person, 'Messenger is bound to the identity with this name');
   const again = install('Repeated installation');
   assert.match(again, /Retained Messenger Name and Surname\./, 'repeat keeps the stored profile, proving the first write reached Messenger');
   assert.doesNotMatch(again, /Messenger Name and Surname initialized\./);
@@ -76,7 +80,8 @@ try {
   const retained = messengerIdentity(readRecord());
   assert.equal(retained.address, stored.address, 'repeat retains the same identity');
   assert.match(again, /Retained your Messenger identity\./); assert.doesNotMatch(again, /Creating your Messenger identity/);
-  assert.equal(readRecord().messengerIdentity, 'messenger'); assert.equal(retained.name, 'messenger');
+  assert.equal(readRecord().messengerIdentity, person); assert.equal(retained.name, person);
+  assert.equal(await (await daemon()).serverPrincipalName(readRecord()), 'ada@laptop', 'repeat retains the principal name');
   assert.deepEqual(retained.humanProfile, stored.humanProfile, 'repeat retains the stored profile');
   execFileSync(join(prefix, 'bin', 'ours-fleet'), ['setup-tunnel', '--help'], { env, stdio: 'inherit' });
   // The runner has no cloudflared: the installed Fleet must refuse before any workspace proof and say nothing was bound.

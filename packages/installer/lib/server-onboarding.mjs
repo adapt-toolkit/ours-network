@@ -11,7 +11,7 @@ export const NOTIFICATIONS_PRODUCER_FILE = 'notifications-producer.json';
 
 export const DEFAULT_PRINCIPAL = 'default';
 export const MESSENGER_ACTOR_TYPE = 'application';
-/** The identity Messenger runs as on a new installation. */
+/** The identity Messenger runs as on a new installation that was given no name and surname. */
 export const DEFAULT_MESSENGER_IDENTITY = 'messenger';
 
 export function validateIdentityName(name) {
