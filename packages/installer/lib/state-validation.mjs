@@ -52,11 +52,12 @@ export function validatePackageState(record, tree = installationPaths(record).st
   const daemon = readConfig(physical(paths.config));
   const profile = readConfig(join(physical(paths.mcp), 'profile.json'));
   if (daemon.stateDir !== paths.daemon || daemon.port !== record.port
-    || daemon.networkMcp?.applicationConfigPath !== join(paths.mcp, 'config.json')
     || profile.expectedInstanceId !== record.instanceId
     || profile.credentialPath !== join(paths.daemon, 'daemon-token')
     || profile.endpoint !== `http://127.0.0.1:${record.port}`
-    || JSON.stringify(daemon.networkMcp.profile) !== JSON.stringify(profile)) {
+    // Current installations keep no MCP section in the daemon configuration; a retained one must still agree.
+    || (daemon.networkMcp !== undefined && (daemon.networkMcp?.applicationConfigPath !== join(paths.mcp, 'config.json')
+      || JSON.stringify(daemon.networkMcp?.profile) !== JSON.stringify(profile)))) {
     throw new Error('Daemon/MCP deployment configuration is inconsistent');
   }
   if (pathExists(join(physical(paths.mcp), 'config.json'))) readConfig(join(physical(paths.mcp), 'config.json'));

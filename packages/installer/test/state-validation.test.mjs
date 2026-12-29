@@ -30,6 +30,12 @@ test('native state validation accepts the selected build and refuses mixed prove
     write(join(paths.cowork, 'config.json'), JSON.stringify({ stateDir: paths.cowork }));
     for (const credential of [profile.credentialPath, ...Object.values(paths.credentials)]) write(credential, 'opaque-token');
     validatePackageState(record);
+    // A current installation never writes that MCP section; a different one is refused.
+    write(paths.config, JSON.stringify({ stateDir: paths.daemon, port: 3050 }));
+    validatePackageState(record);
+    write(paths.config, JSON.stringify({ stateDir: paths.daemon, port: 3050, networkMcp: { profile: {}, applicationConfigPath: join(paths.mcp, 'config.json') } }));
+    assert.throws(() => validatePackageState(record), /inconsistent/);
+    write(paths.config, JSON.stringify({ stateDir: paths.daemon, port: 3050 }));
     write(join(paths.telegram, '.ours-provenance/package-lock.json'), '{"other":true}');
     assert.throws(() => validatePackageState(record), /telegram differs from the selected build/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
