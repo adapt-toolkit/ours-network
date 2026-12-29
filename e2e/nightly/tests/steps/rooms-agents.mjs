@@ -19,7 +19,7 @@ async function command(world, name, args, timeout = 120_000) {
         taskId: value.task?.task_id, roomId: value.task?.room_id, state: value.task?.state,
         provisioning: value.provisioning?.kind, members: value.provisioning?.members,
       });
-    } else if (!args.some(arg => ['participants', 'history', 'show'].includes(arg))) {
+    } else if (!args.some(arg => ['participants', 'history', 'show', 'status'].includes(arg))) {
       recordEvidence(world, `${name} ${args.filter(arg => arg !== '--json').slice(0, 3).join(' ')}`, {
         result: value, stderr: stderr.slice(-3000),
       });
@@ -171,8 +171,8 @@ Given('Fleet uses a deterministic ACP agent and Cowork on server {word} with roo
       '    session_options:',
       '      acp:',
       '        command: [node, /opt/ours/tests/mock-acp.mjs]',
-      'permissions: { approval: allow, filesystem: unrestricted, unattended: wait }',
-      `cwd: ${home}/workspace`,
+      'permissions: { approval: allow, filesystem: unrestricted }',
+      // No cwd: Fleet runs a task's agents in the folder of the task and refuses any other one.
       '',
     ].join('\n'));
   }
@@ -191,42 +191,35 @@ When('Fleet starts a task using the {string} room template', async function (tem
 });
 
 Then('every configured Fleet member has an active Cowork room seat', async function () {
-  const expectedRoles = this.expectedRoles;
-  this.roomDetail = await until('Fleet room and all configured seats active', async () => {
+  // A task keeps its agents and room in its own layout run; Cowork itself says who has a seat.
+  this.members = await until('Fleet room and all configured seats active', async () => {
     const task = await fleet(this, 'task', 'show', this.taskId);
-    this.lastTask = { state: task.task?.state, orchestration: task.orchestration?.provisioning_detail,
-      memberSeats: task.orchestration?.member_seats?.map(s => ({ role: s.cowork_role, state: s.seat_state, launch: s.launch?.state })) };
-    const id = task.task?.room_id ?? this.roomId;
-    if (!id) return undefined;
-    this.roomId = id;
-    const room = await fleet(this, 'room', 'show', id);
-    this.lastRoom = { state: room.room?.state, seats: room.room?.seats?.map(s => ({ role: s.role, state: s.seat_state })),
-      memberSeats: room.orchestration?.member_seats?.map(s => ({ role: s.cowork_role, state: s.seat_state, launch: s.launch?.state, error: s.launch?.error })) };
-    const failed = room.orchestration?.member_seats?.find(s => s.launch?.state === 'failed');
-    if (failed) return { failed, room };
-    const seats = room.room?.seats ?? [];
-    const active = role => seats.find(item => item.role === role && item.seat_state === 'active');
-    return room.room?.state === 'active' && expectedRoles.every(active) ? room : undefined;
+    const { state } = await fleet(this, 'layout', 'status', `task-${this.taskId}`);
+    const room = Object.values(state.rooms)[0];
+    this.lastState = { task: task.task?.state, room: room?.state, ready: room?.ready };
+    if (task.task?.state !== 'active' || room?.state !== 'active') return undefined;
+    this.roomId = room.native.room_id;
+    const participants = (await cowork(this, 'room', 'participants', this.roomId))
+      .filter(item => this.expectedRoles.includes(item.role));
+    this.lastState.seats = participants.map(item => ({ role: item.role, state: item.state }));
+    const members = Object.entries(room.spec.roles).map(([key, role]) => ({ role, ready: room.ready.includes(key),
+      agent: state.participants[key].instance.agent, address: state.participants[key].instance.cid,
+      seat: participants.find(item => item.role === role && item.state === 'active') }));
+    return members.length === this.expectedRoles.length && members.every(item => item.ready && item.seat) ? members : undefined;
   }, 35_000).catch(error => {
-    recordEvidence(this, 'Last Fleet and Cowork state', { task: this.lastTask, room: this.lastRoom });
+    recordEvidence(this, 'Last Fleet and Cowork state', this.lastState);
     throw error;
   });
-  if (this.roomDetail.failed) {
-    recordEvidence(this, 'Failed Fleet launch', this.lastRoom);
-    throw new Error(`Fleet agent ${this.roomDetail.failed.cowork_role} failed: ${this.roomDetail.failed.launch.error}`);
-  }
-  recordEvidence(this, 'Fleet room with admitted agents', this.roomDetail);
+  recordEvidence(this, 'Fleet room with admitted agents', this.members);
 });
 
 Then('each room seat belongs to a live Fleet agent', async function () {
-  const seats = this.roomDetail.room.seats.filter(item => this.expectedRoles.includes(item.role));
-  const launches = this.roomDetail.orchestration?.member_seats ?? [];
   const tempRoot = `${this.fleetHome}/.ours-fleet/tmp`;
   const supervisors = readdirSync(tempRoot, { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => {
     try { return [JSON.parse(readFileSync(`${tempRoot}/${e.name}/.temp-supervisor.json`, 'utf8'))]; } catch { return []; }
   });
   this.supervisorPids = supervisors.map(s => s.pid);
-  this.memberCids = seats.map(s => s.identity_cid);
+  this.memberCids = this.members.map(member => member.address);
   assert.equal(supervisors.length, this.expectedRoles.length, 'Expected one real supervisor per configured member');
   for (const supervisor of supervisors) {
     assert.equal(supervisor.phase, 'active');
@@ -235,24 +228,25 @@ Then('each room seat belongs to a live Fleet agent', async function () {
     const state = readFileSync(`/proc/${supervisor.pid}/stat`, 'utf8').split(') ')[1]?.split(' ')[0];
     assert.ok(state && !['Z', 'X'].includes(state), 'Supervisor process is not live');
   }
-  assert.equal(seats.length, this.expectedRoles.length);
-  for (const seat of seats) {
-    const member = launches.find(item => item.identity_cid === seat.identity_cid);
-    assert.ok(member, `No Fleet launch matches room seat ${seat.identity_cid}`);
-    assert.equal(member.seat_state, 'active');
-    assert.equal(member.launch?.state, 'launched');
+  for (const { role, agent, address, seat } of this.members) {
+    assert.ok(sameAddress(seat.identity, address), `The ${role} seat does not belong to Fleet agent ${agent}`);
+    assert.ok(supervisors.some(item => item.role === agent), `No supervisor runs ${agent}`);
   }
 });
 
-When('the operator reviews and finishes the Fleet task', async function () {
-  await fleet(this, 'task', 'review', this.taskId);
-  await fleet(this, 'task', 'finish', this.taskId, '--summary', 'E2E completed');
-});
-Then('the task is done its room is deleted and members are retired', async function () {
+async function finishTask(world) {
+  await fleet(world, 'task', 'review', world.taskId);
+  await fleet(world, 'task', 'finish', world.taskId, '--summary', 'E2E completed');
+  world.taskFinished = true;
+}
+When('the operator reviews and finishes the Fleet task', async function () { await finishTask(this); });
+Then('the task is done its room is closed and members are retired', async function () {
   const task = await fleet(this, 'task', 'show', this.taskId);
   assert.equal(task.task.state, 'done');
-  const rooms = await cowork(this, 'room', 'list');
-  assert.ok(!rooms.some(room => room.room_id === this.roomId), 'Finished room is still listed');
+  await until('finished room closed', async () => {
+    const room = (await cowork(this, 'room', 'list')).find(item => item.room_id === this.roomId);
+    return room?.state === 'closed' ? room : undefined;
+  }, 15000);
   const client = await attach(this, nodes[this.hostSide ?? 'a']);
   await until('finished member identities retired', async () => {
     const identities = await client.listIdentities();
@@ -263,7 +257,13 @@ Then('the task is done its room is deleted and members are retired', async funct
     try { const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.split(' ')[0]; return ['Z','X'].includes(state); }
     catch (error) { if (error.code === 'ENOENT') return true; throw error; }
   }) ? true : undefined, 15000);
-  recordEvidence(this, 'Task finish lifecycle', { taskState: task.task.state, roomDeleted: true, memberIdentitiesRetired: true, supervisorsTerminated: true });
+  recordEvidence(this, 'Task finish lifecycle', { taskState: task.task.state, roomClosed: true, memberIdentitiesRetired: true, supervisorsTerminated: true });
+});
+
+// Every scenario starts a new Fleet, whose first task again names its agents MSN-1-<role>. Retire
+// them, so that the next scenario on this server can use the names.
+After({ timeout: 60_000 }, async function () {
+  if (this.taskId && !this.taskFinished) await finishTask(this);
 });
 
 After(function () {
