@@ -53,6 +53,9 @@ import { readPackagedImages, selectServerImages, pullServerImages, installedImag
 import { BASE_RECORDS, CONTEXT, readBuildRecords, equalBuildRecords, initializeBuildMarker } from '../assets/scripts/maintenance/build-context.mjs';
 import { selectedDependencyOverrides, hostCliPolicy, releaseBinding, verifyReleaseGraph, verifyRuntimeRelease } from '../assets/scripts/maintenance/release-graph.mjs';
 
+// Node stops a command after 1 MiB of output. Engine, npm and build output can be larger on a busy computer.
+const COMMAND_OUTPUT_LIMIT = 64 * 1024 * 1024;
+
 /** GET http://127.0.0.1:<port>/state-dir — the unauthenticated identity probe. */
 /** Whether anything accepts TCP connections on a loopback port: 'refused', 'open', or 'unknown' (timeout or other error). */
 function portState(port, { timeoutMs = 1500 } = {}) {
@@ -507,6 +510,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
         cwd,
         timeout,
         encoding: 'utf8',
+        maxBuffer: COMMAND_OUTPUT_LIMIT,
         input,
         stdio: [...(stream ? [input === undefined ? 'ignore' : 'pipe', 'inherit', 'inherit'] : [stdinFd ?? (input === undefined ? 'ignore' : 'pipe'), stdoutFd ?? 'pipe', 'pipe']), ...(installationLockFd === null ? [] : [installationLockFd])],
         env: childEnv,

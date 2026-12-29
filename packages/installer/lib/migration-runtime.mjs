@@ -3,7 +3,7 @@ import { closeSync, createReadStream, fstatSync, readSync, constants, cpSync, ex
 import { isDeepStrictEqual as equal } from 'node:util';
 import { request } from 'node:http';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { sameEngineStore, engineName, inspectEngineBinding, orchestratorName, runContainer } from './container-engine.mjs';
+import { sameEngineStore, engineName, inspectEngineBinding, inspectObjects, orchestratorName, runContainer } from './container-engine.mjs';
 import { ownsProjectResource, projectLabels } from './project-names.mjs';
 import { amd64ImageManifest, configFromImageProof, installedImage, retainedMigrationImages, migrationPublishedGeneration, migrationReleaseFingerprint, policyHash, verifiedImageDescriptor } from './image-acquisition.mjs';
 import { validateMigrationRecord, targetAuthoritative, readMigrationSelection } from './migration-record.mjs';
@@ -77,9 +77,8 @@ async function objects(effects, record, kind) {
   const args = kind === 'container' ? ['ps','-aq','--no-trunc'] : [kind,'ls','-q', ...(kind === 'network' ? ['--no-trunc'] : [])];
   const options = {sensitive:true};
   const ids = (await runContainer(effects,record,args,options)).stdout.trim().split(/\s+/).filter(Boolean).sort();
-  if (!ids.length) return [];
-  const values = parsePrivateJson((await runContainer(effects,record,[kind,'inspect',...ids],options)).stdout);
-  checked(Array.isArray(values) && values.length === ids.length && values.every((v,i)=>
+  const values = await inspectObjects(effects,record,kind,ids,{...options,parse:parsePrivateJson});
+  checked(values.every((v,i)=>
     ((kind === 'volume' ? v.Name : v.Id ?? v.ID) === ids[i] || kind==='network' && engineName(record)==='podman' && v.Name===ids[i] && /^[a-f0-9]{64}$/.test(v.Id))), 'Engine inventory changed during inspection');
   return values;
 }
