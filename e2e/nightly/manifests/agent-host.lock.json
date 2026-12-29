@@ -7,11 +7,11 @@
       "name": "ours-nightly-e2e-agent-host",
       "dependencies": {
         "@cucumber/cucumber": "13.2.1",
-        "@ours.network/cli": "7.0.0-nightly.1",
-        "@ours.network/cowork": "3.0.0-nightly.20261211.3dd58a6",
-        "@ours.network/fleet": "3.0.0-nightly.1",
-        "@ours.network/fleet-codex": "3.0.0-nightly.1",
-        "@ours.network/sdk": "7.0.0-nightly.1"
+        "@ours.network/cli": "7.0.0-nightly.4",
+        "@ours.network/cowork": "3.0.0-nightly.20261229.14d264b",
+        "@ours.network/fleet": "3.0.0-nightly.64",
+        "@ours.network/fleet-codex": "3.0.0-nightly.64",
+        "@ours.network/sdk": "7.0.0-nightly.4"
       }
     },
     "node_modules/@agentclientprotocol/claude-agent-acp": {
@@ -866,12 +866,12 @@
       }
     },
     "node_modules/@ours.network/cli": {
-      "version": "7.0.0-nightly.1",
-      "resolved": "https://registry.npmjs.org/@ours.network/cli/-/cli-7.0.0-nightly.1.tgz",
-      "integrity": "sha512-afZTjOsPJLCDG7Uo8N1+fjzr3Spfadn16T9Mp5aTSJGNKz3nFbfoar2n2/59ul/mRjSBB89AfwrOB23vvpuU2Q==",
+      "version": "7.0.0-nightly.4",
+      "resolved": "https://registry.npmjs.org/@ours.network/cli/-/cli-7.0.0-nightly.4.tgz",
+      "integrity": "sha512-lP3jeC76Ca5F1Y3x1Mo1XF90mfOpdSD5j67hHNEbnRrF+n/v0OuNVomAqSWBKYN7jdACM168Z6tVV0GU5TDk5w==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "@ours.network/sdk": "7.0.0-nightly.1"
+        "@ours.network/sdk": "7.0.0-nightly.4"
       },
       "bin": {
         "ours": "dist/cli.js"
@@ -881,12 +881,12 @@
       }
     },
     "node_modules/@ours.network/cowork": {
-      "version": "3.0.0-nightly.20261211.3dd58a6",
-      "resolved": "https://registry.npmjs.org/@ours.network/cowork/-/cowork-3.0.0-nightly.20261211.3dd58a6.tgz",
-      "integrity": "sha512-GwmxzzQ+b5KDY8wpq0OGgXvS+QlWp47JNPt9tOtM8toaKtS9vxLDlHoFvhhNk+v0Q67OaBMIVdl28QeJd1/Npw==",
+      "version": "3.0.0-nightly.20261229.14d264b",
+      "resolved": "https://registry.npmjs.org/@ours.network/cowork/-/cowork-3.0.0-nightly.20261229.14d264b.tgz",
+      "integrity": "sha512-qFSC/TLexqjGngoaUW5vr1jd+ES47iKii4CZQ7bhVZ/eWpGLq8gmLYduYnnkescXuvneFaxKe9URkVVKfIiByQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
-        "@ours.network/sdk": "7.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.4",
         "ajv": "8.20.0",
         "better-sqlite3": "13.0.3",
         "react": "18.3.1",
@@ -901,20 +901,21 @@
       }
     },
     "node_modules/@ours.network/fleet": {
-      "version": "3.0.0-nightly.1",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-3.0.0-nightly.1.tgz",
-      "integrity": "sha512-8AkXVTkvNahdxl+pxgZoB7PQ9k450coos4+wdheSwj+RCFiR+T8IirJuIurrbM35+TlMBaeXYSzfySfK/cTqdQ==",
+      "version": "3.0.0-nightly.64",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-3.0.0-nightly.64.tgz",
+      "integrity": "sha512-GDeW0YS3mTEk7gC/v2iU2j5q79SNGPKNuLX/1i08SBqIVIbeXHZoX4mKCeiJvEtfzWEFWbxcTo6b4vK6Aser2g==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.3.0",
         "@fastify/websocket": "^11.2.0",
-        "@ours.network/cli": "7.0.0-nightly.1",
-        "@ours.network/mcp": "3.0.0-nightly.1",
-        "@ours.network/sdk": "7.0.0-nightly.1",
+        "@ours.network/cli": "7.0.0-nightly.4",
+        "@ours.network/mcp": "3.0.0-nightly.8",
+        "@ours.network/sdk": "7.0.0-nightly.4",
         "commander": "^12.1.0",
         "fastify": "^5.5.0",
         "qrcode": "1.5.4",
         "secure-json-parse": "^4.1.0",
+        "smol-toml": "1.9.1",
         "ws": "^8.18.3",
         "yaml": "^2.5.0",
         "zod": "^4.4.3"
@@ -931,9 +932,9 @@
       }
     },
     "node_modules/@ours.network/fleet-codex": {
-      "version": "3.0.0-nightly.1",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet-codex/-/fleet-codex-3.0.0-nightly.1.tgz",
-      "integrity": "sha512-Pg+Js1i50hAw5dGlv+Ut25TW+Y0fZoQJD3+N5yVG3/mICBbQEuVbexrPwDjEfR+wY19sTgO0kMgoDfXBQxh+Lg==",
+      "version": "3.0.0-nightly.64",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet-codex/-/fleet-codex-3.0.0-nightly.64.tgz",
+      "integrity": "sha512-orTDiwO4LHb6Wrvo7gne5/CAZt1ufczXOiQr0WV1Cb0Vo8zfHLI/wdnaYUpoGigcJ0dEmDcqzlnIdkuJh67qdA==",
       "license": "FSL-1.1-Apache-2.0",
       "bin": {
         "ours-fleet-codex-install": "bin/ours-fleet-codex-install.mjs"
@@ -961,13 +962,13 @@
       }
     },
     "node_modules/@ours.network/mcp": {
-      "version": "3.0.0-nightly.1",
-      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-3.0.0-nightly.1.tgz",
-      "integrity": "sha512-kiC3Bqr5ebS0ddrkajEjRuM5m0pP3GBqz4UgcK237YqkmIGbD7UfEKVjlQvHVn5x6TaLitrWHRbi9zFEETD55g==",
+      "version": "3.0.0-nightly.8",
+      "resolved": "https://registry.npmjs.org/@ours.network/mcp/-/mcp-3.0.0-nightly.8.tgz",
+      "integrity": "sha512-Iywx5XZp8vtKP247C7k7MAbZr3BbcLAAX7VwGKXEfoh6dUzZZ6F/rrn9J/TWVKOV9lFjBxAs/8Sa0uwacdwn9g==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
-        "@ours.network/sdk": "7.0.0-nightly.1",
+        "@ours.network/sdk": "7.0.0-nightly.4",
         "zod": "^3.23.8"
       },
       "bin": {
@@ -978,9 +979,9 @@
       }
     },
     "node_modules/@ours.network/sdk": {
-      "version": "7.0.0-nightly.1",
-      "resolved": "https://registry.npmjs.org/@ours.network/sdk/-/sdk-7.0.0-nightly.1.tgz",
-      "integrity": "sha512-IUYp6TT77OWXZl358c8qNdi8bPbYsNja66UyNYY7qFidZmrzW75UWpzUgwpb1PRgQcgR52iatXoAKldmkP+dlg==",
+      "version": "7.0.0-nightly.4",
+      "resolved": "https://registry.npmjs.org/@ours.network/sdk/-/sdk-7.0.0-nightly.4.tgz",
+      "integrity": "sha512-7AP06MTZVpRsPHYvbC3flJPOdOV4sa+5LBMcZhYXTl/B6+rIuN1GlgmwSHsMrl94uPY+YoMK9yDtwptOkAeK6Q==",
       "license": "FSL-1.1-Apache-2.0",
       "workspaces": [
         ".",
@@ -3436,6 +3437,18 @@
       },
       "funding": {
         "url": "https://github.com/sponsors/ljharb"
+      }
+    },
+    "node_modules/smol-toml": {
+      "version": "1.9.1",
+      "resolved": "https://registry.npmjs.org/smol-toml/-/smol-toml-1.9.1.tgz",
+      "integrity": "sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==",
+      "license": "BSD-3-Clause",
+      "engines": {
+        "node": ">= 18"
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/cyyynthia"
       }
     },
     "node_modules/sonic-boom": {

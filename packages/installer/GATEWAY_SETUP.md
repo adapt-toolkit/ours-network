@@ -10,10 +10,10 @@ control local processes; they do not carry server management requests.
 ## Release availability
 
 The nightly manifest selects one published dependency graph: SDK
-`7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon `7.0.0-nightly.3`,
-Fleet `3.0.0-nightly.63`, MCP/Codex/Claude Code `3.0.0-nightly.7`,
-Telegram `3.0.0-nightly.8`, Messenger `3.0.0-nightly.7`, Notifications
-`2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261225.10b2033`. Exact archive checksums are retained in
+`7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon `7.0.0-nightly.4`,
+Fleet `3.0.0-nightly.64`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
+Telegram `3.0.0-nightly.9`, Messenger `3.0.0-nightly.8`, Notifications
+`2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261229.14d264b`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
 
 The coordinated installer release must include these pins before using the
