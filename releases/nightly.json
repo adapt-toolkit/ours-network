@@ -28,8 +28,8 @@
       "integrity": "sha512-nL7nPBFzK6pFsuACP1GCPG6klIPHp/1dGJdCSi+BZJMIx5SebKzp6g+cD1ZGdBiAlEi8OwALGopkWrSfT90Wkg=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.0-nightly.64",
-      "integrity": "sha512-GDeW0YS3mTEk7gC/v2iU2j5q79SNGPKNuLX/1i08SBqIVIbeXHZoX4mKCeiJvEtfzWEFWbxcTo6b4vK6Aser2g=="
+      "version": "3.0.0-nightly.65",
+      "integrity": "sha512-H8BeG/aj0cssyzhi9HhVo6z78ghvkDHCVpAwoL8nZmfQLsKihyp5PYocXabN/VL5znfH/GHfsPIoNEXqC5gxaQ=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0-nightly.8",
@@ -48,12 +48,12 @@
       "integrity": "sha512-nB6Vke+P22esHeIJvDAyhZcntPxZz6+NAxhRSkQ1Kd8X1VelsFV9vhJPr52ceLP3x4Vbahh48KiuA8FwdxSAvw=="
     },
     "@ours.network/fleet-codex": {
-      "version": "3.0.0-nightly.64",
-      "integrity": "sha512-orTDiwO4LHb6Wrvo7gne5/CAZt1ufczXOiQr0WV1Cb0Vo8zfHLI/wdnaYUpoGigcJ0dEmDcqzlnIdkuJh67qdA=="
+      "version": "3.0.0-nightly.65",
+      "integrity": "sha512-E5tmCGSRGQwXx9OdM9Ov83gXvm0Yw2HB4GDnd13j2jMZEoE+GLT3pTWjfAfpZT2JswOgDeghXflcn+z4ueHxRw=="
     },
     "@ours.network/fleet-claude-code": {
-      "version": "3.0.0-nightly.64",
-      "integrity": "sha512-hUbCMSBLv6XRMh72WW8hFAFp0stQr0gI1rDPMq8M8pIft8HIokt06ib27XnKHPpe2hFSMr9njHkqgeAPUgMfWg=="
+      "version": "3.0.0-nightly.65",
+      "integrity": "sha512-v/0Bdp0Uqmxfk7zQ9V3mZ1ji6CtsR4YkNYF82cAy+DTH02Kly4ZDDME1stgcOU8GCAEaQnM8aFY8PvZBNJrKmQ=="
     }
   },
   "hostCli": {

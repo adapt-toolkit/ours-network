@@ -9,8 +9,8 @@
         "@cucumber/cucumber": "13.2.1",
         "@ours.network/cli": "7.0.0-nightly.4",
         "@ours.network/cowork": "3.0.0-nightly.20261229.14d264b",
-        "@ours.network/fleet": "3.0.0-nightly.64",
-        "@ours.network/fleet-codex": "3.0.0-nightly.64",
+        "@ours.network/fleet": "3.0.0-nightly.65",
+        "@ours.network/fleet-codex": "3.0.0-nightly.65",
         "@ours.network/sdk": "7.0.0-nightly.4"
       }
     },
@@ -901,9 +901,9 @@
       }
     },
     "node_modules/@ours.network/fleet": {
-      "version": "3.0.0-nightly.64",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-3.0.0-nightly.64.tgz",
-      "integrity": "sha512-GDeW0YS3mTEk7gC/v2iU2j5q79SNGPKNuLX/1i08SBqIVIbeXHZoX4mKCeiJvEtfzWEFWbxcTo6b4vK6Aser2g==",
+      "version": "3.0.0-nightly.65",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet/-/fleet-3.0.0-nightly.65.tgz",
+      "integrity": "sha512-H8BeG/aj0cssyzhi9HhVo6z78ghvkDHCVpAwoL8nZmfQLsKihyp5PYocXabN/VL5znfH/GHfsPIoNEXqC5gxaQ==",
       "license": "FSL-1.1-Apache-2.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.3.0",
@@ -932,9 +932,9 @@
       }
     },
     "node_modules/@ours.network/fleet-codex": {
-      "version": "3.0.0-nightly.64",
-      "resolved": "https://registry.npmjs.org/@ours.network/fleet-codex/-/fleet-codex-3.0.0-nightly.64.tgz",
-      "integrity": "sha512-orTDiwO4LHb6Wrvo7gne5/CAZt1ufczXOiQr0WV1Cb0Vo8zfHLI/wdnaYUpoGigcJ0dEmDcqzlnIdkuJh67qdA==",
+      "version": "3.0.0-nightly.65",
+      "resolved": "https://registry.npmjs.org/@ours.network/fleet-codex/-/fleet-codex-3.0.0-nightly.65.tgz",
+      "integrity": "sha512-E5tmCGSRGQwXx9OdM9Ov83gXvm0Yw2HB4GDnd13j2jMZEoE+GLT3pTWjfAfpZT2JswOgDeghXflcn+z4ueHxRw==",
       "license": "FSL-1.1-Apache-2.0",
       "bin": {
         "ours-fleet-codex-install": "bin/ours-fleet-codex-install.mjs"

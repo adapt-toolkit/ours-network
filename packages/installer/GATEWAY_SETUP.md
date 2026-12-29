@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon `7.0.0-nightly.4`,
-Fleet `3.0.0-nightly.64`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
+Fleet `3.0.0-nightly.65`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
 Telegram `3.0.0-nightly.9`, Messenger `3.0.0-nightly.8`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261229.14d264b`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -27,14 +27,12 @@ Client profile commands do not control server processes.
 
 ## Personal Assistant on a new nightly workspace
 
-First-time setup through this Fleet CLI or a matching nightly App enables
-personal chat before Assistant starts. The App must request personal chat
-during setup. Older Apps leave the mode unchanged. The setting affects new
-profiles only. Existing profiles, paused delivery and environment overrides
-keep their previous behaviour. This release writes the selected chat mode
-before publishing the first configuration. If setup was interrupted on an
-older release, check the selected mode as described below. An update does
-not infer a different choice for an existing profile.
+Open the workspace in the matching nightly App. The first screen already is the
+conversation with your Assistant: it asks for its name (Ours is suggested), your
+subscription, a model, and when it should ask you first, then it starts. The
+messages of the setup stay in that conversation, also after a restart. What you
+write before the start is answered afterwards. Only the choices shown in the
+conversation are saved. If you answer in two tabs, the newer answer counts.
 
 ## Personal Assistant on an existing nightly workspace
 
@@ -50,9 +48,9 @@ manager interrupts all its agents. Wait for them to resume.
 Run `ours-fleet --version` and `ours-fleet service check`. Confirm the Fleet version
 above and resolve any stale or unconfirmed service before continuing. Use the same
 Fleet home as the services. Run `ours-fleet assistant-chat status` first.
-If the mode is already `on`, skip the next three commands. Keep an existing
-pause or legacy choice unless the owner chooses to switch. Without an
-environment override, use these commands to enable personal chat.
+Personal chat is on by default, and a `legacy` choice saved by an earlier release
+now means on. If the mode is `on`, only the restart is needed. If it is paused and
+the owner wants it back, use all three commands.
 
 ```sh
 ours-fleet assistant-chat on
@@ -66,18 +64,14 @@ The setting persists across updates. System push is disabled in `/nightly/`.
 
 ## Personal conversations with persistent agents
 
-Update Ours App and reload open tabs on each device before switching modes.
-An older tab can retain previously displayed work logs. New managed persistent
-agents start with personal conversations. For an existing named agent, open
-its profile, select **Enable personal chat** and confirm. Wait for its current
-work to finish, then restart that agent by name. Assistant has its own controls
-described above. A worker still on Fleet nightly.40 can create cards that appear
-as already read during a rolling upgrade.
+Update Ours App and reload open tabs on each device. Every persistent agent has
+one conversation, its personal chat. Its internal prompts and tool activity are
+not shown there. After an update from a release that showed them, the App may
+say that an agent needs one restart to open its chat. Wait for its current work
+to finish before you confirm. Temporary and mission sessions still show their
+session. To suspend delivery, choose **Pause** in the agent profile.
 
-To suspend personal delivery, choose **Pause** in the agent profile. **Show
-work log** exposes internal prompts and tool activity after confirmation.
-Keep the updated Fleet server in place. Earlier servers do not enforce work
-log restrictions for named personal conversations.
+You can rename any persistent agent in its profile. Its address stays the same.
 
 ## Channels in Ours App
 
@@ -140,11 +134,6 @@ To pause delivery, run `ours-fleet assistant-chat pause`. In-flight work may
 finish. Personal history remains readable after activation. To resume, repeat
 the commands above. Keep the local Fleet state, including the identity marker
 and chat database. The server recovery backup covers server data separately.
-
-**Privacy warning.** Only if you accept exposing internal session activity,
-run `ours-fleet assistant-chat legacy --confirm-private-transcript`, restart
-Assistant and reload the App. This changes the conversation view and preserves
-the personal history.
 
 ## Fresh full-stack setup on localhost:4050
 
