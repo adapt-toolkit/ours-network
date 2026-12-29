@@ -7,7 +7,7 @@
     "@ours.network/sdk": "7.0.0-nightly.4",
     "@ours.network/cli": "7.0.0-nightly.4",
     "@ours.network/cowork": "3.0.0-nightly.20261229.14d264b",
-    "@ours.network/fleet": "3.0.0-nightly.65",
-    "@ours.network/fleet-codex": "3.0.0-nightly.65"
+    "@ours.network/fleet": "3.0.0-nightly.66",
+    "@ours.network/fleet-codex": "3.0.0-nightly.66"
   }
 }

@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon `7.0.0-nightly.4`,
-Fleet `3.0.0-nightly.65`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
+Fleet `3.0.0-nightly.66`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
 Telegram `3.0.0-nightly.9`, Messenger `3.0.0-nightly.8`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261229.14d264b`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -33,6 +33,8 @@ subscription, a model, and when it should ask you first, then it starts. The
 messages of the setup stay in that conversation, also after a restart. What you
 write before the start is answered afterwards. Only the choices shown in the
 conversation are saved. If you answer in two tabs, the newer answer counts.
+These choices apply only to your Assistant. The App asks for the models of a
+mission team when you first start a mission that needs them.
 
 ## Personal Assistant on an existing nightly workspace
 
@@ -69,7 +71,8 @@ one conversation, its personal chat. Its internal prompts and tool activity are
 not shown there. After an update from a release that showed them, the App may
 say that an agent needs one restart to open its chat. Wait for its current work
 to finish before you confirm. Temporary and mission sessions still show their
-session. To suspend delivery, choose **Pause** in the agent profile.
+session. To suspend delivery to an agent, open its **Agent actions** and choose
+**Personal chat**, then **Pause**.
 
 You can rename any persistent agent in its profile. Its address stays the same.
 
