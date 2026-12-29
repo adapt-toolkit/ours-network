@@ -104,9 +104,10 @@ After(async function ({ result, pickle }) {
   }
 });
 
-/** Identity addresses `name@<principal CID>`: the name is case-sensitive, only the CID is case-canonical. */
+const ADDRESS = /^([0-9a-f]{32})@([0-9A-Fa-f]{64})$/;
+export const isAddress = value => ADDRESS.test(String(value ?? ''));
+/** Identity addresses `<agent ID>@<principal CID>`: only the CID may be written in either case. */
 export function sameAddress(left, right) {
-  const parse = value => /^(.+)@([0-9A-Fa-f]{64})$/.exec(String(value ?? ''));
-  const a = parse(left), b = parse(right);
+  const a = ADDRESS.exec(String(left ?? '')), b = ADDRESS.exec(String(right ?? ''));
   return Boolean(a && b && a[1] === b[1] && a[2].toLowerCase() === b[2].toLowerCase());
 }

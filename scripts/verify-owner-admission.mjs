@@ -1,6 +1,6 @@
 /**
  * After a real installation: a room created by the installed Fleet admits the
- * person's own Messenger identity (its full name@principalCid address) as its
+ * person's own Messenger identity (its full `<agent ID>@<principal CID>` address) as its
  * Owner, and refuses another identity of the same principal. Uses the
  * running published Messenger, Cowork and daemon through the installed gateway;
  * no account App, tunnel or agent is involved. Prints identities and room
@@ -14,9 +14,9 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const CID = /^[0-9A-Fa-f]{64}$/;
-const ADDRESS = /^(.+)@([0-9A-Fa-f]{64})$/;
-/** Identity addresses: the name is case-sensitive, only the principal CID is case-canonical. */
-const canonical = value => { const m = ADDRESS.exec(String(value ?? '')); return m ? `${m[1]}@${m[2].toLowerCase()}` : String(value ?? '').toLowerCase(); };
+const ADDRESS = /^([0-9a-f]{32})@([0-9A-Fa-f]{64})$/;
+/** Identity addresses and principal CIDs: only the CID may be written in either case. */
+const canonical = value => { const m = ADDRESS.exec(String(value ?? '')); return m ? `${m[1]}@${m[2].toLowerCase()}` : CID.test(String(value ?? '')) ? String(value).toLowerCase() : String(value ?? ''); };
 const same = (a, b) => canonical(a) === canonical(b);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -37,11 +37,13 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
   // The identity Fleet records as Owner: Messenger's own full address in the default principal.
   const identity = await messenger('identity');
   assert.match(String(identity.principalCid), CID);
-  assert.equal(identity.address, `${identity.name}@${identity.principalCid}`, 'Messenger reports its full identity address');
+  assert.match(String(identity.address), ADDRESS);
+  assert.equal(identity.address, `${identity.agentId}@${identity.principalCid}`, 'Messenger reports its full identity address');
   assert.ok(same(identity.address, expectedAddress), 'Messenger runs as the identity the installation selected');
   const owner = canonical(identity.address);
-  // Another identity of the same principal: same CID, different name. It must not be admitted as this Owner.
-  const sibling = canonical(`${identity.name}-other@${identity.principalCid}`);
+  // Another identity of the same principal: same CID, a valid but different agent ID. It must not be admitted as this Owner.
+  const sibling = canonical(`${identity.agentId.replace(/^./, first => first === '0' ? '1' : '0')}@${identity.principalCid}`);
+  assert.match(sibling, ADDRESS); assert.ok(!same(sibling, owner), 'the other identity differs only in its agent ID');
   const invitation = (await messenger('invites', { mode: 'public' })).blob;
   assert.ok(typeof invitation === 'string' && invitation.length > 0, 'Messenger issues a public invitation for its identity');
 
@@ -68,7 +70,7 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
 
   // The principal CID written in mixed case, as a person editing the file might: the same identity must still be admitted.
   const cid = owner.slice(owner.lastIndexOf('@') + 1);
-  const mixed = `${identity.name}@${[...cid].map((char, index) => index % 2 ? char : char.toUpperCase()).join('')}`;
+  const mixed = `${identity.agentId}@${[...cid].map((char, index) => index % 2 ? char : char.toUpperCase()).join('')}`;
   assert.ok(mixed !== owner, 'the expected identity is written with a mixed-case principal CID');
   const home = fleetHome('fleet-owner', mixed), name = `owner-gate-${randomBytes(4).toString('hex')}`;
   const created = fleet(home, ['room', 'create', '--name', name, '--goal', 'Owner admission check', '--json']);
@@ -106,7 +108,7 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
     for (let attempt = 0; attempt < 60 && !sibling; attempt++) {
       const listed = await messenger('identities');
       const rows = Array.isArray(listed) ? listed : listed.identities ?? [];
-      sibling = rows.find(row => row.name === roomAddress[1] && same(row.principalCid, identity.principalCid));
+      sibling = rows.find(row => same(row.address, room.room_identity_cid));
       if (!sibling) await wait(1000);
     }
     assert.ok(sibling, 'the room identity is an identity of the Messenger principal');
@@ -118,11 +120,10 @@ export async function verifyOwnerAdmission({ env, prefix, root, expectedAddress 
       if (!contact) await wait(1000);
     }
     assert.ok(contact, 'the room appears among the Messenger contacts of the admitted identity');
-    // The contact's remote name is the room identity's exact (case-sensitive) name; `name` is only a display alias.
-    assert.equal(contact.remote, roomAddress[1], 'the contact is the room identity by its exact name');
+    assert.equal(contact.agentId, roomAddress[1], 'the contact is the room identity by its agent ID');
   }
 
-  // The check is real: with another identity of the same principal written as Owner (`<name>-other`, which
+  // The check is real: with another identity of the same principal written as Owner (a valid agent ID that
   // does not exist), the room gets no Owner and never becomes active, and Messenger is not seated in its place.
   const other = fleetHome('fleet-sibling-owner', sibling), otherName = `owner-gate-sibling-${randomBytes(4).toString('hex')}`;
   const refused = fleet(other, ['room', 'create', '--name', otherName, '--goal', 'Owner admission check', '--json']);

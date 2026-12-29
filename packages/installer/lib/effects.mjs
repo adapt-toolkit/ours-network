@@ -36,6 +36,7 @@ import { connect as netConnect } from 'node:net';
 import { clientPackageNames, clientSourceNames, maintenanceServices, installationPaths, validateInstallation, consumerServiceState, unitNameForStateDir, launchdLabelForStateDir, messengerServicePlan, selectSourcePackages, resolveSourcePolicy, SERVER_SERVICES } from './plan.mjs';
 import { validateHostProfile, validateGatewayClientProfile } from './target.mjs';
 import { GATEWAY_IMAGE, serverBase, validateGatewayDiscovery, gatewayCompose, gatewayNginx, gatewayAddress, gatewayReadinessScript, describeGatewayReadiness } from './gateway.mjs';
+import { hostPrincipalName } from './principal-name.mjs';
 import { createServerOnboarding, validateIdentityName, retainedCredentialRefused } from './server-onboarding.mjs';
 import { atomicWriteConfig, snapshotConfig, restoreConfig } from './config.mjs';
 import { select as selectOnTty, multiselect as multiselectOnTty, askLine as askLineOnTty } from './prompt.mjs';
@@ -660,9 +661,9 @@ export const RETAINED_CONSUMER_INVENTORY = `
           if(!cowork && !stat) continue;
           if(!stat?.isFile()) return null;
           const data=JSON.parse(fs.readFileSync(file,'utf8'));
-          if(cowork ? data?.room_id!==entry.name || !data.identity_name || !data.identity_cid
-                    : data?.name!==entry.name || data.v!==1) return 'malformed';
-          rows.push(cowork?{name:entry.name,identity:data.identity_name,cid:data.identity_cid}:{name:entry.name,identity:entry.name});
+          if(cowork ? data?.room_id!==entry.name || !data.identity_agent_id || !data.identity_cid
+                    : data?.name!==entry.name || data.v!==1 || !data.identityId) return 'malformed';
+          rows.push(cowork?{name:entry.name,agentId:data.identity_agent_id,cid:data.identity_cid}:{name:entry.name,agentId:data.identityId});
         }
         return rows;
       }
@@ -707,6 +708,7 @@ export function networkEffects(effects) {
       OURS_COWORK_PORT: String(ports.coworkPort),
       OURS_MESSENGER_PORT: String(ports.messengerPort),
       OURS_MESSENGER_IDENTITY: record.messengerIdentity ?? '',
+      OURS_PRINCIPAL_NAME: hostPrincipalName(),
     };
   };
   const composeArgs = (record, args) => {
@@ -792,7 +794,7 @@ export function networkEffects(effects) {
     const state = paths[service];
     const credentialPath = paths.credentials[service];
     const common = { OURS_DAEMON_ID: record.instanceId, OURS_DAEMON_URL: `http://127.0.0.1:${record.port}`, OURS_DAEMON_CREDENTIAL_PATH: credentialPath };
-    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId };
+    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId, OURS_PRINCIPAL_NAME: hostPrincipalName() };
     if (service === 'telegram') return { OURS_TG_CONFIG: join(state, 'config.json'), OURS_TG_STATE_DIR: state, OURS_TG_CONTROL_PORT: '3051', OURS_TG_DAEMON_URL: common.OURS_DAEMON_URL, OURS_TG_DAEMON_ID: record.instanceId, OURS_TG_DAEMON_CREDENTIAL_PATH: credentialPath };
     if (service === 'cowork') return { ...common, OURS_COWORK_CONFIG: join(state, 'config.json'), OURS_COWORK_STATE_DIR: state, OURS_COWORK_REST_PORT: String(record.coworkPort) };
     return { ...common, OURS_MESSENGER_STATE_DIR: state, ...(record.messengerIdentity ? { OURS_MESSENGER_IDENTITY: record.messengerIdentity } : {}), OURS_MESSENGER_PORT: String(record.messengerPort), OURS_MESSENGER_HOST: '127.0.0.1', OURS_MESSENGER_PUBLIC_ORIGIN: `http://127.0.0.1:${record.messengerPort}` };
@@ -903,8 +905,9 @@ export function networkEffects(effects) {
   async function resetBindings(record, actual, rows) {
     const bindings = {};
     if (record.services.includes('messenger')) {
-      const row = rows.find(row=>row.name===record.messengerIdentity && row.temporary===false);
-      bindings.messenger = row ? {name:row.name,cid:row.principalCid} : null;
+      // The configured name found the agent once; its ID finds it after a rename.
+      const row = rows.find(row=>(record.messengerAgentId ? row.id===record.messengerAgentId : row.name===record.messengerIdentity) && row.temporary===false);
+      bindings.messenger = row ? {name:record.messengerIdentity,cid:row.principalCid,agentId:row.id} : null;
     }
     if (record.services.includes('cowork')) {
       bindings.cowork = null;
@@ -1539,7 +1542,10 @@ export function networkEffects(effects) {
         await effects.copyDockerBuildRecords(record, current);
       }
       const currentRecords = readBuildRecords(current), candidateRecords = readBuildRecords(candidate.workDir);
-      if (compatible && operation !== 'rebuild') return;
+      if (compatible && operation !== 'rebuild') {
+        const { refuseOldDaemonState } = await import('./state-validation.mjs');
+        return refuseOldDaemonState(record, candidate, effects);
+      }
       if (!equalBuildRecords(currentRecords, candidateRecords)) {
         throw new Error('Different build or missing verified context requires reviewed storage compatibility; use server update with --compatible');
       }

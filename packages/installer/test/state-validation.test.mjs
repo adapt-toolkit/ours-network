@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { installationPaths } from '../lib/plan.mjs';
-import { validatePackageState } from '../lib/state-validation.mjs';
+import { OLD_STATE_REFUSED, refuseOldDaemonState, validatePackageState } from '../lib/state-validation.mjs';
 import { realEffects } from '../lib/effects.mjs';
 import { selectedComponents, validateDockerLayout } from '../assets/scripts/maintenance/docker-layout-conversion.mjs';
 
@@ -30,6 +30,12 @@ test('native state validation accepts the selected build and refuses mixed prove
     write(join(paths.cowork, 'config.json'), JSON.stringify({ stateDir: paths.cowork }));
     for (const credential of [profile.credentialPath, ...Object.values(paths.credentials)]) write(credential, 'opaque-token');
     validatePackageState(record);
+    // A current installation never writes that MCP section; a different one is refused.
+    write(paths.config, JSON.stringify({ stateDir: paths.daemon, port: 3050 }));
+    validatePackageState(record);
+    write(paths.config, JSON.stringify({ stateDir: paths.daemon, port: 3050, networkMcp: { profile: {}, applicationConfigPath: join(paths.mcp, 'config.json') } }));
+    assert.throws(() => validatePackageState(record), /inconsistent/);
+    write(paths.config, JSON.stringify({ stateDir: paths.daemon, port: 3050 }));
     write(join(paths.telegram, '.ours-provenance/package-lock.json'), '{"other":true}');
     assert.throws(() => validatePackageState(record), /telegram differs from the selected build/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -120,6 +126,57 @@ test('a collaboration-tools installation validates only its daemon state after a
     assert.ok(workspace.volumes.some(v => v.target === '/var/lib/ours-cowork' && v.volume.subpath === 'state/cowork'), 'the workspace keeps its full validation');
     assert.equal(workspace.environment.OURS_SERVER_APPLICATIONS, '');
     assert.ok(definitions.every(value => value.volumes.storage.external === true && value.volumes.storage.name === 'ours-fixture_server-storage'));
+    assert.deepEqual(fs.readdirSync(root), []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// Stands in for the selected SDK: it alone decides which stored state its daemon can read.
+const stubSdk = (workDir, { stateLayout = true } = {}) => {
+  const sdk = join(workDir, 'node_modules/@ours.network/sdk');
+  write(join(sdk, 'package.json'), JSON.stringify({ name: '@ours.network/sdk', type: 'module', exports: { '.': './index.js', ...(stateLayout ? { './state-layout': './state-layout.js' } : {}) } }));
+  write(join(sdk, 'index.js'), '');
+  if (stateLayout) write(join(sdk, 'state-layout.js'), `import { readFileSync } from 'node:fs';
+export function assertNoOldStateLayout(dir) { if (JSON.parse(readFileSync(dir + '/principals.json')).v < 2) throw Object.assign(new Error('old'), { code: 'STATE_DIR_NOT_EMPTY_OLD_LAYOUT' }); }`);
+};
+
+test('an update to a release that cannot read the stored state is refused before anything stops', async () => {
+  const root = temporary('ours-old-state-');
+  try {
+    const record = { schema: 2, mode: 'packages', root, workDir: join(root, 'runtime') };
+    const candidate = { ...record, workDir: join(root, 'candidate') };
+    const table = join(installationPaths(record).daemon, 'principals.json'), old = JSON.stringify({ v: 1, principals: [] });
+    write(table, old);
+    write(join(candidate.workDir, 'package.json'), '{}');
+    const effects = realEffects({ env: {}, home: root });
+    await assert.rejects(refuseOldDaemonState(record, candidate, effects), /could not|Cannot find|state-layout|failed/i, 'a candidate without an SDK is never treated as compatible');
+    stubSdk(candidate.workDir);
+    await assert.rejects(refuseOldDaemonState(record, candidate, effects), error => error.message === OLD_STATE_REFUSED);
+    assert.equal(fs.readFileSync(table, 'utf8'), old);
+    fs.writeFileSync(table, JSON.stringify({ v: 2, principals: [] }));
+    await refuseOldDaemonState(record, candidate, effects);
+    fs.rmSync(join(candidate.workDir, 'node_modules'), { recursive: true });
+    fs.writeFileSync(table, old);
+    stubSdk(candidate.workDir, { stateLayout: false });
+    await refuseOldDaemonState(record, candidate, effects); // an older selected SDK reads its own state
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the Docker state check runs in the new image and mounts the live storage read-only', async () => {
+  const root = temporary('ours-old-state-docker-');
+  const effects = realEffects({ env: {}, home: root });
+  let answer = '{"refused":true}', definition, args;
+  effects.run = async (_command, value) => { args = value; definition = JSON.parse(fs.readFileSync(value[value.indexOf('--file') + 1])); return { code: 0, stdout: answer }; };
+  try {
+    const record = { root, mode: 'docker', project: 'ours-fixture', uid: 1000, gid: 1000 }, candidate = { root: join(root, '.build-x'), mode: 'docker', project: 'ours-next' };
+    await assert.rejects(refuseOldDaemonState(record, candidate, effects), error => error.message === OLD_STATE_REFUSED);
+    const service = definition.services['state-check'];
+    assert.equal(service.image, 'ours-next:runtime');
+    assert.equal(service.network_mode, 'none');
+    assert.deepEqual(service.volumes.map(v => [v.source, v.read_only]), [['storage', true]]);
+    assert.equal(definition.volumes.storage.name, 'ours-fixture_server-storage');
+    assert.equal(args.at(-1), '/storage/state/daemon');
+    answer = '{"refused":false}'; await refuseOldDaemonState(record, candidate, effects);
+    answer = ''; await assert.rejects(refuseOldDaemonState(record, candidate, effects), /could not be checked/);
     assert.deepEqual(fs.readdirSync(root), []);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

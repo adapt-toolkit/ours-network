@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline';
 // A suite-owned ACP peer: the model is deterministic; Fleet, Cowork and the
 // two daemons remain real published packages and separate processes.
 const sessionId = `e2e-${process.pid}`;
+const mode = 'agent-full-access';
 let activePrompt;
 const send = message => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 const update = text => send({ method: 'session/update', params: {
@@ -28,7 +29,12 @@ createInterface({ input: process.stdin }).on('line', line => {
       } });
       break;
     case 'session/new':
-      send({ id: request.id, result: { sessionId, configOptions: [] } });
+      // Fleet starts a Codex agent with "approval: allow" only in this mode.
+      send({ id: request.id, result: { sessionId, configOptions: [],
+        modes: { currentModeId: mode, availableModes: [{ id: mode, name: mode }] } } });
+      break;
+    case 'session/set_mode':
+      send({ id: request.id, result: {} });
       break;
     case 'session/prompt': {
       activePrompt = request.id;

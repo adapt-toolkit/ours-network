@@ -4,11 +4,11 @@
   "type": "module",
   "dependencies": {
     "@cucumber/cucumber": "13.2.1",
-    "@ours.network/sdk": "7.0.0-nightly.1",
-    "@ours.network/cli": "7.0.0-nightly.1",
-    "@ours.network/daemon": "7.0.0-nightly.1",
-    "@ours.network/tg-connector": "3.0.0-nightly.1",
-    "@ours.network/cowork": "3.0.0-nightly.20261211.3dd58a6",
-    "@ours.network/messenger-server": "3.0.0-nightly.1"
+    "@ours.network/sdk": "7.0.0-nightly.4",
+    "@ours.network/cli": "7.0.0-nightly.4",
+    "@ours.network/daemon": "7.0.0-nightly.4",
+    "@ours.network/tg-connector": "3.0.0-nightly.9",
+    "@ours.network/cowork": "3.0.0-nightly.20261229.14d264b",
+    "@ours.network/messenger-server": "3.0.0-nightly.8"
   }
 }

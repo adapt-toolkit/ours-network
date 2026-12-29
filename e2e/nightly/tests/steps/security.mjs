@@ -38,9 +38,9 @@ Given('private message and file state exists between two servers', async functio
   this.peer = await this.sender.addContact({ invite: invitation.blob });
   await until('contact establishment', async () => (await this.sender.listContacts()).contacts.some(x => sameAddress(x.address, this.peer.address)) ? true : undefined);
   this.privateText = `private-${randomUUID()}`;
-  this.message = await this.sender.sendMessage({ contact: this.peer.display, text: this.privateText });
+  this.message = await this.sender.sendMessage({ address: this.peer.address, text: this.privateText });
   this.bytes = Buffer.from(`secret fixture ${randomUUID()}`);
-  this.file = await this.sender.sendFile({ contact: this.peer.display, data_base64: this.bytes.toString('base64'), filename: 'private.txt', mime: 'text/plain' });
+  this.file = await this.sender.sendFile({ address: this.peer.address, data_base64: this.bytes.toString('base64'), filename: 'private.txt', mime: 'text/plain' });
   assert.equal(this.file.sent, true);
   await until('private file arrives', async () => (await this.receiver.listIncomingFiles()).some(x => x.wire_id === this.file.wire_id) ? true : undefined);
   await until('private message arrives', async () => (await this.receiver.listIncomingMessages()).some(x => x.wire_id === this.message.wire_id) ? true : undefined);
@@ -72,7 +72,7 @@ When('three uniquely identified messages are sent and drained one at a time', as
   await this.receiver.getMessages();
   this.sentIds = [];
   for (let i=0;i<3;i++) {
-    const sent = await this.sender.sendMessage({ contact: this.peer.display, text: `batch-${i}-${randomUUID()}` });
+    const sent = await this.sender.sendMessage({ address: this.peer.address, text: `batch-${i}-${randomUUID()}` });
     assert.equal(sent.sent, true); this.sentIds.push(sent.wire_id);
   }
   await until('all batch messages arrive', async () => {
@@ -102,7 +102,8 @@ When('the published MCP proxy starts with a private remote profile', async funct
   this.mcpDir = mkdtempSync(join(tmpdir(), 'ours-e2e-mcp-'));
   const profile = join(this.mcpDir,'profile.json');
   writeFileSync(profile,JSON.stringify({ serverUrl:nodes.a.serverUrl,expectedInstanceId:nodes.a.instanceId,credentialPath:nodes.a.credentialPath }),{mode:0o600});
-  this.transport = new StdioClientTransport({command:'/opt/ours/node_modules/.bin/ours-mcp',args:['proxy'],env:{...process.env,OURS_CONFIG:profile,OURS_MCP_CONFIG:join(this.mcpDir,'mcp.json'),CLAUDE_CODE_SESSION_ID:`e2e-${randomUUID()}`},stderr:'pipe'});
+  // MCP ties an identity to one Claude process. No Claude runs here, so the start is named explicitly, as Fleet does.
+  this.transport = new StdioClientTransport({command:'/opt/ours/node_modules/.bin/ours-mcp',args:['proxy'],env:{...process.env,OURS_CONFIG:profile,OURS_MCP_CONFIG:join(this.mcpDir,'mcp.json'),CLAUDE_CODE_SESSION_ID:`e2e-${randomUUID()}`,OURS_NATIVE_ACTIVATION:randomUUID()},stderr:'pipe'});
   this.mcp = new Client({name:'e2e',version:'1'});
   await this.mcp.connect(this.transport);
 });

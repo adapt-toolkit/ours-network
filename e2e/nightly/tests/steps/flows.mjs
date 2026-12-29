@@ -37,7 +37,7 @@ When('{string} adds {string} using the invitation', async function (owner, conta
 When('{string} sends {string} a message', async function (sender, receiver) {
   assert.equal(this.contactOwner, sender);
   const body = `nightly-e2e-${randomUUID()}`;
-  const sent = await person(this, sender).client.sendMessage({ contact: this.contact.display, text: body });
+  const sent = await person(this, sender).client.sendMessage({ address: this.contact.address, text: body });
   assert.equal(sent.sent, true);
   this.message = { sender, receiver, body, sent };
 });
@@ -56,7 +56,7 @@ When('{string} sends {string} a text file named {string}', async function (sende
   assert.equal(this.contactOwner, sender);
   const bytes = Buffer.from(`file-${randomUUID()}\n`, 'utf8');
   const sent = await person(this, sender).client.sendFile({
-    contact: this.contact.display, data_base64: bytes.toString('base64'),
+    address: this.contact.address, data_base64: bytes.toString('base64'),
     filename, mime: 'text/plain',
   });
   assert.equal(sent.sent, true);

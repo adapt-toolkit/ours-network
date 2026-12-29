@@ -59,8 +59,8 @@ test('retained-consumer inventory reads 0644/0664 metadata in 0755/0775 trees, a
   for (const [dirMode, fileMode, rootMode] of [[0o755, 0o644, 0o755], [0o775, 0o664, 0o775], [0o755, 0o644, 0o311]]) {
     const root = join(temp(t), 'state');
     for (const dir of ['cowork/rooms/r1', 'telegram/t1', 'messenger']) mkdirSync(join(root, dir), { recursive: true });
-    writeFileSync(join(root, 'cowork/rooms/r1/room.json'), JSON.stringify({ room_id: 'r1', identity_name: 'Room R', identity_cid: 'c'.repeat(64) }));
-    writeFileSync(join(root, 'telegram/t1/connection.json'), JSON.stringify({ v: 1, name: 't1' }));
+    writeFileSync(join(root, 'cowork/rooms/r1/room.json'), JSON.stringify({ room_id: 'r1', identity_name: 'Room R', identity_agent_id: 'd'.repeat(32), identity_cid: 'c'.repeat(64) }));
+    writeFileSync(join(root, 'telegram/t1/connection.json'), JSON.stringify({ v: 1, name: 't1', identityId: 'e'.repeat(32) }));
     writeFileSync(join(root, 'messenger/push.json'), JSON.stringify({ version: 3, identities: {} }));
     for (const file of ['cowork/rooms/r1/room.json', 'telegram/t1/connection.json', 'messenger/push.json']) chmodSync(join(root, file), fileMode);
     for (const dir of ['cowork/rooms/r1', 'cowork/rooms', 'cowork', 'telegram/t1', 'telegram', 'messenger']) chmodSync(join(root, dir), dirMode);
@@ -69,8 +69,8 @@ test('retained-consumer inventory reads 0644/0664 metadata in 0755/0775 trees, a
     chmodSync(root, 0o755);
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
-      cowork: [{ name: 'r1', identity: 'Room R', cid: 'c'.repeat(64) }],
-      telegram: [{ name: 't1', identity: 't1' }],
+      cowork: [{ name: 'r1', agentId: 'd'.repeat(32), cid: 'c'.repeat(64) }],
+      telegram: [{ name: 't1', agentId: 'e'.repeat(32) }],
       messenger: 'compatible',
     }, `dirs ${dirMode.toString(8)}, files ${fileMode.toString(8)}, root ${rootMode.toString(8)}`);
   }
@@ -80,11 +80,11 @@ test('retained-consumer inventory maps a real per-service access error to unread
   const { RETAINED_CONSUMER_INVENTORY } = await import('../lib/effects.mjs');
   const root = join(temp(t), 'state');
   mkdirSync(join(root, 'cowork/rooms/r1'), { recursive: true }); mkdirSync(join(root, 'telegram/t1'), { recursive: true });
-  writeFileSync(join(root, 'cowork/rooms/r1/room.json'), JSON.stringify({ room_id: 'r1', identity_name: 'Room R', identity_cid: 'c'.repeat(64) }));
-  writeFileSync(join(root, 'telegram/t1/connection.json'), JSON.stringify({ v: 1, name: 't1' }));
+  writeFileSync(join(root, 'cowork/rooms/r1/room.json'), JSON.stringify({ room_id: 'r1', identity_name: 'Room R', identity_agent_id: 'd'.repeat(32), identity_cid: 'c'.repeat(64) }));
+  writeFileSync(join(root, 'telegram/t1/connection.json'), JSON.stringify({ v: 1, name: 't1', identityId: 'e'.repeat(32) }));
   chmodSync(join(root, 'telegram'), 0o000);
   const result = spawnSync(process.execPath, ['-e', RETAINED_CONSUMER_INVENTORY, root, 'cowork', 'telegram'], { encoding: 'utf8' });
   chmodSync(join(root, 'telegram'), 0o755);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { cowork: [{ name: 'r1', identity: 'Room R', cid: 'c'.repeat(64) }], telegram: 'unreadable' });
+  assert.deepEqual(JSON.parse(result.stdout), { cowork: [{ name: 'r1', agentId: 'd'.repeat(32), cid: 'c'.repeat(64) }], telegram: 'unreadable' });
 });

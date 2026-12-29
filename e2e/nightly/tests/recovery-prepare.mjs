@@ -13,10 +13,10 @@ try {
  const invite=await b.generateInvite();const peer=await a.addContact({invite:invite.blob});
  await wait(async()=> (await a.listContacts()).contacts.length>0 && (await b.listContacts()).contacts.length>0);
  const body=`durable-${randomUUID()}`,bytes=`durable-file-${randomUUID()}`;
- const message=await a.sendMessage({contact:peer.display,text:body});
- const file=await a.sendFile({contact:peer.display,data_base64:Buffer.from(bytes).toString('base64'),filename:'durable.txt',mime:'text/plain'});
+ const message=await a.sendMessage({address:peer.address,text:body});
+ const file=await a.sendFile({address:peer.address,data_base64:Buffer.from(bytes).toString('base64'),filename:'durable.txt',mime:'text/plain'});
  assert.equal(message.sent,true);assert.equal(file.sent,true);
  await wait(async()=> (await b.listIncomingMessages()).some(x=>x.wire_id===message.wire_id) && (await b.listIncomingFiles()).some(x=>x.wire_id===file.wire_id));
- writeFileSync('/tmp/recovery.json',JSON.stringify({identities:identities.map(x=>({name:x.name,cid:x.principalCid})),body,bytes,message:message.wire_id,file:file.wire_id,peer:peer.display,credentialHashes:Object.values(nodes).map(n=>createHash('sha256').update(readFileSync(n.credentialPath)).digest('hex'))}),{mode:0o600});
+ writeFileSync('/tmp/recovery.json',JSON.stringify({identities:identities.map(x=>({name:x.name,address:x.address})),body,bytes,message:message.wire_id,file:file.wire_id,peer:peer.address,credentialHashes:Object.values(nodes).map(n=>createHash('sha256').update(readFileSync(n.credentialPath)).digest('hex'))}),{mode:0o600});
  console.log('Recovery fixture persisted: two identities, contact, unread message and file.');
 } finally {for(const c of clients){await c.releaseLease();await c.close();}}

@@ -199,7 +199,10 @@ its JSON settings file. A fresh Fleet setup stays stopped until you review and a
 The server installs the daemon/SDK/CLI, Telegram, Cowork and Messenger.
 It starts the daemon, keeps the Messenger identity of the daemon's default principal
 (named `messenger` unless retained otherwise; created once with actor type `application`),
-then starts its applications. There is no Human root identity. Full-stack setup issues a separate local client
+then starts its applications. There is no Human root identity.
+That principal is named after your user and computer, for example `vitaly@macbook`.
+The installer does not ask for the name; it prints it, because contacts see it. A
+principal that already exists keeps its name, even if the user or host name has changed. Full-stack setup issues a separate local client
 credential and configures the selected Codex, Claude Code and Fleet integrations.
 Updates retain identity keys. An update's storage compatibility must be reviewed
 before supplying `--compatible`.
@@ -228,8 +231,8 @@ your copy of `roles/Coordinator.yaml` before using automatic launch. If you pref
 to keep personal chat off, you can still start a mission manually in the App.
 
 An update with the Assistant-capable Fleet release renames an existing default
-`FleetCoordinator` to `Assistant`. The identity keeps its principal, history and
-files and takes the address `Assistant@<same principal CID>`. The installer stops
+`FleetCoordinator` to `Assistant`. The identity keeps its address, contacts, history
+and files; only its name changes. The installer stops
 the managed Fleet services before applying the migration
 and resumes only the services that were running. A custom identity or a collision
 requires review of Fleet's migration report. Finish standalone Fleet administration
@@ -257,9 +260,9 @@ runs beside the harnesses on the client machine and calls the daemon HTTP API.
 Client commands report an unavailable server and never start one automatically.
 
 The checked-in source policy and packed installer retain the existing server
-release set (SDK `7.0.0-nightly.3`, CLI `7.0.0-nightly.3`, daemon
-`7.0.0-nightly.3`). The isolated host CLI uses published SDK
-`7.0.0-nightly.3` and CLI `7.0.0-nightly.3`, including the shared gateway
+release set (SDK `7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon
+`7.0.0-nightly.4`). The isolated host CLI uses published SDK
+`7.0.0-nightly.4` and CLI `7.0.0-nightly.4`, including the shared gateway
 profile resolver. `releases/nightly.json` binds both selections to verified
 SHA512 integrities. Fleet and the MCP harness packages are selected on the
 same SDK/CLI graph; installer publication and rollout are separate steps, see
@@ -434,6 +437,13 @@ ours-install server restore server snapshot --state-dir /path/to/installation
 ours-install server rebuild --state-dir /path/to/installation
 ours-install server update --mode docker --state-dir /path/to/installation --compatible
 ```
+
+**Data from before permanent agent IDs.** Releases with permanent agent IDs cannot
+read data from earlier releases, and there is no conversion. `server update` checks
+this first and refuses before it stops anything, so the current version keeps running
+with its data unchanged. To move to the new release, save anything worth keeping and
+install it into a new folder. Identities, contacts, rooms and saved Fleet addresses
+do not carry over, and both sides of a contact need a release with permanent agent IDs.
 
 Backup and restore support the full server or an individual `daemon`, `telegram`,
 `cowork`, or `messenger` domain. Reset requires an individual domain and `--confirm`.
@@ -968,7 +978,7 @@ Fleet. The installer checks all three versions and archive digests before
 publishing the Fleet command. This does not activate either plugin in a user
 profile. The separate MCP integrations retain their own versions.
 
-Workspace setup pins Fleet `3.0.0-nightly.63` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+Workspace setup pins Fleet `3.0.0-nightly.64` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
 
 ### App tunnel setup prerelease sequencing
 
@@ -985,7 +995,7 @@ connection code automatically; the App checks readiness and opens the code field
 Private `--file`/`--stdin` transports remain optional and are the only transports
 for legacy v1 payloads with long-lived credentials.
 
-The nightly installer release manifest selects published Fleet `3.0.0-nightly.63`
+The nightly installer release manifest selects published Fleet `3.0.0-nightly.64`
 and its actual registry integrity through the normal release manifest/source-policy
 generators. This release includes v2 argument and private-input support.
 Existing v1 private-file enrollment remains compatible. The legacy

@@ -1658,12 +1658,15 @@ async function executeServerCommand(args, effects) {
       const name = record.messengerIdentity ?? DEFAULT_MESSENGER_IDENTITY;
       const own = await installStage('Messenger identity', 'Keep or create the identity Messenger runs as.', () => effects.serverEnsureMessengerIdentity(record, name));
       record.messengerIdentity = own.name;
+      record.messengerAgentId = own.agentId;
       effects.writeJson(recordPath, JSON.stringify(record, null, 2) + '\n');
       await installStage('Application startup', 'Start the selected applications and check readiness.', () => effects.serverLifecycle(record, 'start', record.services.filter(name => name !== 'daemon')),
         `Ready: ${record.services.filter(name => name !== 'daemon').join(', ')}`);
     } else {
       await installStage('Service startup', 'Start the daemon and selected services, then check readiness.', () => effects.serverLifecycle(record, 'start'), `Ready: ${record.services.join(', ')}`);
     }
+    // Whether the principal is new or was here before, its name stays the one it was created with.
+    effects.out(info(`Your agents belong to ${await effects.serverPrincipalName(record)}. Contacts will see this name.`));
     if (record.gateway) await effects.verifyGateway(record);
   } else if (args.operation === 'uninstall') {
     await effects.serverUninstall(record);

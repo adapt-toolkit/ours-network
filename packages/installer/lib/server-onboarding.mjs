@@ -107,23 +107,34 @@ process.stdout.write(JSON.stringify(output));
   // One row per named identity; each names the principal it belongs to and that principal's CID.
   async function identities(record) {
     const rows = await identityCommand(record, 'list');
-    if (!Array.isArray(rows) || rows.some(row => !row || !nonEmpty(row.name) || !nonEmpty(row.type)
+    if (!Array.isArray(rows) || rows.some(row => !row || !nonEmpty(row.id) || !nonEmpty(row.name) || !nonEmpty(row.type)
         || !nonEmpty(row.principal) || !nonEmpty(row.principalCid) || typeof row.temporary !== 'boolean'))
       throw new Error('Owner identity list is malformed');
     return rows;
   }
+  async function defaultPrincipal(record) {
+    const rows = await identityCommand(record, 'principals');
+    if (!Array.isArray(rows) || rows.some(row => !row || !nonEmpty(row.handle) || !nonEmpty(row.name) || !nonEmpty(row.cid)))
+      throw new Error('Owner principal list is malformed');
+    const found = rows.filter(row => row.handle === DEFAULT_PRINCIPAL);
+    if (found.length !== 1) throw new Error('Owner principal list has no single default principal');
+    return found[0];
+  }
   // Messenger acts only as a permanent identity of the default principal.
   const usable = row => row?.temporary === false && row.principal === DEFAULT_PRINCIPAL;
+  const selected = (row, name) => ({ name, cid: row.principalCid, agentId: row.id });
   async function ensureMessenger(record, name) {
     validateRecord(record);
     validateIdentityName(name);
     const taken = () => new Error('Requested Messenger identity name is already used by a temporary identity or by another principal; no identity was changed');
     const prior = await identities(record);
-    const existing = prior.find(row => row.name === name);
+    // The configured name finds the agent once. Its ID then finds it, so a renamed agent is kept.
+    const existing = (name === record.messengerIdentity && prior.find(row => row.id === record.messengerAgentId && usable(row)))
+      || prior.find(row => row.name === name);
     if (existing) {
       if (!usable(existing)) throw taken();
       effects.out?.('Retained your Messenger identity.');
-      return { name, cid: existing.principalCid, created: false };
+      return { ...selected(existing, name), created: false };
     }
     effects.out?.(`Creating your Messenger identity; retaining ${prior.length} existing ${prior.length === 1 ? 'identity' : 'identities'}.`);
     let result;
@@ -135,30 +146,24 @@ process.stdout.write(JSON.stringify(output));
       const row = (await identities(record)).find(candidate => candidate.name === name);
       if (!row) throw error;
       if (!usable(row)) throw taken();
-      return { name, cid: row.principalCid, created: false };
+      return { ...selected(row, name), created: false };
     }
     const row = (await identities(record)).find(candidate => candidate.name === name);
-    if (!usable(row) || result?.info?.name !== name || result.info.principalCid !== row.principalCid)
+    if (!usable(row) || result?.info?.id !== row.id || result.info.principalCid !== row.principalCid)
       throw new Error('Messenger identity creation completed without a usable identity in the default principal');
     effects.out?.('Your Messenger identity is ready.');
-    return { name, cid: row.principalCid, created: true };
+    return { ...selected(row, name), created: true };
   }
   return {
     async serverListIdentities(record) { return identities(record); },
     /** The CID of the daemon's default principal, which exists from the daemon's first start. */
-    async serverDefaultPrincipal(record) {
-      const rows = await identityCommand(record, 'principals');
-      if (!Array.isArray(rows) || rows.some(row => !row || !nonEmpty(row.name) || !nonEmpty(row.cid)))
-        throw new Error('Owner principal list is malformed');
-      const found = rows.filter(row => row.name === DEFAULT_PRINCIPAL);
-      if (found.length !== 1) throw new Error('Owner principal list has no single default principal');
-      return found[0].cid;
-    },
+    async serverDefaultPrincipal(record) { return (await defaultPrincipal(record)).cid; },
+    /** Its permanent name, `username@host` of the computer it was created on. */
+    async serverPrincipalName(record) { return (await defaultPrincipal(record)).name; },
     // Existing identities only. Owner API and lease failures reach the caller.
-    async serverVerifyMessengerIdentity(record, name, principalCid) {
-      validateIdentityName(name);
-      const row = (await identities(record)).find(candidate => candidate.name === name);
-      return usable(row) && row.principalCid === principalCid ? { name, cid: row.principalCid } : null;
+    async serverVerifyMessengerIdentity(record, agentId, principalCid) {
+      const row = (await identities(record)).find(candidate => candidate.id === agentId);
+      return usable(row) && row.principalCid === principalCid ? selected(row, row.name) : null;
     },
     /**
      * The identity Messenger runs as. An existing permanent identity of that name in the default
