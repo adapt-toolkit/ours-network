@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { Given, When, Then, After } from '@cucumber/cucumber';
-import { attach, ensureIdentity, identity, nodes, recordEvidence, sameAddress, serverSide, until } from './common.mjs';
+import { attach, ensureIdentity, identity, isAddress, nodes, recordEvidence, sameAddress, serverSide, until } from './common.mjs';
 
 const execFile = promisify(execFileCallback);
 const bin = name => `/opt/ours/node_modules/.bin/${name}`;
@@ -78,7 +78,7 @@ Then('the room has an active {string} seat for {string}', async function (role, 
 When('{string} sends {string} to the room', async function (name, message) {
   assert.equal(this.participant.name, name);
   const sent = await this.participant.client.sendMessage({
-    contact: this.participant.contact.display, text: message,
+    address: this.participant.contact.address, text: message,
   });
   assert.equal(sent.sent, true);
 });
@@ -256,8 +256,8 @@ Then('the task is done its room is deleted and members are retired', async funct
   const client = await attach(this, nodes[this.hostSide ?? 'a']);
   await until('finished member identities retired', async () => {
     const identities = await client.listIdentities();
-    // Identity rows carry name and principalCid; a retired member's seat address must match none of them.
-    return this.memberCids.every(address => !identities.some(i => sameAddress(`${i.name}@${i.principalCid}`, address))) ? true : undefined;
+    // A name could be taken again, so only the seat's address shows that this member is retired.
+    return this.memberCids.every(address => isAddress(address) && !identities.some(i => sameAddress(i.address, address))) ? true : undefined;
   }, 15000);
   await until('finished supervisors terminated', () => this.supervisorPids.every(pid => {
     try { const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.split(' ')[0]; return ['Z','X'].includes(state); }

@@ -15,7 +15,7 @@ export async function nativeCliScenario(ctx) {
     cwd: home, permissions: { approval: 'allow', filesystem: 'workspace', unattended: 'deny' },
     env: { ...env, OURS_CONFIG: profile, CODEX_HOME: configHome, CODEX_PATH: codex, CODEX_CONFIG: JSON.stringify(override), MODEL_PROVIDER: 'fixture',
       OPENAI_API_KEY: 'fixture-unused', OPENAI_BASE_URL: modelUrl, DEFAULT_AUTH_REQUEST: JSON.stringify({ methodId: 'api-key', _meta: { 'api-key': { apiKey: 'fixture-unused' } } }) } };
-  writeFileSync(config, stringify({ api_version: 'ours.network/fleet/v2', rooms: { owner: { expected_cid: '0'.repeat(64) }, defaults: { attach_owner: false } } }), { mode: 0o600 });
+  writeFileSync(config, stringify({ api_version: 'ours.network/fleet/v2', rooms: { owner: { expected_cid: `${'0'.repeat(32)}@${'0'.repeat(64)}` }, defaults: { attach_owner: false } } }), { mode: 0o600 });
   writeFileSync(join(split, 'agent_templates', 'Worker.yaml'), stringify(template), { mode: 0o600 });
   const cliEnv = { ...env, OURS_CONFIG: profile, OURS_FLEET_HOME: home, OURS_FLEET_SUPERVISOR: 'none', CODEX_HOME: configHome, CODEX_PATH: codex };
   const cli = async (...args) => JSON.parse(await command([join(fleetRoot, 'dist/cli.js'), 'layout', ...args, '--configuration', config, '--json'], cliEnv, fleetRoot, 180000));

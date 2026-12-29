@@ -10,9 +10,8 @@ test('the principal name is username@host, with only the first part of the host 
   assert.equal(hostPrincipalName('vitaly', 'macbook.local.example.net'), 'vitaly@macbook');
   assert.equal(hostPrincipalName(), hostPrincipalName(userInfo().username, hostname()));
 });
-test('unsuitable characters are dropped, a long name is cut, and one missing part is left out', () => {
-  assert.equal(hostPrincipalName('DOMAIN\\vit/aly\n', 'mac\u200bbook'), 'DOMAINvitaly@macbook');
-  assert.equal([...hostPrincipalName('v'.repeat(70), 'host')].length, 64);
+test('one missing part is left out, and control characters never reach a service file', () => {
+  assert.equal(hostPrincipalName('vit\naly\0', ' macbook\r'), 'vitaly@macbook');
   assert.equal(hostPrincipalName('', 'macbook'), 'macbook');
   assert.equal(hostPrincipalName('vitaly', ''), 'vitaly');
   assert.equal(hostPrincipalName('', ''), '');

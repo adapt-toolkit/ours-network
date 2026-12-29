@@ -32,8 +32,8 @@ function messengerIdentity(record) {
 const token = readFileSync('/credentials/messenger/daemon-token', 'utf8').trim();
 const response = await fetch('http://127.0.0.1:8420/api/identity', { headers: { 'X-Ours-Api-Token': token }, redirect: 'error', signal: AbortSignal.timeout(15000) });
 if (!response.ok) throw new Error('Messenger identity read failed (HTTP ' + response.status + ')');
-const { name, principalCid, address, humanProfile } = await response.json();
-process.stdout.write(JSON.stringify({ name, principalCid, address, humanProfile }));`;
+const { agentId, name, principalCid, address, humanProfile } = await response.json();
+process.stdout.write(JSON.stringify({ agentId, name, principalCid, address, humanProfile }));`;
   return JSON.parse(execFileSync('docker', ['exec', `${record.project}-messenger-1`, 'node', '--input-type=module', '-e', script], { encoding: 'utf8' }));
 }
 /** The daemon's own identity list, read through the installed installer. */
@@ -60,10 +60,11 @@ try {
   console.log('Messenger identity after fresh installation:', JSON.stringify(stored));
   assert.deepEqual({ name: stored.humanProfile?.name, surname: stored.humanProfile?.surname }, { name: 'Ada', surname: 'Lovelace' });
   assert.match(String(stored.principalCid), /^[0-9A-Fa-f]{64}$/);
-  assert.equal(stored.address, `messenger@${stored.principalCid}`, 'Messenger reports its full identity address');
+  assert.match(String(stored.agentId), /^[0-9a-f]{32}$/, 'Messenger has a permanent agent ID');
+  assert.equal(stored.address, `${stored.agentId}@${stored.principalCid}`, 'Messenger reports its full identity address');
   // Messenger runs as the `messenger` identity (actor type application) of the default principal; no root exists.
   const listed = await identities(record);
-  assert.ok(listed.some(row => row.name === 'messenger' && row.type === 'application' && row.principal === 'default' && row.principalCid?.toLowerCase() === stored.principalCid.toLowerCase()), 'Messenger identity is in the default principal');
+  assert.ok(listed.some(row => row.name === 'messenger' && row.type === 'application' && row.principal === 'default' && row.address === stored.address), 'Messenger identity is in the default principal');
   // Supplied profile values are used without being echoed back.
   assert.doesNotMatch(first, /Ada Lovelace/);
   assert.doesNotMatch(first, /Human identity/); assert.match(first, /Your Messenger identity is ready\./);
