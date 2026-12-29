@@ -74,7 +74,7 @@ for (const mode of ['docker', 'packages']) {
     const f = fixture(mode);
     assert.equal(await runServerCommand(f.args, f.effects), 0);
     assert.equal(f.events.filter(event => event.type === 'live').length, 0);
-    assert.deepEqual(outLines(f), [...labels.slice(0, -1).map(label => `  ✓ ${label}`), '  ✓ Ready: daemon', '  • Your agents belong to vitaly@macbook. Contacts will see this name. It comes from the user and host name of this computer.', '  ✓ Server install completed for /private/progress-fixture']);
+    assert.deepEqual(outLines(f), [...labels.slice(0, -1).map(label => `  ✓ ${label}`), '  ✓ Ready: daemon', '  • Workspace name: vitaly@macbook. Your agents belong to it, and contacts see this name. It comes from the user and host name of this computer.', '  ✓ Server install completed for /private/progress-fixture']);
   });
 
   for (const label of labels) {

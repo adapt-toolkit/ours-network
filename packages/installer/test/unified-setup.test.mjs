@@ -69,9 +69,9 @@ test('missing Fleet settings file refuses before server preparation', async () =
 });
 
 for (const operation of ['install', 'update']) test(`${operation} of an installation with another name keeps it and says so in the closing summary`, async () => {
-  const { effects, lines, events } = fixture();
+  const { effects, lines, events, files } = fixture();
   const run = async principalName => {
-    lines.length = 0;
+    lines.length = 0; files.clear();
     assert.equal(await executeSetupPlan({ ...options, operation, principalName, sourcePolicy: policy }, { ...effects, readJson: path => path.endsWith('installation.json') ? record : policy,
       serverLifecycle: async (_record, op) => op === 'status' ? ['daemon'] : [] }, { server: async () => 0, client: async () => 0 }), 0);
     return lines.join('\n').split('Your installation summary')[1];
@@ -79,6 +79,7 @@ for (const operation of ['install', 'update']) test(`${operation} of an installa
   const kept = await run('alex@laptop');
   assert.match(kept, /completed, except the following/);
   assert.match(kept, /already named vitaly@macbook, so the chosen name alex@laptop was not used/);
+  assert.equal(files.get(`${root}/installation.json`).principalName, 'vitaly@macbook', 'the record keeps the name in use');
   assert.doesNotMatch(await run('vitaly@macbook'), /except|already named/);
   assert.doesNotMatch(await run(undefined), /except|already named/);
 });

@@ -1671,7 +1671,7 @@ async function executeServerCommand(args, effects) {
     }
     // Whether the principal is new or was here before, its name stays the one it was created with.
     const origin = existing || record.principalName ? '' : ' It comes from the user and host name of this computer.';
-    effects.out(info(`Your agents belong to ${await effects.serverPrincipalName(record)}. Contacts will see this name.${origin}`));
+    effects.out(info(`Workspace name: ${await effects.serverPrincipalName(record)}. Your agents belong to it, and contacts see this name.${origin}`));
     if (record.gateway) await effects.verifyGateway(record);
   } else if (args.operation === 'uninstall') {
     await effects.serverUninstall(record);

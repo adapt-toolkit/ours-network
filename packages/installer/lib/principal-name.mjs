@@ -15,7 +15,7 @@ export const newPrincipalName = record => record.principalName ?? hostPrincipalN
 /** A chosen name never replaces the one a principal already has; say so instead. Null when they agree. */
 export function principalNameNote(actual, chosen) {
   if (!chosen || actual === chosen) return null;
-  return `This installation is already named ${actual}, so the chosen name ${chosen} was not used. The name is permanent; it and its identities were kept. For another name, remove Ours first with: ours-install remove. That deletes its identities and messages.`;
+  return `This workspace is already named ${actual}, so the chosen name ${chosen} was not used. The name is permanent; it and its identities were kept. For another name, remove Ours first with: ours-install remove. That deletes its identities and messages.`;
 }
 
 const read = value => { try { return value() ?? ''; } catch { return ''; } };

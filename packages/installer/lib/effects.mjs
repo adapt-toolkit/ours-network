@@ -2340,6 +2340,12 @@ async function nativeLifecycle(record, operation, selected, { effects, localEnv,
         }
         await manager(service, 'start');
       } else if (service === 'daemon') {
+        // The daemon's own service definition carries no principal name. Its first start, which creates
+        // the principal, therefore runs outside the service, with the chosen name in its environment.
+        if (record.principalName && !existsSync(join(daemonState, 'principals.json'))) {
+          await ownerCommand(record, service, 'start');
+          await ownerCommand(record, service, 'stop');
+        }
         await ownerCommand(record, service, 'install-service');
         await manager(service, 'start');
       } else if (!existsSync(plans[service].path)) {
