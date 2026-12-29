@@ -50,6 +50,7 @@ import {
 } from './marketplace.mjs';
 import { USAGE } from './usage.mjs';
 import { installerFailure } from './diagnostics.mjs';
+import { codexProgramNote } from './codex-program.mjs';
 import { setupNativeSessions } from './native-sessions.mjs';
 import { ASSISTANT_MIGRATION_CAPABILITY, hasFleetAssistantUpdate, updateFleetAssistant } from './fleet-assistant-update.mjs';
 import { ok, info, warn, heading, banner, box, c, progress } from './ui.mjs';
@@ -1797,11 +1798,18 @@ export async function runClientCommand(command, effects) {
     }
     if (effects.env.OURS_CONFIG && resolve(effects.env.OURS_CONFIG) !== imported.configPath)
       effects.out(warn('This shell has an explicit OURS_CONFIG override. Unset it for new clients to use the saved default; installer did not edit your shell.'));
+    const codexNote = codexProgramNote(exactSuite.codexProgram);
     if (incomplete.length) {
       effects.out(warn(`Client setup incomplete (${incomplete.join(', ')}). The selected client integrations need attention:`));
       for (const name of incomplete) explainClientFailure(effects, name, summary.find(row => row.key === name));
       clientRetry(effects, imported, integrations);
-    } else effects.out(ok(`Client setup complete. New clients discover ${imported.configPath}; no OURS_CONFIG export is required.`));
+    } else {
+      const discovery = `New clients discover ${imported.configPath}; no OURS_CONFIG export is required.`;
+      effects.out(codexNote ? warn(`Client setup complete, except Codex. ${discovery}`) : ok(`Client setup complete. ${discovery}`));
+    }
+    // Guided setup repeats the outcome in its closing summary, where it is not scrolled away.
+    if (codexNote && command.notes && !incomplete.length) command.notes.push(codexNote);
+    else if (codexNote) effects.out(warn(codexNote));
     // Fleet's web service reads its producer credential when it starts; agents keep running across a web restart.
     if (imported.notificationsProducerChanged && integrations.includes('fleet'))
       effects.out(info('Notifications are ready for Fleet. Run `ours-fleet web restart` so a running Fleet web console starts producing them.'));

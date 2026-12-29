@@ -136,6 +136,7 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   }
   let clientConfig = plan.config;
   let clientPolicy = plan.sourcePolicy;
+  const notes = [];
   if (plan.scope !== 'client') {
     effects.out(heading(plan.operation === 'update' ? 'Server update and identity restoration' : 'Server installation'));
     const result = await server({ ...plan, product: plan.product === 'workspace' ? undefined : plan.product, role: 'server', operation: plan.operation, sourcePolicy: plan.sourcePolicy }, effects);
@@ -167,11 +168,13 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
     const result = await client({ role: 'client', operation: 'install', config: clientConfig,
       integrations: plan.integrations, fleetSettingsPath: plan.fleetSettingsPath, sourcePolicy: clientPolicy,
       disableFleetAgentsSetup: plan.disableFleetAgentsSetup, fleetTaskWorkflowAgents: plan.fleetTaskWorkflowAgents,
-      preset: true, nonInteractive: !plan.interactive }, effects);
+      preset: true, nonInteractive: !plan.interactive, notes }, effects);
     if (result !== 0) return result;
   }
   effects.out(heading('Your installation summary'));
-  effects.out(ok(`Requested ${plan.operation} completed. Existing identities were retained.`));
+  effects.out(notes.length ? warn(`Requested ${plan.operation} completed, except the following. Existing identities were retained.`)
+    : ok(`Requested ${plan.operation} completed. Existing identities were retained.`));
+  for (const note of notes) effects.out(warn(note));
   if (plan.scope !== 'client') effects.out(info(`Ours: ${plan.stateDir}, running ${plan.mode === 'packages' ? 'natively' : plan.containerEngine === 'podman' ? 'in Podman' : 'in Docker'}`));
   if (plan.scope !== 'server') effects.out(info(`Connected: ${plan.integrations.map(name => ({ codex: 'Codex', 'claude-code': 'Claude Code', fleet: 'Fleet' })[name]).join(', ') || 'none'}`));
   if (plan.retainFleetConfiguration && plan.integrations?.includes('fleet')) effects.out(info('Fleet was updated using your existing configuration. The Fleet update messages above show the service status.'));

@@ -121,6 +121,8 @@ Client/all setup automatically connects terminal sessions when Claude Code and/o
 
 Setup uses the installed Fleet's participation commands and local native plugin. It merges participation hooks while retaining Ours identity hooks and other settings. Existing Claude sessions need a plugin reload. For Codex, setup starts its App Server once with `codex app-server daemon start`. A start failure is reported directly; setup does not retry. Linux setup installs the user service `ours-fleet-native-codex.service` with `Restart=on-failure`. While the Codex App Server is not running, the watcher waits for it; after a crash systemd restarts it. Inspect `journalctl --user -u ours-fleet-native-codex.service`. Automatic service setup for other platforms is not provided.
 
+Codex downloads its program for each type of computer as an optional npm package, and npm reports success also when that download failed. After installing Fleet, and on every later run, setup therefore starts the packaged Codex once (`--version`, without your Codex home). A missing or damaged program is installed again once. If it still cannot start, setup continues, because everything except Codex agents works, and its closing summary says that Codex is not ready. A computer type without a Codex program is named as unsupported.
+
 For open Codex Desktop chats on Linux, enable read-only viewing on the same host with
 `ours-fleet participation enable --codex --codex-desktop --authorize-registration-and-wake`.
 Open chats appear under Sessions while Desktop holds their history open. Use Desktop to send

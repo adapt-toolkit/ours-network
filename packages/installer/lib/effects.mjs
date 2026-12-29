@@ -21,6 +21,7 @@ import { engineName, orchestratorName, bindPodman, inspectEngineBinding, runCont
 // unit file or the service manager directly.
 
 import { publishClientCli } from './client-cli.mjs';
+import { ensureCodexProgram } from './codex-program.mjs';
 import { commandFailure } from './diagnostics.mjs';
 import { createReporter, activity } from './reporter.mjs';
 import { liveTerminal } from './ui.mjs';
@@ -2050,6 +2051,7 @@ export function networkEffects(effects) {
       const selectionBytes = JSON.stringify(integrations);
       if (existsSync(selectionPath) && readFileSync(selectionPath, 'utf8') !== selectionBytes) throw new Error('Client installation has another integration selection; retain its settings or select a distinct profile');
       if (!existsSync(selectionPath)) writePrivateNew(selectionPath, selectionBytes);
+      const installPackages = () => effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
       if (!existsSync(join(root, '.packages-ready'))) {
         if (hasGit) {
           const sourceRoot = join(root, `build-${randomUUID()}`);
@@ -2060,7 +2062,7 @@ export function networkEffects(effects) {
         } else {
           writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: selectedDependencyOverrides(packages, manifest.release?.channel), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
         }
-        await effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
+        await installPackages();
         verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
         writePrivateNew(join(root, '.packages-ready'), 'ready\n');
       }
@@ -2079,6 +2081,9 @@ export function networkEffects(effects) {
           throw new Error('Selected Fleet artifact does not support the Assistant migration');
       }
       if (qualifyOnly) return;
+      // Also on a repeated run: an earlier one may have accepted Codex without its program.
+      const codexProgram = selected.includes('fleet') ? await ensureCodexProgram(effects, root, { reinstall: installPackages }) : 'absent';
+      verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
       const cliPolicy = hostCliOnly ? null : hostCliPolicy(manifest);
       // Local acquisition alone does not publish native commands. Use the user's
       // configured npm prefix and retained dependency closure, including on retry.
@@ -2099,7 +2104,7 @@ export function networkEffects(effects) {
       }
       const localPackages = Object.fromEntries(integrations.filter(n => n !== 'fleet').map(name => [name, join(root, 'node_modules', '@ours.network', name)]));
       return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null,
-        requiresAssistantMigration };
+        requiresAssistantMigration, codexProgram };
     },
     /** Capability tokens the given Fleet executable reports for itself; [] when it reports none. */
     async fleetCapabilities(fleetBin, env = null) {
