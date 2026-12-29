@@ -93,10 +93,10 @@ New images use Node.js 24.22.1. Existing images, retained Dockerfiles, running p
 ## Install first, connect the App afterwards
 
 ```sh
-ours-install --scope all --username alex --name Alex --surname Taylor --disable-fleet-agents-setup
+ours-install --scope all --principal-name alex@laptop --name Alex --surname Taylor --disable-fleet-agents-setup
 ```
 
-This permanent command contains no tunnel credentials or enrollment expiry. `--scope all` installs everything on this computer, so no server/client choice is asked. On a terminal it first offers **Install recommended setup** (the default: `~/.ours-install`, Docker, Fleet and the detected agent apps) or **Customize** (folder, Docker or Podman, apps, ports). An installation already found in `~/.ours-install` or another `~/.ours*` folder, or elsewhere through its Docker/Podman containers, is updated in place with its runtime, ports and connected apps, after the usual recovery-backup consent; several installations, one that cannot be read, or a native Ours service from another folder are refused until `--state-dir` selects one. Valid supplied profile values are used without asking; missing or invalid ones are asked. The username is local and has no global uniqueness check. A fresh root is named `<username>@<hostname>`; the optional `--hostname` defaults to the machine name. Messenger stores Name and Surname through its supported profile API. Retried setup retains root identities and existing Messenger profiles.
+This permanent command contains no tunnel credentials or enrollment expiry. `--scope all` installs everything on this computer, so no server/client choice is asked. On a terminal it first offers **Install recommended setup** (the default: `~/.ours-install`, Docker, Fleet and the detected agent apps) or **Customize** (folder, Docker or Podman, apps, ports). An installation already found in `~/.ours-install` or another `~/.ours*` folder, or elsewhere through its Docker/Podman containers, is updated in place with its runtime, ports and connected apps, after the usual recovery-backup consent; several installations, one that cannot be read, or a native Ours service from another folder are refused until `--state-dir` selects one. Valid supplied profile values are used without asking; missing or invalid ones are asked. `--principal-name` is the permanent name of a new installation, which contacts see; the App passes the account's user name and the workspace name. Without it the name is made of this computer's user and host name, and setup says so. An installation that already has a name keeps it with its identities, and the closing summary names both. The name is local and has no global uniqueness check. A fresh root is named `<username>@<hostname>`; the optional `--hostname` defaults to the machine name. Messenger stores Name and Surname through its supported profile API. Retried setup retains root identities and existing Messenger profiles.
 
 `--disable-fleet-agents-setup` installs the Fleet CLI and saves the choice without opening its agent/model wizard or rewriting existing Fleet configuration. Configure agents in the App after device linking. Complete presets still work unattended; partial presets require a terminal and cannot use `OURS_ASSUME_YES`.
 
@@ -200,11 +200,13 @@ its JSON settings file. A fresh Fleet setup stays stopped until you review and a
 
 The server installs the daemon/SDK/CLI, Telegram, Cowork and Messenger.
 It starts the daemon, keeps the Messenger identity of the daemon's default principal
-(named `messenger` unless retained otherwise; created once with actor type `application`),
+(a new one is named after your Name and Surname, or `messenger` when a run without prompts
+gives none; created once with actor type `application`),
 then starts its applications. There is no Human root identity.
-That principal is named after your user and computer, for example `vitaly@macbook`.
+That principal is named by `--principal-name`, which the App's command always passes as
+`username@workspace`, else after your user and computer, for example `vitaly@macbook`.
 The installer does not ask for the name; it prints it, because contacts see it. A
-principal that already exists keeps its name, even if the user or host name has changed. Full-stack setup issues a separate local client
+principal that already exists keeps its name and identities, whatever is passed later. Full-stack setup issues a separate local client
 credential and configures the selected Codex, Claude Code and Fleet integrations.
 Updates retain identity keys. An update's storage compatibility must be reviewed
 before supplying `--compatible`.

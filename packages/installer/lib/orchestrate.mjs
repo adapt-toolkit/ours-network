@@ -1593,6 +1593,8 @@ async function executeServerCommand(args, effects) {
         requireResetComplete(record);
     }
     retainOptionalComponents(args, record);
+    // Used only if the daemon has still to create its principal, as after an interrupted first setup.
+    if (['install', 'update'].includes(args.operation) && args.principalName) record.principalName = args.principalName;
     if (args.containerEngine && args.containerEngine !== (record.containerEngine ?? 'docker')) throw new Error('Conflicting container engine; explicit migration is required');
     if (args.containerOrchestrator && args.containerOrchestrator !== (record.containerOrchestrator ?? 'compose')) throw new Error('Conflicting container orchestrator; explicit migration is required');
     if (args.mode && args.mode !== record.mode) throw new Error('Conflicting runtime mode; retained installation was not changed');
@@ -1655,8 +1657,9 @@ async function executeServerCommand(args, effects) {
     await installStage('Build verification', 'Record the installed runtime and selected package versions.', () => effects.recordInstallationBuild(record));
     if (record.services.includes('messenger')) {
       await installStage('Daemon startup', 'Start the daemon and restore its retained identities.', () => effects.serverLifecycle(record, 'start', ['daemon']), 'Daemon ready');
-      // Messenger runs as one identity of the daemon's default principal. A retained selection is kept.
-      const name = record.messengerIdentity ?? DEFAULT_MESSENGER_IDENTITY;
+      // Messenger runs as one identity of the daemon's default principal, named after the person it speaks for.
+      // A retained selection is kept.
+      const name = record.messengerIdentity ?? (args.name && args.surname ? `${args.name} ${args.surname}` : DEFAULT_MESSENGER_IDENTITY);
       const own = await installStage('Messenger identity', 'Keep or create the identity Messenger runs as.', () => effects.serverEnsureMessengerIdentity(record, name));
       record.messengerIdentity = own.name;
       record.messengerAgentId = own.agentId;
@@ -1667,7 +1670,8 @@ async function executeServerCommand(args, effects) {
       await installStage('Service startup', 'Start the daemon and selected services, then check readiness.', () => effects.serverLifecycle(record, 'start'), `Ready: ${record.services.join(', ')}`);
     }
     // Whether the principal is new or was here before, its name stays the one it was created with.
-    effects.out(info(`Your agents belong to ${await effects.serverPrincipalName(record)}. Contacts will see this name.`));
+    const origin = existing || record.principalName ? '' : ' It comes from the user and host name of this computer.';
+    effects.out(info(`Your agents belong to ${await effects.serverPrincipalName(record)}. Contacts will see this name.${origin}`));
     if (record.gateway) await effects.verifyGateway(record);
   } else if (args.operation === 'uninstall') {
     await effects.serverUninstall(record);

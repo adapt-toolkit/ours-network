@@ -37,7 +37,7 @@ import { connect as netConnect } from 'node:net';
 import { clientPackageNames, clientSourceNames, maintenanceServices, installationPaths, validateInstallation, consumerServiceState, unitNameForStateDir, launchdLabelForStateDir, messengerServicePlan, selectSourcePackages, resolveSourcePolicy, SERVER_SERVICES } from './plan.mjs';
 import { validateHostProfile, validateGatewayClientProfile } from './target.mjs';
 import { GATEWAY_IMAGE, serverBase, validateGatewayDiscovery, gatewayCompose, gatewayNginx, gatewayAddress, gatewayReadinessScript, describeGatewayReadiness } from './gateway.mjs';
-import { hostPrincipalName } from './principal-name.mjs';
+import { newPrincipalName } from './principal-name.mjs';
 import { createServerOnboarding, validateIdentityName, retainedCredentialRefused } from './server-onboarding.mjs';
 import { atomicWriteConfig, snapshotConfig, restoreConfig } from './config.mjs';
 import { select as selectOnTty, multiselect as multiselectOnTty, askLine as askLineOnTty } from './prompt.mjs';
@@ -713,7 +713,7 @@ export function networkEffects(effects) {
       OURS_COWORK_PORT: String(ports.coworkPort),
       OURS_MESSENGER_PORT: String(ports.messengerPort),
       OURS_MESSENGER_IDENTITY: record.messengerIdentity ?? '',
-      OURS_PRINCIPAL_NAME: hostPrincipalName(),
+      OURS_PRINCIPAL_NAME: newPrincipalName(record),
     };
   };
   const composeArgs = (record, args) => {
@@ -799,7 +799,7 @@ export function networkEffects(effects) {
     const state = paths[service];
     const credentialPath = paths.credentials[service];
     const common = { OURS_DAEMON_ID: record.instanceId, OURS_DAEMON_URL: `http://127.0.0.1:${record.port}`, OURS_DAEMON_CREDENTIAL_PATH: credentialPath };
-    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId, OURS_PRINCIPAL_NAME: hostPrincipalName() };
+    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId, OURS_PRINCIPAL_NAME: newPrincipalName(record) };
     if (service === 'telegram') return { OURS_TG_CONFIG: join(state, 'config.json'), OURS_TG_STATE_DIR: state, OURS_TG_CONTROL_PORT: '3051', OURS_TG_DAEMON_URL: common.OURS_DAEMON_URL, OURS_TG_DAEMON_ID: record.instanceId, OURS_TG_DAEMON_CREDENTIAL_PATH: credentialPath };
     if (service === 'cowork') return { ...common, OURS_COWORK_CONFIG: join(state, 'config.json'), OURS_COWORK_STATE_DIR: state, OURS_COWORK_REST_PORT: String(record.coworkPort) };
     return { ...common, OURS_MESSENGER_STATE_DIR: state, ...(record.messengerIdentity ? { OURS_MESSENGER_IDENTITY: record.messengerIdentity } : {}), OURS_MESSENGER_PORT: String(record.messengerPort), OURS_MESSENGER_HOST: '127.0.0.1', OURS_MESSENGER_PUBLIC_ORIGIN: `http://127.0.0.1:${record.messengerPort}` };
@@ -1245,7 +1245,7 @@ export function networkEffects(effects) {
         return version;
       });
     },
-    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, optionalComponents = DEFAULT_OPTIONAL_COMPONENTS } = {}) {
+    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, principalName, optionalComponents = DEFAULT_OPTIONAL_COMPONENTS } = {}) {
       if (existsSync(root)) {
         privateDirectory(root);
         if (readdirSync(root).some(name => name !== '.operation.lock')) throw new Error('Installation root is not empty and has no selection record');
@@ -1256,7 +1256,7 @@ export function networkEffects(effects) {
       if (isPluginOnly(product ?? 'workspace') && mode !== 'docker') throw new Error('Collaboration tools for existing agent apps run in Docker or Podman');
       const services = isPluginOnly(product ?? 'workspace') ? ['daemon'] : [...SERVER_SERVICES.filter(name => name !== 'telegram' || validateOptionalComponents(optionalComponents).includes(name)), ...(mode === 'docker' ? ['gateway'] : [])];
       const gateway = mode === 'docker' && !isPluginOnly(product ?? 'workspace');
-      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
+      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, ...(principalName ? { principalName } : {}), project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
     },
     async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, explicitPorts } = {}) {
       if (!existing && operation === 'install' && Number.isInteger(record.port)) selectServerPorts(record, portTakenSync, explicitPorts, effects.out);

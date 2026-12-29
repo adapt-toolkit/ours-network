@@ -12,6 +12,7 @@ import { runServerCommand, runClientCommand } from './orchestrate.mjs';
 import { banner, box, c, heading, info, ok, warn } from './ui.mjs';
 import { activity } from './reporter.mjs';
 import { appHandoff } from './app-handoff.mjs';
+import { principalNameNote } from './principal-name.mjs';
 import { isCancel } from './prompt.mjs';
 import { USAGE } from './usage.mjs';
 import { validateFleetSettings } from './fleet-settings.mjs';
@@ -127,6 +128,7 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
   effects.out(info(`Scope: ${plan.scope}; ${plan.scope === 'client' ? `profile: ${plan.config}` : `mode: ${plan.mode === 'packages' ? 'native' : 'docker'}; directory: ${plan.stateDir}`}`));
   if (plan.scope !== 'client' && plan.containerEngine === 'podman') effects.out(info(`Podman orchestrator: ${plan.containerOrchestrator ?? 'compose'}`));
   if (plan.scope !== 'client' && !isPluginOnly(plan.product)) effects.out(info(`Optional components: ${(plan.optionalComponents ?? []).join(', ') || 'none'}`));
+  if (plan.principalName) effects.out(info(`Name of a new installation: ${plan.principalName}`));
   if (plan.scope !== 'server') effects.out(info(`Client integrations: ${plan.integrations.join(', ') || 'none'}`));
   if (plan.dryRun) {
     effects.out(info('Preview only. No packages, identities, credentials or services will be changed.'));
@@ -155,6 +157,10 @@ export async function executeSetupPlan(plan, effects, { server = runServerComman
         if (running.includes('daemon')) await activity(effects, 'Retained identities', () => effects.serverListIdentities(record),
           { detail: 'existing names and keys are retained', done: 'Retained identities verified.' });
         else effects.out(info('Daemon remains stopped; stored identities are retained and will restore on the next start.'));
+      }
+      if (plan.principalName && (plan.operation === 'install' || (await effects.serverLifecycle(record, 'status', ['daemon'])).includes('daemon'))) {
+        const note = principalNameNote(await effects.serverPrincipalName(record), plan.principalName);
+        if (note) notes.push(note);
       }
       if (plan.scope === 'all') {
         clientPolicy = completeReleasePolicy(readObject(effects, record.sourcesPath, 'Server source policy'), plan.sourcePolicy);

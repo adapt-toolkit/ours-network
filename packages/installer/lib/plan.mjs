@@ -4,6 +4,7 @@ import { readableProject } from './project-names.mjs';
 import { validateContainerEngine } from './container-engine.mjs';
 import { gatewayAddress } from './gateway.mjs';
 import { PRODUCTS } from './product.mjs';
+import { validPrincipalName } from './principal-name.mjs';
 // ours-install v3 — daemon creation and boot-service installation.
 //
 // Pure planning code, like lib/target.mjs: the orchestrator
@@ -388,6 +389,7 @@ export function validateInstallation(record, root) {
     || !/^ours-[a-z0-9]+(?:-[0-9]+)?$/.test(record.project ?? '')
     || (record.projectNaming !== undefined && (record.projectNaming !== 1 || record.mode !== 'docker' || !readableProject(record.project)))
     || (record.migrationImageFingerprint !== undefined && (!record.engineBinding || typeof record.migrationImageFingerprint!=='string' || !/^[0-9a-f]{64}$/.test(record.migrationImageFingerprint)))
+    || (record.principalName !== undefined && !validPrincipalName(record.principalName))
     || (record.messengerAgentId !== undefined && !/^[0-9a-f]{32}$/.test(record.messengerAgentId))
     || (record.sourcePolicyHash !== undefined && !/^[0-9a-f]{64}$/.test(record.sourcePolicyHash))
     || !Array.isArray(record.services) || record.services[0] !== 'daemon' || new Set(record.services).size !== record.services.length || record.services.some(s => !SERVER_SERVICES.includes(s) && !(s === 'gateway' && record.gateway?.version === 1))) {
