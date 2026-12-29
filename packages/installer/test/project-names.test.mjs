@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { selectProjectName, projectLabels, readableProject } from '../lib/project-names.mjs';
+import { inspectObjects } from '../lib/container-engine.mjs';
+import { realEffects } from '../lib/effects.mjs';
 import { recoveryCompose } from '../lib/docker-recovery.mjs';
 import { journalInstallation, validateJournal } from '../lib/removal-plan.mjs';
 const record = { root: '/home/u/ours', instanceId: '11111111-1111-1111-1111-111111111111', mode: 'docker', projectNaming: 1, services: ['daemon'] };
+/** What the engine prints for one object: a JSON list of its name and the labels the format asks for. */
+function answer(format, value) {
+  const labels = value.Config?.Labels ?? value.Labels ?? {};
+  return JSON.stringify([value.Name, ...[...format.matchAll(/index [.\w]+ "([^"]+)"/g)].map(([, name]) => labels[name] ?? '')]);
+}
 function fixture(rows = []) {
   const inventory = [...rows], calls = [];
   return { inventory, calls, run: async (_command, args) => {
@@ -16,7 +26,8 @@ function fixture(rows = []) {
     }
     const kind = args[0] === 'ps' ? 'container' : args[0];
     const values = inventory.filter(v => v.kind === kind);
-    return { stdout: args[1] === 'inspect' ? JSON.stringify(values) : values.map((_, i) => String(i)).join('\n'), code: 0 };
+    if (args[1] !== 'inspect') return { stdout: values.map((_, i) => String(i)).join('\n'), code: 0 };
+    return { stdout: args.slice(4).map(id => answer(args[3], values[id])).join('\n') + '\n', code: 0 };
   } };
 }
 test('empty engine gets readable name and owned network; repeating retains it', async () => {
@@ -79,4 +90,51 @@ test('removal of indexed projects requires matching owner labels on volumes and 
       assert.equal(removed.length, foreign ? 0 : 1);
     }
   }
+});
+
+test('hundreds of large unrelated objects do not stop the installation, and the last one still counts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ours-many-objects-'));
+  try {
+    // A stand-in engine with full descriptions of about 11 KB each, as Docker prints them without a format.
+    const docker = join(root, 'docker'), calls = join(root, 'calls');
+    writeFileSync(docker, `#!${process.execPath}
+const fs = require('node:fs'), args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+const all = Array.from({ length: 612 }, (_, i) => i === 611
+  ? { Name: '/stopped', State: { Status: 'exited' }, Config: { Labels: { 'com.docker.compose.project': 'ours-workspace' } } }
+  : { Name: '/unrelated-' + i, State: { Status: 'running' }, Config: { Labels: null, Env: ['x'.repeat(11000)] } });
+if (args[0] === 'ps') console.log(all.map((_, i) => i).join('\\n'));
+else if (args[0] === 'container' && args[2] === '--format') for (const id of args.slice(4)) {
+  const labels = all[id].Config.Labels ?? {};
+  console.log(JSON.stringify([all[id].Name, ...[...args[3].matchAll(/index [.\\w]+ "([^"]+)"/g)].map(m => labels[m[1]] ?? '')]));
+} else if (args[0] === 'container') console.log(JSON.stringify(args.slice(2).map(id => all[id])));
+`);
+    chmodSync(docker, 0o755);
+    const effects = realEffects({ env: { PATH: root }, write() {} });
+    assert.equal(await selectProjectName(effects, record), 'ours-workspace-2', 'a stopped foreign container keeps its name');
+    const inspected = readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line)).filter(args => args[1] === 'inspect');
+    assert.ok(inspected.every(args => args[2] === '--format'), 'only names and ownership labels are read');
+    assert.deepEqual(inspected.flatMap(args => args.slice(4)), Array.from({ length: 612 }, (_, i) => String(i)));
+    // Moving between engines needs the full descriptions, here almost 7 MB.
+    const full = await inspectObjects(effects, record, 'container', Array.from({ length: 612 }, (_, i) => String(i)));
+    assert.equal(full.length, 612);
+    assert.equal(full.at(-1).State.Status, 'exited');
+    // One command may also print more than Node's own limit of 1 MiB.
+    assert.ok((await effects.run('docker', ['container', 'inspect', ...Array.from({ length: 200 }, (_, i) => String(i))])).stdout.length > 2 * 1024 * 1024);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test('an object the engine does not answer for is an error, not an absent object', async () => {
+  const effects = fixture(Array.from({ length: 120 }, (_, i) => ({ kind: 'container', Name: `/other-${i}` })));
+  const run = effects.run;
+  effects.run = async (command, args) => {
+    const result = await run(command, args);
+    return args[1] === 'inspect' && args.includes('119') ? { ...result, stdout: result.stdout.split('\n').slice(1).join('\n') } : result;
+  };
+  await assert.rejects(selectProjectName(effects, record), /inventory changed/);
+  effects.run = async (command, args) => {
+    if (args[1] === 'inspect' && args.includes('119')) throw new Error('permission denied');
+    return run(command, args);
+  };
+  await assert.rejects(selectProjectName(effects, record), /permission denied/);
+  assert.equal(effects.calls.some(args => args[1] === 'create'), false, 'nothing is reserved from an incomplete answer');
 });
