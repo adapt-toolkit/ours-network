@@ -1,5 +1,5 @@
 // Structural preflight adapted from @ours.network/fleet src/init-wizard.ts
-// (readInitSettings/generateSetup), shipped in Fleet 1.2.0-nightly.1.
+// (readInitSettings/generateSetup), shipped in Fleet 1.2.0-nightly.1; `assistantName` since 3.0.0-nightly.69.
 // This checks complete answers before installer effects, without duplicating
 // Fleet's evolving model catalog. Fleet init remains authoritative for model
 // membership, exact capability arrays, and its packaged preset validation.
@@ -19,7 +19,13 @@ function uniqueSelection(value, choices, label) {
 }
 
 export function validateFleetSettings(value) {
-  exactKeys(value, ['subscriptions', 'assignmentStrategy', 'models', 'reasoning'], 'answers');
+  exactKeys(value, ['assistantName', 'subscriptions', 'assignmentStrategy', 'models', 'reasoning'], 'answers');
+  // What the person calls their agent; there is no default. This matches Fleet's agentName() exactly, because
+  // Fleet init runs only after a one-use setup grant has been redeemed.
+  const name = typeof value.assistantName === 'string' ? value.assistantName.normalize('NFC').trim() : '';
+  if (!name || [...name].length > 64) fail('assistantName must be a name of 1 to 64 characters');
+  if (/[\\/\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(name) || name === '.' || name === '..')
+    fail('assistantName contains characters that cannot be used in a name');
   uniqueSelection(value.subscriptions, ['codex', 'claude'], 'subscriptions');
   if (!['one-model', 'per-job'].includes(value.assignmentStrategy)) fail('assignmentStrategy must be one-model or per-job');
   if (typeof value.reasoning !== 'string' || !Object.hasOwn(REASONING, value.reasoning)) fail('reasoning must be quick, balanced, or thorough');

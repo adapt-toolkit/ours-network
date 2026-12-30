@@ -213,18 +213,19 @@ before supplying `--compatible`.
 
 **Launching teams after an update**
 
-Personal chat with Assistant is on by default; a paused chat stays paused. Assistant
+Personal chat with your agent is on by default; a paused chat stays paused. The agent
 needs it to launch a team from either the App or a verified private Telegram message. The
 agent CLI cannot start a team in its place. Check `ours-fleet assistant-chat status`.
 If the setting is already `on`, skip activation. If the source is the environment,
 remove the `OURS_FLEET_ASSISTANT_CHAT` override before changing the saved setting.
 
 If it is paused, the Owner runs `ours-fleet assistant-chat on`. When current work
-finishes, run `ours-fleet restart Assistant` and reload the App. Keep the name
-`Assistant` in the command so only that agent restarts.
+finishes, run `ours-fleet restart Assistant` and reload the App. Keep `Assistant`
+in the command, whatever name you gave your agent: it is the agent's fixed ID, and
+only that agent restarts.
 
 Update Fleet before switching to the matching nightly App. Agree on team models
-and effort with Assistant in the original conversation. There is no separate
+and effort with your agent in the original conversation. There is no separate
 team permissions screen. Existing selections still require a matching account,
 available model and sufficient quota. If a selection is unavailable, resolve the
 issue or agree on another option before continuing the same task.
@@ -928,7 +929,8 @@ Cloudflare management tokens are forbidden in these payloads.
 
 Docker and `cloudflared` are required for the fresh workflow. Supply a complete
 `--fleet-settings` JSON for noninteractive Fleet initialization, or answer its
-terminal prompts. Dry-run never initializes or enrolls Fleet. A one-use App setup
+terminal prompts. Its `assistantName` is what you call your personal agent; there is no
+default name. Dry-run never initializes or enrolls Fleet. A one-use App setup
 grant is redeemed only after argument and host-state checks, the read-only
 setup plan (environment overrides, platform, source policy) and `--fleet-settings`
 validation, and Fleet/`cloudflared` availability pass; dry-run and these rejections
@@ -996,7 +998,7 @@ Fleet. The installer checks all three versions and archive digests before
 publishing the Fleet command. This does not activate either plugin in a user
 profile. The separate MCP integrations retain their own versions.
 
-Workspace setup pins Fleet `3.0.0-nightly.68` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, App access to the workspace services through a sealed channel to each linked device, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, serves the notification presence socket inside that channel so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+Workspace setup pins Fleet `3.0.0-nightly.69` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, App access to the workspace services through a sealed channel to each linked device, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, serves the notification presence socket inside that channel so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
 
 **Updating from Fleet `3.0.0-nightly.67` or earlier.** The App and the computer must change together: an App from before the sealed channel cannot open a workspace on this Fleet, and an App with it cannot open one on an earlier Fleet. The workspace, its address and its enrollment stay. Afterwards link every browser and phone once more with `ours-fleet link-device`; earlier device links are not converted. The earlier links stay stored, unused, for a return to the previous Fleet.
 
@@ -1015,7 +1017,7 @@ connection code automatically; the App checks readiness and opens the code field
 Private `--file`/`--stdin` transports remain optional and are the only transports
 for legacy v1 payloads with long-lived credentials.
 
-The nightly installer release manifest selects published Fleet `3.0.0-nightly.68`
+The nightly installer release manifest selects published Fleet `3.0.0-nightly.69`
 and its actual registry integrity through the normal release manifest/source-policy
 generators. This release includes v2 argument and private-input support.
 Existing v1 private-file enrollment remains compatible. The legacy

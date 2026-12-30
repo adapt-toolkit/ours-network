@@ -11,7 +11,7 @@ control local processes; they do not carry server management requests.
 
 The nightly manifest selects one published dependency graph: SDK
 `7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon `7.0.0-nightly.4`,
-Fleet `3.0.0-nightly.68`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
+Fleet `3.0.0-nightly.69`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
 Telegram `3.0.0-nightly.9`, Messenger `3.0.0-nightly.8`, Notifications
 `2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261229.14d264b`. Exact archive checksums are retained in
 `releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
@@ -25,18 +25,18 @@ The daemon includes ADAPT SDK/native `0.12.1` and the shutdown socket-reset
 correction from [SDK PR70](https://github.com/adapt-toolkit/ours-sdk/pull/70).
 Client profile commands do not control server processes.
 
-## Personal Assistant on a new nightly workspace
+## Your personal agent on a new nightly workspace
 
 Open the workspace in the matching nightly App. The first screen already is the
-conversation with your Assistant: it asks for its name (Ours is suggested), your
-subscription, a model, and when it should ask you first, then it starts. The
+conversation with your personal agent: it asks for its name (pick a suggested one
+or enter your own; none is preset), your subscription, a model, and when it should ask you first, then it starts. The
 messages of the setup stay in that conversation, also after a restart. What you
 write before the start is answered afterwards. Only the choices shown in the
 conversation are saved. If you answer in two tabs, the newer answer counts.
-These choices apply only to your Assistant. The App asks for the models of a
+These choices apply only to your personal agent. The App asks for the models of a
 mission team when you first start a mission that needs them.
 
-## Personal Assistant on an existing nightly workspace
+## Your personal agent on an existing nightly workspace
 
 Use a matching nightly App and a full installation with the Fleet integration.
 Wait for active work to finish and run `ours-install update --nightly` as the
@@ -60,7 +60,8 @@ ours-fleet restart Assistant
 ours-fleet assistant-chat status
 ```
 
-The optional restart affects Assistant alone and requests context resumption. Wait for
+`Assistant` in these commands is the fixed ID of your personal agent, whatever name
+you gave it. The optional restart affects this agent alone and requests context resumption. Wait for
 readiness and reload the App. Confirm a message and reply in the conversation.
 The setting persists across updates. System push is disabled in `/nightly/`.
 
@@ -110,14 +111,14 @@ For a Windows proxy with startup arguments, use the path to the Codex
 Conversations opened manually in the regular Codex client follow Codex's
 own resume rules and were outside this test.
 
-## Changing the Assistant model
+## Changing your agent's model
 
 In the personal conversation, open **Session settings**. Compare **Running now**
 with **After restart**. Choose an available model or effort. **Save** records
 the next start without changing the current session or shared Brains. Save or
 cancel the pending selection before restarting or choosing **Change harness**.
 To apply the saved settings, finish any active work first and confirm
-**Restart Assistant**. Switching harness starts a new model context.
+the **Restart** button, which carries your agent's name. Switching harness starts a new model context.
 Personal messages remain available. A restart can interrupt an active turn.
 If the dialog was closed during restart, reopen it to check the same operation
 before requesting another restart.
@@ -125,8 +126,8 @@ before requesting another restart.
 ## Choosing team models
 
 Update Fleet first, then open the matching nightly App. Agree on models and
-effort with Assistant in the original conversation. If a choice is missing,
-Assistant proposes an option from the active subscriptions. Changing the
+effort with your agent in the original conversation. If a choice is missing,
+your agent proposes an option from the active subscriptions. Changing the
 provider or increasing the cost requires agreement. The current account,
 quota and model availability are checked again at launch. A returning member
 keeps the model recorded for that task even if its template has changed.
@@ -234,7 +235,8 @@ the integrated gateway setup above uses Docker (or supported Podman Compose).
 ## Fleet and systemd
 
 For a new Fleet setup, save the linked JSON example as an absolute private file
-and run as the same user after importing the client profile:
+and run as the same user after importing the client profile. Set `assistantName` to
+the name you want for your personal agent; it has no default:
 
 ```sh
 ours-fleet init --settings /absolute/path/fleet-settings.json

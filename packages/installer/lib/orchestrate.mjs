@@ -1060,11 +1060,11 @@ export async function runFleetRoleDefaultMigration(args, effects, plan, target) 
   // Read only recognized markers. Never relay arbitrary CLI output as upgrade instructions.
   const showTeamActions = report => {
     if (report.coordinatorConflict) {
-      effects.out(warn('Kept your customized Coordinator unchanged. Merge the packaged Assistant team instructions into roles/Coordinator.yaml manually before relying on automatic launch.'));
+      effects.out(warn('Kept your customized Coordinator unchanged. Merge the packaged team instructions into roles/Coordinator.yaml manually before relying on automatic launch.'));
     }
     if (report.needsPersonalChat) {
       const override = report.chatOverride ? ' Remove the OURS_FLEET_ASSISTANT_CHAT override first.' : '';
-      effects.out(warn('Assistant needs personal chat to launch teams from the App or Telegram. Your chat setting is unchanged.' + override
+      effects.out(warn('Your agent needs personal chat to launch teams from the App or Telegram. Your chat setting is unchanged.' + override
         + ' To enable this, run ours-fleet assistant-chat on. When current work finishes, run ours-fleet restart Assistant and reload the App.'));
     }
   };

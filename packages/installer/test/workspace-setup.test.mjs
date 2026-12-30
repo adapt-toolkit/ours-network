@@ -100,7 +100,7 @@ const grant={version:2,appOrigin:payload.appOrigin,code:'g'.repeat(43),expiresAt
 // Read-only effects used by the setup plan preflight before a grant is redeemed.
 // '/fixture' is the complete Fleet settings file these grant tests name.
 const fleetModel={harness:'codex',session:'acp',model:'gpt-6-astra',efforts:['low','medium','high']};
-const fleetSettings={subscriptions:['codex'],assignmentStrategy:'one-model',reasoning:'balanced',models:{development:fleetModel,review:fleetModel,coordination:fleetModel}};
+const fleetSettings={assistantName:'Max',subscriptions:['codex'],assignmentStrategy:'one-model',reasoning:'balanced',models:{development:fleetModel,review:fleetModel,coordination:fleetModel}};
 const planning={platform:{platform:'linux'},readJson:path=>path==='/fixture'?fleetSettings:null,packagedSourcePolicy:()=>({}),readManagedClientProfile:()=>null};
 test('minimal grant is redeemed privately through the actual fresh setup path without logging its envelope',async()=>{
  const {runWorkspaceSetup}=await import('../lib/workspace-setup.mjs');const {mkdtempSync,readFileSync,writeFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
@@ -170,6 +170,7 @@ for(const [label,prepare,error,extra=[]] of [
  ['client port override',state=>{state.env={OURS_PORT:'3050'};},/OURS_PORT conflicts/],
  ['direct Windows Node',state=>{state.platform='win32';},/WSL/],
  ['invalid Fleet settings',state=>{state.json={'/fixture/settings.json':{subscriptions:['codex']}};},/Fleet settings/,['--fleet-settings=/fixture/settings.json']],
+ ...['Alex/Dev','..','Alex\nDev'].map(name=>['agent name Fleet refuses '+JSON.stringify(name),state=>{state.json={'/fixture/settings.json':{...fleetSettings,assistantName:name}};},/assistantName/,['--fleet-settings=/fixture/settings.json']]),
  ['unreadable source policy',()=>{},/Source policy/,['--sources','/fixture/missing-sources.json']],
  ['enrollment unavailable',state=>{state.fail='workspace-enroll';},/enrollment is unavailable/],
  ['tunnel connector unavailable',state=>{state.fail='--version';},/cloudflared could not be verified/],
