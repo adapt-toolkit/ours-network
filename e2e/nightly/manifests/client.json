@@ -6,12 +6,12 @@
     "@cucumber/cucumber": "13.2.1",
     "@ours.network/sdk": "7.0.0-nightly.4",
     "@ours.network/cli": "7.0.0-nightly.4",
-    "@ours.network/fleet": "3.0.0-nightly.73",
+    "@ours.network/fleet": "3.0.0-nightly.74",
     "@ours.network/mcp": "3.0.0-nightly.8",
     "@ours.network/codex": "3.0.0-nightly.8",
     "@ours.network/claude-code": "3.0.0-nightly.8",
     "@ours.network/hermes": "3.0.0-nightly.8",
-    "@ours.network/fleet-codex": "3.0.0-nightly.73",
-    "@ours.network/fleet-claude-code": "3.0.0-nightly.73"
+    "@ours.network/fleet-codex": "3.0.0-nightly.74",
+    "@ours.network/fleet-claude-code": "3.0.0-nightly.74"
   }
 }
