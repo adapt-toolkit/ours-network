@@ -213,18 +213,19 @@ before supplying `--compatible`.
 
 **Launching teams after an update**
 
-Personal chat with Assistant is on by default; a paused chat stays paused. Assistant
+Personal chat with your agent is on by default; a paused chat stays paused. The agent
 needs it to launch a team from either the App or a verified private Telegram message. The
 agent CLI cannot start a team in its place. Check `ours-fleet assistant-chat status`.
 If the setting is already `on`, skip activation. If the source is the environment,
 remove the `OURS_FLEET_ASSISTANT_CHAT` override before changing the saved setting.
 
 If it is paused, the Owner runs `ours-fleet assistant-chat on`. When current work
-finishes, run `ours-fleet restart Assistant` and reload the App. Keep the name
-`Assistant` in the command so only that agent restarts.
+finishes, run `ours-fleet restart Assistant` and reload the App. Keep `Assistant`
+in the command, whatever name you gave your agent: it is the agent's fixed ID, and
+only that agent restarts.
 
 Update Fleet before switching to the matching nightly App. Agree on team models
-and effort with Assistant in the original conversation. There is no separate
+and effort with your agent in the original conversation. There is no separate
 team permissions screen. Existing selections still require a matching account,
 available model and sufficient quota. If a selection is unavailable, resolve the
 issue or agree on another option before continuing the same task.
@@ -928,7 +929,8 @@ Cloudflare management tokens are forbidden in these payloads.
 
 Docker and `cloudflared` are required for the fresh workflow. Supply a complete
 `--fleet-settings` JSON for noninteractive Fleet initialization, or answer its
-terminal prompts. Dry-run never initializes or enrolls Fleet. A one-use App setup
+terminal prompts. Its `assistantName` is what you call your personal agent; there is no
+default name. Dry-run never initializes or enrolls Fleet. A one-use App setup
 grant is redeemed only after argument and host-state checks, the read-only
 setup plan (environment overrides, platform, source policy) and `--fleet-settings`
 validation, and Fleet/`cloudflared` availability pass; dry-run and these rejections

@@ -4,7 +4,7 @@ import { validateFleetSettings } from '../lib/fleet-settings.mjs';
 
 function fixture() {
   const model = { harness: 'codex', session: 'acp', model: 'gpt-6-astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] };
-  return { subscriptions: ['codex'], assignmentStrategy: 'one-model', reasoning: 'balanced', models: Object.fromEntries(['development', 'review', 'coordination'].map(work => [work, structuredClone(model)])) };
+  return { assistantName: 'Max', subscriptions: ['codex'], assignmentStrategy: 'one-model', reasoning: 'balanced', models: Object.fromEntries(['development', 'review', 'coordination'].map(work => [work, structuredClone(model)])) };
 }
 
 test('valid complete answers are returned unchanged without mutation', () => {
@@ -23,7 +23,22 @@ for (const value of [null, [], {}, 'settings', 1]) test(`rejects incomplete root
   assert.throws(() => validateFleetSettings(value), /Fleet settings/);
 });
 
+for (const name of ['Zoë', 'Your agent', '  Max  ', 'a\u0301'.repeat(34), '😀'.repeat(64)])
+  test(`accepts the agent name ${JSON.stringify(name)} like Fleet does`, () => {
+    assert.doesNotThrow(() => validateFleetSettings({ ...fixture(), assistantName: name }));
+  });
+
 const invalidCases = {
+  'missing name': value => { delete value.assistantName; },
+  'blank name': value => { value.assistantName = '  '; },
+  'nonstring name': value => { value.assistantName = 7; },
+  'too long name': value => { value.assistantName = 'x'.repeat(65); },
+  'slash in name': value => { value.assistantName = 'Alex/Dev'; },
+  'backslash in name': value => { value.assistantName = 'Alex\\Dev'; },
+  'dot name': value => { value.assistantName = '.'; },
+  'dot dot name': value => { value.assistantName = ' .. '; },
+  'line break in name': value => { value.assistantName = 'Alex\nDev'; },
+  'invisible character in name': value => { value.assistantName = 'Alex\u200bDev'; },
   'missing top field': value => { delete value.reasoning; },
   'unknown top field': value => { value.extra = true; },
   'missing work': value => { delete value.models.review; },
