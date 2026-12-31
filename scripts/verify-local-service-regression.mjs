@@ -52,7 +52,7 @@ try{
  const db=require('better-sqlite3')(':memory:');assert.equal(db.prepare('select 42 as value').get().value,42);db.close();
  await import('@adapt-toolkit/sdk-native');
  const requireNotification=createRequire('/opt/ours/node_modules/@ours.network/notifications/package.json');
- assert.equal(requireNotification('ws/package.json').version,'8.23.1');
+ assert.equal(requireNotification('ws/package.json').version,'8.23.4');
  const {WebSocketServer,WebSocket}=requireNotification('ws');
  const server=new WebSocketServer({port:0,host:'127.0.0.1'});
  await new Promise(resolve=>server.once('listening',resolve));
