@@ -454,14 +454,20 @@ do not carry over, and both sides of a contact need a release with permanent age
 
 Under the same OS user a new folder alone is not enough. The old server still holds its
 services and ports, and `~/.ours-client` still points the apps on this computer at the old
-server, so the installer refuses. Remove the old services, set the saved connection aside,
-then install into the new folder:
+server, so the installer refuses. Install the new installer itself first: `ours-install
+update` runs it only once and leaves the old command in place. Then remove the old services,
+set the saved connection aside and install into the new folder:
 
 ```sh
+npm install -g @ours.network/install@3
 ours-install server uninstall --state-dir /path/to/old-installation
-mv ~/.ours-client ~/.ours-client-old
+mv ~/.ours-client ~/.ours-client-2x
 ours-install --scope all --state-dir /path/to/new-installation
 ```
+
+Skip `mv` when `~/.ours-client` does not exist or belongs to another server, and pick a name
+that is still free. `--scope all` is for a server with its apps on one computer; keep
+`--plugin-only` if you had only the collaboration tools.
 
 Name the new folder explicitly: without `--state-dir` the installer finds the old
 installation and offers to update it. For a native server, which is installed without

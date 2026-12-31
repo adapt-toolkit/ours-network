@@ -38,6 +38,9 @@ mission team when you first start a mission that needs them.
 
 ## Your personal agent on an existing workspace
 
+This section is for an installation that already runs 3.x. A 2.x installation is not updated
+in place; see [Data from before permanent agent IDs](README.md#data-from-before-permanent-agent-ids).
+
 Use a matching App and a full installation with the Fleet integration.
 Wait for active work to finish and run `ours-install update` as the
 installing user in a separate terminal outside Fleet. Select **Update Ours**

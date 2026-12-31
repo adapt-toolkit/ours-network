@@ -27,10 +27,16 @@ the 2.x server keeps running.
 To move, save anything worth keeping, then:
 
 ```sh
+npm install -g @ours.network/install@3
 ours-install server uninstall --state-dir /path/to/old-installation
-mv ~/.ours-client ~/.ours-client-old
+mv ~/.ours-client ~/.ours-client-2x
 ours-install --scope all --state-dir /path/to/new-installation
 ```
+
+Install the new installer first: `ours-install update` from 2.x runs it only once and leaves
+the 2.x command in place. Rename `~/.ours-client` only if it belongs to the old server. For a
+native server or the collaboration tools alone, see the
+[installer README](../packages/installer/README.md#data-from-before-permanent-agent-ids).
 
 The old data stays on disk. Name the new folder explicitly: without `--state-dir` the
 installer finds the old installation and offers to update it. `ours-install remove` is
