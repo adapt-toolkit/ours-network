@@ -9,12 +9,12 @@ control local processes; they do not carry server management requests.
 
 ## Release availability
 
-The nightly manifest selects one published dependency graph: SDK
-`7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon `7.0.0-nightly.4`,
-Fleet `3.0.0-nightly.74`, MCP/Codex/Claude Code `3.0.0-nightly.8`,
-Telegram `3.0.0-nightly.9`, Messenger `3.0.0-nightly.8`, Notifications
-`2.0.0-nightly.5`, and Cowork `3.0.0-nightly.20261229.14d264b`. Exact archive checksums are retained in
-`releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
+The stable manifest selects one published dependency graph: SDK
+`7.0.0`, CLI `7.0.0`, daemon `7.0.0`,
+Fleet `3.0.0`, MCP/Codex/Claude Code `3.0.0`,
+Telegram `3.0.0`, Messenger `3.0.0`, Notifications
+`2.0.0`, and Cowork `3.0.0`. Exact archive checksums are retained in
+`releases/stable.json`; the host CLI uses the same SDK/CLI pair.
 
 The coordinated installer release must include these pins before using the
 commands below. Its release gate verifies the actual registry and vendored
@@ -25,9 +25,9 @@ The daemon includes ADAPT SDK/native `0.12.1` and the shutdown socket-reset
 correction from [SDK PR70](https://github.com/adapt-toolkit/ours-sdk/pull/70).
 Client profile commands do not control server processes.
 
-## Your personal agent on a new nightly workspace
+## Your personal agent on a new workspace
 
-Open the workspace in the matching nightly App. The first screen already is the
+Open the workspace in the matching App. The first screen already is the
 conversation with your personal agent: it asks for its name (pick a suggested one
 or enter your own; none is preset), your subscription, a model, and when it should ask you first, then it starts. The
 messages of the setup stay in that conversation, also after a restart. What you
@@ -36,10 +36,10 @@ conversation are saved. If you answer in two tabs, the newer answer counts.
 These choices apply only to your personal agent. The App asks for the models of a
 mission team when you first start a mission that needs them.
 
-## Your personal agent on an existing nightly workspace
+## Your personal agent on an existing workspace
 
-Use a matching nightly App and a full installation with the Fleet integration.
-Wait for active work to finish and run `ours-install update --nightly` as the
+Use a matching App and a full installation with the Fleet integration.
+Wait for active work to finish and run `ours-install update` as the
 installing user in a separate terminal outside Fleet. Select **Update Ours**
 for the existing workspace and keep the recovery backup. Check that the release
 and installation match before proceeding. A server update can interrupt client
@@ -125,7 +125,7 @@ before requesting another restart.
 
 ## Choosing team models
 
-Update Fleet first, then open the matching nightly App. Agree on models and
+Update Fleet first, then open the matching App. Agree on models and
 effort with your agent in the original conversation. If a choice is missing,
 your agent proposes an option from the active subscriptions. Changing the
 provider or increasing the cost requires agreement. The current account,
@@ -147,7 +147,7 @@ publishes only the gateway. Run as the user who will run Fleet and the harnesses
 Use Node.js 22+ and a working Docker Compose installation.
 
 ```sh
-npm install -g @ours.network/install@nightly
+npm install -g @ours.network/install
 ours-install all install --mode docker \
   --state-dir "$HOME/ours-server" \
   --port 4050 --integrations codex,claude-code
