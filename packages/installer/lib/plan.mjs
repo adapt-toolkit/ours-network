@@ -450,7 +450,7 @@ export function messengerServicePlan(record, platform, home, executable, environ
  * comments, another key, or a longer state path never authorize manager calls.
  */
 export function consumerServiceState(text, service, platform) {
-  const key = { telegram: 'OURS_TG_STATE_DIR', cowork: 'OURS_COWORK_STATE_DIR' }[service];
+  const key = { telegram: 'OURS_TG_STATE_DIR', cowork: 'OURS_COWORK_STATE_DIR', 'native-codex': 'OURS_CONFIG' }[service];
   if (!key || typeof text !== 'string') return undefined;
   if (platform === 'darwin') {
     const clean = text.replace(/<!--[\s\S]*?-->/g, '');

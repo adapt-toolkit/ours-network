@@ -140,3 +140,18 @@ test('an update moves the Codex plugin source from an earlier download folder, a
   assert.ok(!foreignRuns.some(line => line.startsWith('codex plugin marketplace')), foreignRuns.join('\n'));
   assert.match(foreign.effects.recorder.out.join('\n'), /did not create\. It was left unchanged/);
 });
+
+test('macOS Codex sharing that needs attention exits 0 and is named in the client or guided summary', async () => {
+  for (const notes of [undefined, []]) {
+    const f = fixture();
+    f.effects.platform = { platform: 'darwin' }; f.effects.uid = 501;
+    f.effects.run = async (cmd, args) => {
+      if (cmd === 'launchctl') throw new Error('Domain does not support specified action');
+      return { ok: true, code: 0, stdout: '' };
+    };
+    assert.equal(await runClientCommand({ operation: 'install', ...(notes ? { notes } : {}) }, f.effects), 0, f.effects.recorder.out.join('\n'));
+    const output = f.effects.recorder.out.join('\n');
+    assert.match(output, /Client setup complete, except Codex terminal sharing\./);
+    assert.match(notes ? notes.join('\n') : output, /background service is not running yet.*launchctl bootstrap gui/);
+  }
+});
