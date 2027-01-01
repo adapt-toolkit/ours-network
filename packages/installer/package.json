@@ -1,6 +1,6 @@
 {
   "name": "@ours.network/install",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "private": false,
   "description": "The all-in-one ours.network installer: one shared daemon, MCP, cowork, Telegram, Fleet initialization, harness plugins, Messenger identity, progress UI, and guided next steps.",
   "type": "module",
