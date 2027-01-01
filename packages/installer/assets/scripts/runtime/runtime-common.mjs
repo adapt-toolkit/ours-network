@@ -1,13 +1,13 @@
 import { readBuildRecords, initializeBuildMarker } from '../maintenance/build-context.mjs';
 import { verifyRuntimeRelease } from '../maintenance/release-graph.mjs';
-import { accessSync, constants, lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 
-export function privatePath(path, directory = false, writable = false) {
+// Type/symlink only. No access/permission preflight: real OS errors surface at use (Owner M1).
+export function privatePath(path, directory = false) {
   const stat = lstatSync(path);
   if ((directory ? !stat.isDirectory() : !stat.isFile()) || stat.isSymbolicLink()) {
-    throw new Error(`Unsafe ownership or permissions: ${path}`);
+    throw new Error(`Unsafe file type: ${path}`);
   }
-  accessSync(path, constants.R_OK | (directory ? constants.X_OK : 0) | (writable ? constants.W_OK : 0));
 }
 
 export function jsonConfig(path) {
@@ -27,7 +27,7 @@ export function checkRuntime(state, id) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id ?? '')) {
     throw new Error('Configure a stable daemon UUID');
   }
-  privatePath(state, true, true);
+  privatePath(state, true);
   for (const name of ['OURS_API_TOKEN', 'OURS_DAEMON_TOKEN', 'OURS_TG_BOT_TOKEN', 'OURS_TG_STT_API_KEY', 'TELEGRAM_BOT_TOKEN']) {
     if (process.env[name] !== undefined) throw new Error(`Use a protected credential file instead of ${name}`);
   }

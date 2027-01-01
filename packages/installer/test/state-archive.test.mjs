@@ -94,6 +94,22 @@ test('state archive restores bytes, private modes and nanosecond timestamps and 
     forgedMetadata.sha256['state.tar'] = createHash('sha256').update(forgedTar).digest('hex');
     fs.writeFileSync(join(archive, 'metadata.json'), JSON.stringify(forgedMetadata));
     await assert.rejects(validateArchive(archive, options), /foreign ownership/);
+    // Owner M1: archived 0644/0664 files and 0755/0775 directories are not refused for their mode.
+    for (const [fileMode, dirMode] of [[0o644, 0o755], [0o664, 0o775]]) {
+      const moded = Buffer.from(originalTar);
+      for (let at = 0; at + 512 <= moded.length; at += 512) {
+        const block = moded.subarray(at, at + 512), type = String.fromCharCode(block[156]);
+        if (block.every(b => b === 0) || !['0', '5'].includes(type) || block.subarray(257, 262).toString('latin1') !== 'ustar') continue;
+        block.write((type === '5' ? dirMode : fileMode).toString(8).padStart(7, '0') + '\0', 100, 8, 'latin1');
+        block.fill(0x20, 148, 156);
+        const sum = block.reduce((a, b) => a + b, 0);
+        block.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'latin1');
+      }
+      assert.notDeepEqual(moded, originalTar);
+      fs.writeFileSync(join(archive, 'state.tar'), moded);
+      fs.writeFileSync(join(archive, 'metadata.json'), JSON.stringify({ ...JSON.parse(metadata), sha256: { ...JSON.parse(metadata).sha256, 'state.tar': createHash('sha256').update(moded).digest('hex') } }));
+      await validateArchive(archive, options);
+    }
     fs.writeFileSync(join(archive, 'state.tar'), originalTar);
     fs.writeFileSync(join(archive, 'metadata.json'), metadata);
     fs.symlinkSync('/outside-state', join(source, 'link'));

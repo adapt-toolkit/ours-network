@@ -35,7 +35,7 @@ export const CLAUDE_PLUGIN = 'ours@ours.network';
 export const CLAUDE_MARKETPLACE = 'ours.network';
 export const CODEX_PLUGIN = 'ours@ours-codex-marketplace';
 export const CODEX_MARKETPLACE = 'ours-codex-marketplace';
-export const FLEET_UNITS = ['ours-fleet.service', 'ours-fleet-web.service', 'ours-fleet-watchdogs.service', 'ours-fleet-native-codex.service'];
+export const FLEET_UNITS = ['ours-fleet.service', 'ours-fleet-web.service', 'ours-fleet-watchdogs.service', 'ours-fleet-native-codex.service', 'ours-fleet-native-codex-start.service'];
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const PROJECT = /^ours-[a-z0-9]+(?:-[0-9]+)?$/;
 const GENERATION = /^[0-9a-f]{16}$/;
@@ -72,7 +72,6 @@ export function unsafeTreeReason(path, { home, stat, realpath, uid, privateTree 
   if (realpath(path) !== path) return 'is reached through a symbolic link';
   if (file ? st.type !== 'file' : st.type !== 'dir') return file ? 'is not a regular file' : 'is not a directory';
   if (st.uid !== uid) return 'belongs to another user';
-  if (privateTree && (st.mode & 0o077)) return 'is not private to you';
   return null;
 }
 

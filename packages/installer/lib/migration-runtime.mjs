@@ -3,7 +3,7 @@ import { closeSync, createReadStream, fstatSync, readSync, constants, cpSync, ex
 import { isDeepStrictEqual as equal } from 'node:util';
 import { request } from 'node:http';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { sameEngineStore, engineName, inspectEngineBinding, orchestratorName, runContainer } from './container-engine.mjs';
+import { sameEngineStore, engineName, inspectEngineBinding, inspectObjects, orchestratorName, runContainer } from './container-engine.mjs';
 import { ownsProjectResource, projectLabels } from './project-names.mjs';
 import { amd64ImageManifest, configFromImageProof, installedImage, retainedMigrationImages, migrationPublishedGeneration, migrationReleaseFingerprint, policyHash, verifiedImageDescriptor } from './image-acquisition.mjs';
 import { validateMigrationRecord, targetAuthoritative, readMigrationSelection } from './migration-record.mjs';
@@ -22,7 +22,7 @@ function parsePrivateJson(text) {
 function privatePath(path, directory) {
   const stat = lstatSync(path);
   if (!(directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) || stat.uid !== process.getuid()
-    || (stat.mode & 0o077) || realpathSync(path) !== path) throw new Error('Unsafe private migration path');
+    || realpathSync(path) !== path) throw new Error('Unsafe private migration path');
 }
 
 function readPrivateJson(path) {
@@ -77,9 +77,8 @@ async function objects(effects, record, kind) {
   const args = kind === 'container' ? ['ps','-aq','--no-trunc'] : [kind,'ls','-q', ...(kind === 'network' ? ['--no-trunc'] : [])];
   const options = {sensitive:true};
   const ids = (await runContainer(effects,record,args,options)).stdout.trim().split(/\s+/).filter(Boolean).sort();
-  if (!ids.length) return [];
-  const values = parsePrivateJson((await runContainer(effects,record,[kind,'inspect',...ids],options)).stdout);
-  checked(Array.isArray(values) && values.length === ids.length && values.every((v,i)=>
+  const values = await inspectObjects(effects,record,kind,ids,{...options,parse:parsePrivateJson});
+  checked(values.every((v,i)=>
     ((kind === 'volume' ? v.Name : v.Id ?? v.ID) === ids[i] || kind==='network' && engineName(record)==='podman' && v.Name===ids[i] && /^[a-f0-9]{64}$/.test(v.Id))), 'Engine inventory changed during inspection');
   return values;
 }
@@ -748,16 +747,20 @@ export async function prepareMigrationImages(source,target,effects) {
   return pins;
 }
 
+// Permission bits are neither validated nor part of the custody digest (Owner M1).
+// Proofs persisted by earlier installers hashed mode; they carry no `format` and are
+// refused explicitly by runtimeProof (finish/roll back with that installer).
 function treeDigest(directory, durable = false) {
   const rows=[];
   const walk=(path,relative)=>{
     const st=lstatSync(path);
-    checked(!st.isSymbolicLink() && st.uid===process.getuid() && (st.mode&0o022)===0,'Unsafe retained runtime entry');
+    checked(!st.isSymbolicLink() && st.uid===process.getuid(),'Unsafe retained runtime entry');
     if(st.isDirectory()) {
       for(const child of readdirSync(path).sort()) walk(join(path,child),join(relative,child));
     } else {
       checked(st.isFile() && st.nlink===1,'Unsupported retained runtime entry');
-      rows.push([relative,st.mode&0o777,createHash('sha256').update(readFileSync(path)).digest('hex')]);
+      const content=createHash('sha256').update(readFileSync(path)).digest('hex');
+      rows.push([relative,content]);
     }
     if (durable) syncPath(path);
   };
@@ -782,7 +785,7 @@ function stageRuntime(j,pins,gatewayReference) {
     const expected=treeDigest(temporary,true);
     if(existsSync(runtime)) checked(treeDigest(runtime)===expected,'Staged runtime custody changed');
     else renameSync(temporary,runtime);
-    writePrivateJson(join(path,'runtime-proof.json'),{source:digest,target:expected,releaseFingerprint:pins.releaseFingerprint});
+    writePrivateJson(join(path,'runtime-proof.json'),{format:RUNTIME_PROOF_FORMAT,source:digest,target:expected,releaseFingerprint:pins.releaseFingerprint});
   } finally {rmSync(temporary,{recursive:true,force:true});}
 }
 
@@ -931,7 +934,7 @@ const initializeEmptyRoots = `
   for (const path of ['/storage','/owner-locks']) {
     const fd = fs.openSync(path, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
     const st = fs.fstatSync(fd);
-    if (st.uid === uid && st.gid === gid && (st.mode & 0o7777) === 0o700) {
+    if (st.uid === uid && st.gid === gid) {
       if (!retry && fs.readdirSync(path).length) throw Error('Destination root is not fresh');
       continue;
     }
@@ -1078,8 +1081,14 @@ async function isolated(j,effects) {
   checked(await effects.verifyMigrationMountIsolation(j) === true,'Unproven migration mount isolation');
 }
 
+// Format 2: content-only custody digests. Earlier installers wrote mode-hashed digests
+// without a format field; those cannot be verified without reading mode, so the
+// migration must be finished or rolled back by the installer version that prepared it.
+const RUNTIME_PROOF_FORMAT = 2;
 function runtimeProof(j) {
   const proof = readPrivateJson(join(openStage(j),'runtime-proof.json'));
+  checked(!proof || proof.format === RUNTIME_PROOF_FORMAT,
+    'This migration was prepared by an earlier installer version; finish or roll it back with that installer version');
   checked(proof && /^[0-9a-f]{64}$/.test(proof.source) && /^[0-9a-f]{64}$/.test(proof.target) &&
     proof.releaseFingerprint === j.releaseFingerprint,'Missing retained runtime proof');
   return proof;

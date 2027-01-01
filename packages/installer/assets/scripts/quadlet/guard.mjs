@@ -61,7 +61,7 @@ export function assertQuadletAuthority(plan, selection, restoring) {
 
 function main([action,file]) {
   const st=lstatSync(file);
-  if(!st.isFile() || st.uid!==process.getuid() || (st.mode&0o077)!==0) refuse('unsafe service guard file');
+  if(!st.isFile() || st.uid!==process.getuid()) refuse('unsafe service guard file');
   const plan=JSON.parse(readFileSync(file,'utf8')), b=plan.record.containerBinding;
   if(!b || b.uid!==process.getuid() || !plan.podman?.startsWith('/')) refuse('incorrect rootless owner or executable');
   const prefix=['--remote=false','--root',b.graphRoot,'--runroot',b.runRoot,'--storage-driver',b.driver];

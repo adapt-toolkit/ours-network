@@ -2,16 +2,12 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { validateInstallation } from './plan.mjs';
-import { info, ok, warn } from './ui.mjs';
+import { activity } from './reporter.mjs';
 
 /** The caller holds the installation lock; installation.json owns retry state. */
 export async function serverBuildTransition(record, args, effects) {
   validateInstallation(record, record.root);
-  const stage = async (label, action) => {
-    effects.out?.(info(label));
-    try { const result = await action(); effects.out?.(ok(`${label} complete`)); return result; }
-    catch (error) { effects.out?.(warn(`Server ${args.operation} stopped during ${label.toLowerCase()}.`)); throw error; }
-  };
+  const stage = (label, action) => activity(effects, label, action, { failed: `Server ${args.operation} stopped during ${label.toLowerCase()}.` });
   const path = join(record.root, 'installation.json');
   const save = transition => {
     record = { ...record, buildTransition: transition };
@@ -70,7 +66,8 @@ export async function serverBuildTransition(record, args, effects) {
   // Repeatable: an updated runtime may need volume state it introduced, such as notification credentials.
   if (record.gateway) await stage('Prepare stored state for the updated runtime', () => effects.prepareServerVolumes(record));
   const restoreRunning=effects.serverBuildResumeSelection?.(record,runningServices)??runningServices;
-  await stage('Restore previously running services and check readiness', () => effects.serverLifecycle(record, 'start', restoreRunning, {resume:record.services}));
+  await activity(effects, 'Restore previously running services', () => effects.serverLifecycle(record, 'start', restoreRunning, {resume:record.services}),
+    { detail: 'check readiness', done: 'Previously running services are ready', failed: `Server ${args.operation} stopped during service readiness.` });
   if (record.gateway && ['daemon', 'cowork', 'gateway'].every(name => restoreRunning.includes(name))) await stage('Verify authenticated gateway management', () => effects.verifyGateway(record));
   const completed = { ...record, sourcePolicyHash: candidate.sourcePolicyHash };
   delete completed.buildTransition;

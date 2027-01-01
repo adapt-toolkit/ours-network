@@ -61,7 +61,6 @@ FILES = (
     "tests/layouts/package.json",
     "tests/layouts/package-lock.json",
 
-    "tests/seed-root.mjs",
     "tests/topology.mjs",
     "tests/validate.mjs",
     "tests/verify-image.mjs",

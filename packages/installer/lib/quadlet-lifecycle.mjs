@@ -22,7 +22,8 @@ const servicePaths = (record, service, home) => {
 const sys = (effects,args,options={}) => effects.run('systemctl',['--user',...args],options);
 function privateFile(path) {
   let st;try{st=lstatSync(path);}catch(error){if(error.code==='ENOENT')return null;throw error;}
-  if(!st.isFile() || st.nlink!==1 || realpathSync(path)!==path || st.uid!==process.getuid() || (st.mode&0o077)!==0) fail('unsafe file '+path);
+  // Type/link/owner/realpath only; permission bits are not validated (Owner M1).
+  if(!st.isFile() || st.nlink!==1 || realpathSync(path)!==path || st.uid!==process.getuid()) fail('unsafe file '+path);
   return readFileSync(path,'utf8');
 }
 function safeDirectory(path) {
@@ -33,7 +34,7 @@ function safeDirectory(path) {
     mkdirSync(path,{mode:0o700});
   }
   const st=lstatSync(path);
-  if(!st.isDirectory() || st.uid!==process.getuid() || (st.mode&0o022)!==0 || realpathSync(path)!==path) fail('unsafe unit directory '+path);
+  if(!st.isDirectory() || st.uid!==process.getuid() || realpathSync(path)!==path) fail('unsafe unit directory '+path);
 }
 function stateFile(record) { return join(record.root,'quadlet','intent.json'); }
 export function readQuadletIntent(record) {
@@ -132,7 +133,7 @@ async function removeGeneratorProbe(effects, probe, retiring = false) {
   }
   const entry = lstatSync(probe.source,{throwIfNoEntry:false});
   if (retiring && entry && (!entry.isFile() || entry.uid!==process.getuid() || entry.nlink!==1 ||
-      (entry.mode & 0o077)!==0 || realpathSync(probe.source)!==probe.source)) return;
+      realpathSync(probe.source)!==probe.source)) return;
   const current = privateFile(probe.source);
   if (current !== null && current !== probe.contents) {
     if (retiring) return;

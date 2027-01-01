@@ -52,11 +52,12 @@ export function validatePackageState(record, tree = installationPaths(record).st
   const daemon = readConfig(physical(paths.config));
   const profile = readConfig(join(physical(paths.mcp), 'profile.json'));
   if (daemon.stateDir !== paths.daemon || daemon.port !== record.port
-    || daemon.networkMcp?.applicationConfigPath !== join(paths.mcp, 'config.json')
     || profile.expectedInstanceId !== record.instanceId
     || profile.credentialPath !== join(paths.daemon, 'daemon-token')
     || profile.endpoint !== `http://127.0.0.1:${record.port}`
-    || JSON.stringify(daemon.networkMcp.profile) !== JSON.stringify(profile)) {
+    // Current installations keep no MCP section in the daemon configuration; a retained one must still agree.
+    || (daemon.networkMcp !== undefined && (daemon.networkMcp?.applicationConfigPath !== join(paths.mcp, 'config.json')
+      || JSON.stringify(daemon.networkMcp?.profile) !== JSON.stringify(profile)))) {
     throw new Error('Daemon/MCP deployment configuration is inconsistent');
   }
   if (pathExists(join(physical(paths.mcp), 'config.json'))) readConfig(join(physical(paths.mcp), 'config.json'));
@@ -65,6 +66,66 @@ export function validatePackageState(record, tree = installationPaths(record).st
   }
   for (const credential of [profile.credentialPath, ...Object.values(paths.credentials)]) {
     if (!privateFile(physical(credential)).length) throw new Error('Managed credential is empty');
+  }
+}
+
+// Asks the SELECTED SDK, which alone knows what its daemon can read. An SDK
+// without this entry has no such rule of its own, so it refuses nothing here.
+const STATE_LAYOUT_CHECK = `
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const [anchor, stateDir] = process.argv.slice(1);
+let entry, refused = false;
+try { entry = createRequire(anchor).resolve('@ours.network/sdk/state-layout'); }
+catch (error) { if (error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error; }
+if (entry) {
+  try { (await import(pathToFileURL(entry).href)).assertNoOldStateLayout(stateDir); }
+  catch (error) { if (error?.code !== 'STATE_DIR_NOT_EMPTY_OLD_LAYOUT') throw error; refused = true; }
+}
+process.stdout.write(JSON.stringify({ refused }));
+`;
+export const OLD_STATE_REFUSED = 'The selected release cannot use this installation\'s data: it comes from a release in which agents had no permanent ID. '
+  + 'Nothing was changed and the current version keeps running. There is no conversion: identities, contacts, rooms and saved Fleet addresses do not carry over. '
+  + 'To move to the new release and keep the old data on disk: '
+  + '1) install the new installer itself: "npm install -g @ours.network/install@3"; '
+  + '2) run "ours-install server uninstall --state-dir /path/to/old-installation": it stops the old server and removes its services, but keeps its stored data; '
+  + '3) if ~/.ours-client holds the connection to that old server, rename it to a free name: "mv ~/.ours-client ~/.ours-client-2x"; '
+  + '4) run "ours-install --state-dir /path/to/new-installation" with a new folder and choose the same kind of installation as before.';
+
+/** Before an update stops anything: refuse stored state that the candidate daemon cannot read. */
+export async function refuseOldDaemonState(record, candidate, effects) {
+  let result;
+  if (record.mode === 'docker') {
+    result = await withComposeDefinition(record, {
+      services: {
+        'state-check': {
+          image: installedImage(candidate, 'runtime'), platform: 'linux/amd64',
+          user: `${record.uid ?? 1000}:${record.gid ?? 1000}`,
+          network_mode: 'none', read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges:true'],
+          entrypoint: ['node'], environment: { HOME: '/tmp' },
+          volumes: [{ type: 'volume', source: 'storage', target: '/storage', read_only: true, volume: { nocopy: true } }],
+        },
+      },
+      volumes: { storage: { external: true, name: `${record.project}_server-storage` } },
+    }, path => runContainer(effects, record, ['compose', '--file', path, '--project-name', `${record.project}-check`,
+      'run', '--rm', '--no-deps', '-T', 'state-check', '--input-type=module', '-e', STATE_LAYOUT_CHECK, '/opt/ours/package.json', '/storage/state/daemon']));
+  } else {
+    result = await effects.run(process.execPath, ['--input-type=module', '-e', STATE_LAYOUT_CHECK,
+      join(candidate.workDir, 'package.json'), installationPaths(record).daemon]);
+  }
+  let refused;
+  try { ({ refused } = JSON.parse(result.stdout)); } catch { /* reported below */ }
+  if (typeof refused !== 'boolean') throw new Error('The stored daemon state could not be checked against the selected release');
+  if (refused) throw new Error(OLD_STATE_REFUSED);
+}
+
+async function withComposeDefinition(record, definition, run) {
+  const path = join(record.root, `.validation-compose-${randomUUID()}.json`);
+  try {
+    fs.writeFileSync(path, JSON.stringify(definition), { mode: 0o600, flag: 'wx' });
+    return await run(path);
+  } finally {
+    fs.rmSync(path, { force: true });
   }
 }
 
@@ -88,12 +149,6 @@ export async function validateDockerState(record, effects) {
     },
     volumes: { storage: { external: true, name: `${record.project}_server-storage` } },
   };
-  const path = join(record.root, `.validation-compose-${randomUUID()}.json`);
-  try {
-    fs.writeFileSync(path, JSON.stringify(definition), { mode: 0o600, flag: 'wx' });
-    await runContainer(effects, record, ['compose', '--file', path, '--project-name', record.project,
-      'run', '--rm', '--no-deps', '-T', 'state-operation', 'validate']);
-  } finally {
-    fs.rmSync(path, { force: true });
-  }
+  await withComposeDefinition(record, definition, path => runContainer(effects, record, ['compose', '--file', path, '--project-name', record.project,
+    'run', '--rm', '--no-deps', '-T', 'state-operation', 'validate']));
 }

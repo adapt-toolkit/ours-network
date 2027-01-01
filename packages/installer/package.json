@@ -2,7 +2,7 @@
   "name": "@ours.network/install",
   "version": "2.5.8",
   "private": false,
-  "description": "The all-in-one ours.network installer: one shared daemon, MCP, cowork, Telegram, Fleet initialization, harness plugins, Human identity, progress UI, and guided next steps.",
+  "description": "The all-in-one ours.network installer: one shared daemon, MCP, cowork, Telegram, Fleet initialization, harness plugins, Messenger identity, progress UI, and guided next steps.",
   "type": "module",
   "bin": {
     "ours-install": "install.mjs"

@@ -22,8 +22,8 @@ function codec(options) {
 
 function privateDirectory(path, options) {
   const stat = fs.lstatSync(path);
-  requireProof(stat.isDirectory() && fs.realpathSync(path) === path && stat.uid === options.uid && stat.gid === options.gid
-    && (stat.mode & 0o7777) === 0o700, 'Unsafe migration directory');
+  requireProof(stat.isDirectory() && fs.realpathSync(path) === path && stat.uid === options.uid && stat.gid === options.gid,
+    'Unsafe migration directory');
 }
 
 function outside(staging, root) {
@@ -40,10 +40,10 @@ async function validateStorage(root, options) {
   // Scan before opening any member by name, including historical build records.
   const entries = scanSource(root, options);
   if (options.verifyImportedMetadata) {
-    // The archive codec normalizes permissions and UID/GID. Check the actual target first.
+    // The archive codec normalizes UID/GID. Check the actual target first; permission bits are not validated (Owner M1).
     for (const {st} of entries) {
-      requireProof(Number(st.uid) === options.uid && Number(st.gid) === options.gid && !(Number(st.mode) & 0o7077),
-        'Imported storage ownership or permissions differ');
+      requireProof(Number(st.uid) === options.uid && Number(st.gid) === options.gid,
+        'Imported storage ownership differs');
     }
   }
   const components = options.components ?? (['cowork','telegram','messenger'].some(name => fs.existsSync(join(state,name)))

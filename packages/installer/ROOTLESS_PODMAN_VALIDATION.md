@@ -241,7 +241,7 @@ systemctl --user show podman-restart.service --property=ExecStart
 loginctl show-user "$(id -u)" --property=Linger  # yes
 export PODMAN_TEST_ROOT="$HOME/ours-podman-qualification"
 node install.mjs server install --mode docker --container-engine podman \
-  --state-dir "$PODMAN_TEST_ROOT" --identity-name RootlessQualification
+  --state-dir "$PODMAN_TEST_ROOT"
 node install.mjs server status --state-dir "$PODMAN_TEST_ROOT"
 node install.mjs server backup server before-rebuild --state-dir "$PODMAN_TEST_ROOT"
 node install.mjs server rebuild --state-dir "$PODMAN_TEST_ROOT"

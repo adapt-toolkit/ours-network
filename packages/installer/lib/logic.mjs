@@ -581,17 +581,10 @@ export function harnessAvailable(status) { return status === 'ok'; }
 
 // buildHandoffPrompt: the literal copy-paste hand-off text (delta #1861). Steps for components
 // that were NOT installed drop out and the remaining steps renumber, so the user never sees an
-// instruction for a piece they don't have. The human identity is normally created DURING install,
-// so its step is included ONLY as a fallback (identity: true) when in-install creation was skipped
-// or failed. Returns { text, empty } — empty is true when there is nothing left to finish.
-export function buildHandoffPrompt({ identity = false, fleet = false, telegram = false, rooms = false } = {}) {
+// instruction for a piece they don't have. There is no root identity to create.
+// Returns { text, empty } — empty is true when there is nothing left to finish.
+export function buildHandoffPrompt({ fleet = false, telegram = false, rooms = false } = {}) {
   const steps = [];
-  if (identity) {
-    steps.push(
-      'Create my Ours human identity — this is me, the human; my agents act on\n' +
-      '   my behalf. Ask me what name others should see, then create it.',
-    );
-  }
   if (fleet) {
     steps.push(
       'Set up my ours-fleet: ask me what agents I want in my fleet for\n' +

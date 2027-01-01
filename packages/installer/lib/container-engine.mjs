@@ -163,6 +163,22 @@ export async function runContainer(effects, record, args, options = {}) {
   }
   return result;
 }
+/**
+ * Inspect any number of objects, a small group at a time: a computer can hold hundreds of
+ * them, and a full description is often 10 KB. Every requested object must be answered for,
+ * so a partial answer is never taken for a complete one.
+ */
+export async function inspectObjects(effects, record, kind, ids, { format, parse = engineJson, group = 50, ...options } = {}) {
+  const values = [];
+  for (let start = 0; start < ids.length; start += group) {
+    const part = ids.slice(start, start + group);
+    const { stdout } = await runContainer(effects, record, [kind, 'inspect', ...(format ? ['--format', format] : []), ...part], options);
+    const found = format ? stdout.split('\n').filter(Boolean).map(line => parse(line)) : parse(stdout);
+    if (!Array.isArray(found) || found.length !== part.length) throw new Error('Engine inventory changed during inspection');
+    values.push(...found);
+  }
+  return values;
+}
 export function namespaceDigest(info) {
   const maps = info.host?.idMappings;
   const normalized = ['uidmap', 'gidmap'].map(key => {

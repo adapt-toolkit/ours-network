@@ -13,8 +13,7 @@
 import { join } from 'node:path';
 import { validateInstallation, refuseOldLayout, UNSUPPORTED_LAYOUT } from './plan.mjs';
 import { productOf, isPluginOnly, PLUGIN_ONLY, PRODUCT_LABELS, PLUGIN_ONLY_INTEGRATIONS } from './product.mjs';
-import { validateSetupOptions, defaultHostname, choosePodmanOrchestrator } from './setup-options.mjs';
-import { validateIdentityName } from './server-onboarding.mjs';
+import { validateSetupOptions, choosePodmanOrchestrator } from './setup-options.mjs';
 import { heading, info } from './ui.mjs';
 
 export const KEEPS_YOUR_SETUP = 'Your existing agent configuration, skills, plugins and custom settings stay as they are. Ours adds its own tools next to them; it does not replace or reconfigure your setup.';
@@ -59,17 +58,6 @@ function describe(item) {
   return `${PRODUCT_LABELS[item.product]} — folder ${item.root}, running ${engine}`;
 }
 
-const defaultIdentity = effects => `${String(effects.username?.() ?? 'me').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+/, '').slice(0, 30) || 'me'}@${defaultHostname()}`;
-
-async function askIdentity(effects) {
-  effects.out('Choose the name other people and agents will see for you. Your agents get their own identities under it later.');
-  for (;;) {
-    const name = (await effects.askLine('Your name in Ours: ', defaultIdentity(effects))).trim();
-    try { validateIdentityName(name); return name; }
-    catch { effects.out('Use 1–64 characters without slashes or control characters.'); }
-  }
-}
-
 async function askFolder(effects) {
   const recommended = join(effects.home, '.ours-install');
   effects.out(`Ours keeps its service and your data in one folder. The recommended folder is ${recommended}.`);
@@ -110,9 +98,8 @@ async function collectTools(effects) {
   if (!integrations.length && !customHarness) throw Object.assign(new Error('Setup cancelled; no agent app was selected and nothing was changed'), { cancelled: true });
   const engine = await askEngine(effects);
   const stateDir = await askFolder(effects);
-  const identityName = await askIdentity(effects);
-  const options = validateSetupOptions({ scope: 'all', operation: 'install', product: PLUGIN_ONLY, mode: 'docker', ...engine, stateDir, identityName, integrations, interactive: true, explicitPorts: [] }, { interactive: true });
-  effects.out(`Ready to install: collaboration tools for ${[...integrations.map(n => n === 'claude-code' ? 'Claude Code' : 'Codex'), ...(customHarness ? ['another agent app (instructions at the end)'] : [])].join(', ')}; data in ${stateDir}; your name: ${identityName}.`);
+  const options = validateSetupOptions({ scope: 'all', operation: 'install', product: PLUGIN_ONLY, mode: 'docker', ...engine, stateDir, integrations, interactive: true, explicitPorts: [] }, { interactive: true });
+  effects.out(`Ready to install: collaboration tools for ${[...integrations.map(n => n === 'claude-code' ? 'Claude Code' : 'Codex'), ...(customHarness ? ['another agent app (instructions at the end)'] : [])].join(', ')}; data in ${stateDir}.`);
   effects.out('Nothing is changed until you continue. You can remove everything later with: ours-install remove');
   if (!await effects.ask('Install now?', true)) throw Object.assign(new Error('Setup cancelled; nothing was changed'), { cancelled: true });
   return { action: 'setup', options, customHarness };
@@ -161,7 +148,7 @@ async function collectExisting(effects, installations) {
   const options = {
     scope: clientBound ? 'all' : 'server', operation: action, ...(product === PLUGIN_ONLY ? { product } : {}),
     mode: record.mode, ...(record.containerEngine ? { containerEngine: record.containerEngine } : {}), ...(record.containerOrchestrator ? { containerOrchestrator: record.containerOrchestrator } : {}),
-    stateDir: item.root, identityName: record.messengerIdentity ?? defaultIdentity(effects),
+    stateDir: item.root,
     ...(clientBound ? { integrations } : {}),
     ...(action === 'update' ? { compatible: true } : {}),
     ...(fleetConfigured ? { disableFleetAgentsSetup: true } : {}),

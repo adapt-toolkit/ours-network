@@ -83,6 +83,23 @@ test('stable commits only the three release files and pushes main with skip-ci m
   assert.match(readFileSync(join(f.root, 'output'), 'utf8'), /bumped=true\nnew-sha=b{40}\nversion=1.2.1\n/);
 });
 
+test('the next-major nightly line starts at X+1.0.0-nightly.1 and keeps counting on that line', () => {
+  // Installer 2.5.8 is the current stable; the principal-identities nightly is 3.0.0-nightly.N (spec D2).
+  assert.equal(nextVersion({ mode: 'nightly', nextMajor: true, localVersion: '2.5.8', latest: '2.5.8', versions: ['2.5.8', '2.5.9-nightly.4'] }), '3.0.0-nightly.1');
+  assert.equal(nextVersion({ mode: 'nightly', nextMajor: true, localVersion: '2.5.8', latest: '2.5.8', versions: ['2.5.8', '3.0.0-nightly.1', '3.0.0-nightly.2'] }), '3.0.0-nightly.3');
+  // A local version already on the new major line is not bumped again.
+  assert.equal(nextVersion({ mode: 'nightly', nextMajor: true, localVersion: '3.0.0-nightly.2', latest: '2.5.8', versions: ['3.0.0-nightly.2'] }), '3.0.0-nightly.3');
+  assert.throws(() => nextVersion({ mode: 'stable', nextMajor: true, localVersion: '2.5.8', latest: '2.5.8', versions: [], level: 'patch' }), /nightly/);
+});
+
+test('nightly next-major bump writes the 3.0.0 nightly line through bumpInstaller', async t => {
+  const f = fixture(t, 'nightly');
+  const output = await bumpInstaller({ ...f.options, nextMajor: true, readRegistry: async () => ({ latest: '2.5.8', versions: ['2.5.8', '3.0.0-nightly.1'] }) });
+  assert.equal(output.version, '3.0.0-nightly.2');
+  assert.equal(JSON.parse(readFileSync(join(f.root, 'releases/nightly.json'))).installerVersion, '3.0.0-nightly.2');
+  await assert.rejects(bumpInstaller({ ...f.options, mode: 'stable', nextMajor: true }), /nightly/);
+});
+
 test('nightly updates matching metadata without git writes and preserves component pins', async t => {
   const f = fixture(t, 'nightly'); const output = await bumpInstaller(f.options);
   assert.equal(output.version, '1.2.1-nightly.5');

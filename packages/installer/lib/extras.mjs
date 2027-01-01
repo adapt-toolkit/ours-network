@@ -259,19 +259,12 @@ export function planFleet({ home, stateDir, isDefaultStateDir, configPath = null
  * a non-default path names the exact config so the assistant cannot guess.
  */
 export function buildHandoffPromptV3({
-  identity = false,
   fleet = false,
   telegram = false,
   stateDir = null,
   isDefaultStateDir = true,
 } = {}) {
   const steps = [];
-  if (identity) {
-    steps.push(
-      'Create my Ours human identity — this is me, the human; my agents act on\n'
-      + '   my behalf. Ask me what name others should see, then create it.',
-    );
-  }
   if (fleet) {
     steps.push(
       'Review the Fleet wizard output in ~/fleet.yaml with me. Keep its selected\n'

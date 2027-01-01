@@ -43,7 +43,7 @@ Feature: Cowork rooms and Fleet agents across real daemons
       | B    |
 
   @fleet-completion
-  Scenario: Completing a Fleet task deletes its room and retires its members
+  Scenario: Completing a Fleet task closes its room and retires its members
     Given Fleet uses a deterministic ACP agent and Cowork on server A with room template "single":
       | slot      | role      |
       | developer | Developer |
@@ -51,4 +51,4 @@ Feature: Cowork rooms and Fleet agents across real daemons
     Then every configured Fleet member has an active Cowork room seat
     And each room seat belongs to a live Fleet agent
     When the operator reviews and finishes the Fleet task
-    Then the task is done its room is deleted and members are retired
+    Then the task is done its room is closed and members are retired

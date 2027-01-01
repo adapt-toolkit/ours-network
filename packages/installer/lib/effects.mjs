@@ -1,8 +1,8 @@
 import { DAEMON_STARTUP_ENGINE_SECONDS, DAEMON_STARTUP_COMMAND_MS } from '../assets/scripts/runtime/recover.mjs';
-import { recoverRoot, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
+import { recoverPrincipal, verifyRecoveryBindings, verifiedBindingsStillMatch, readResetRecovery, requireResetComplete, resetEligibility, resetResume, saveResetRecovery } from './daemon-reset-recovery.mjs';
 import { fenceMigrationSource, verifyMigrationTarget, activateMigrationTarget, recoverMigrationSource, retireMigrationStaging, transferMigrationState, migrationStoragePaths, verifyMigrationMountIsolation, verifyStagedMigrationConfig, qualifyMigrationTarget, prepareMigration, prepareMigrationImages, reserveMigrationGeneration, transferMigrationImage, inspectMigration, planMigrationGeneration, measureMigrationSpace, readMigrationIntent, recordComposeIntent, serviceIntent, preserveObservedComposeIntent } from './migration-runtime.mjs';
 import { readQuadletIntent, syncQuadletConfiguration, quadletResumeSelection, qualifyQuadletGenerator, installQuadletDeployment, quadletLifecycle, requireQuadletCleanExit, removeQuadletServices, ownedQuadletContainer } from './quadlet-lifecycle.mjs';
-import { validateOptionalComponents, telegramEnabled } from './optional-components.mjs';
+import { validateOptionalComponents, telegramEnabled, DEFAULT_OPTIONAL_COMPONENTS } from './optional-components.mjs';
 import { selectProjectName } from './project-names.mjs';
 import { effectiveServerPorts, selectServerPorts } from './server-ports.mjs';
 import { qualifyPodman } from './podman-preflight.mjs';
@@ -21,17 +21,23 @@ import { engineName, orchestratorName, bindPodman, inspectEngineBinding, runCont
 // unit file or the service manager directly.
 
 import { publishClientCli } from './client-cli.mjs';
+import { ensureCodexProgram } from './codex-program.mjs';
 import { commandFailure } from './diagnostics.mjs';
+import { createReporter, activity } from './reporter.mjs';
+import { liveTerminal } from './ui.mjs';
+import { ASSISTANT_MIGRATION_CAPABILITY } from './fleet-assistant-update.mjs';
+import { canonicalFleetWorkerPath, linuxFleetWorkerProcesses } from './fleet-legacy-workers.mjs';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo, platform as osPlatform, release as osRelease, arch as osArch } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { connect as netConnect } from 'node:net';
-import { clientPackageNames, maintenanceServices, installationPaths, validateInstallation, consumerServiceState, unitNameForStateDir, launchdLabelForStateDir, messengerServicePlan, selectSourcePackages, resolveSourcePolicy, SERVER_SERVICES } from './plan.mjs';
+import { clientPackageNames, clientSourceNames, maintenanceServices, installationPaths, validateInstallation, consumerServiceState, unitNameForStateDir, launchdLabelForStateDir, messengerServicePlan, selectSourcePackages, resolveSourcePolicy, SERVER_SERVICES } from './plan.mjs';
 import { validateHostProfile, validateGatewayClientProfile } from './target.mjs';
 import { GATEWAY_IMAGE, serverBase, validateGatewayDiscovery, gatewayCompose, gatewayNginx, gatewayAddress, gatewayReadinessScript, describeGatewayReadiness } from './gateway.mjs';
+import { newPrincipalName } from './principal-name.mjs';
 import { createServerOnboarding, validateIdentityName, retainedCredentialRefused } from './server-onboarding.mjs';
 import { atomicWriteConfig, snapshotConfig, restoreConfig } from './config.mjs';
 import { select as selectOnTty, multiselect as multiselectOnTty, askLine as askLineOnTty } from './prompt.mjs';
@@ -47,6 +53,9 @@ import { copyDockerAssets, writeMaintenancePackage } from './docker-context.mjs'
 import { readPackagedImages, selectServerImages, pullServerImages, installedImage, retainedMigrationImages, migrationGatewayOverlay, retireProjectImageTags, rememberGeneration, pruneGenerations, policyBytes, policyHash } from './image-acquisition.mjs';
 import { BASE_RECORDS, CONTEXT, readBuildRecords, equalBuildRecords, initializeBuildMarker } from '../assets/scripts/maintenance/build-context.mjs';
 import { selectedDependencyOverrides, hostCliPolicy, releaseBinding, verifyReleaseGraph, verifyRuntimeRelease } from '../assets/scripts/maintenance/release-graph.mjs';
+
+// Node stops a command after 1 MiB of output. Engine, npm and build output can be larger on a busy computer.
+const COMMAND_OUTPUT_LIMIT = 64 * 1024 * 1024;
 
 /** GET http://127.0.0.1:<port>/state-dir — the unauthenticated identity probe. */
 /** Whether anything accepts TCP connections on a loopback port: 'refused', 'open', or 'unknown' (timeout or other error). */
@@ -146,6 +155,11 @@ async function verifyHostProfile(configPath, { timeoutMs = 5000 } = {}) {
     || selection.capabilities.some((capability) => typeof capability !== 'string')
     || !selection.capabilities.includes('external-sessions-v1')) {
     throw new Error('Daemon selection metadata is absent, incompatible or mismatched.');
+  }
+  // Clients of this release use named identities in principals (SDK 7); an older
+  // daemon would accept the connection and then fail on the identity API.
+  if (!selection.capabilities.includes('principal-identities-v1')) {
+    throw new Error('The selected daemon predates principal identities; update the server before connecting this client.');
   }
   assertPrivateRegularFile(profile.credentialPath, 'credential');
   const token = readFileSync(profile.credentialPath, 'utf8').trim();
@@ -334,8 +348,11 @@ function knownStateDirsIn(home) {
  * Build the real effects. `write` and `ttyFd` come from the caller's UI layer so
  * the orchestrator never reaches for a terminal itself.
  */
-export function realEffects({ write, ttyFd, env = process.env, home = homedir(), out, version = null } = {}) {
+export function realEffects({ write, ttyFd, env = process.env, home = homedir(), out, version = null, reporter } = {}) {
   const npmBin = env.OURS_NPM?.trim() || 'npm';
+  // One live line on a colour terminal; outcome lines only when redirected or NO_COLOR.
+  reporter ??= out ? createReporter({ write: (text) => { for (const line of text.replace(/\n$/, '').split('\n')) out(line); } }) : createReporter({ live: liveTerminal(env) });
+  const terminal = (fn) => reporter.suspend(fn);
   let installationLockFd = null;
   const effects = {
     async withInstallationLock(root, operation) {
@@ -392,6 +409,8 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     realpath: (path) => { try { return realpathSync(path); } catch { return null; } },
     list: (path) => { try { return readdirSync(path); } catch { return null; } },
     uid: process.getuid?.() ?? -1,
+    fleetWorkerProcesses: () => linuxFleetWorkerProcesses(process.getuid?.()),
+    canonicalFleetWorkerPath,
     home,
     env,
     version,
@@ -408,6 +427,18 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     removeFile: (path) => { rmSync(resolve(path), { force: true }); },
     removeEmptyDir: (path) => { rmdirSync(resolve(path)); },
     renamePath: (from, to) => { renameSync(resolve(from), resolve(to)); },
+    // Keep an update record or start gate, including new parent directories,
+    // across a reboot. After a removal this synchronizes the parent directory.
+    syncFleetUpdatePath: (path, homeDir) => {
+      if (!path.startsWith(homeDir + '/') || !homeDir.startsWith('/')) throw new Error('Invalid Fleet update path');
+      for (let current = path; ; current = dirname(current)) {
+        if (existsSync(current)) {
+          const fd = openSync(current, constants.O_RDONLY | constants.O_NOFOLLOW);
+          try { fsyncSync(fd); } finally { closeSync(fd); }
+        }
+        if (current === homeDir) break;
+      }
+    },
     sleep: (ms) => new Promise(done => setTimeout(done, ms)),
     copyDir: (source, destination) => {
       mkdirSync(dirname(resolve(destination)), { recursive: true, mode: 0o700 });
@@ -475,14 +506,16 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
       delete childEnv.OURS_INSTALLER_LOCK_FD;
       if (installationLockFd !== null) childEnv.OURS_INSTALLER_LOCK_FD = '3';
       const executable = cmd === 'npm' ? npmBin : cmd;
-      const r = spawnSync(executable, args, {
+      // A streamed child writes to this terminal itself: take the live line down first.
+      const r = (stream ? reporter.suspendSync : (fn) => fn())(() => spawnSync(executable, args, {
         cwd,
         timeout,
         encoding: 'utf8',
+        maxBuffer: COMMAND_OUTPUT_LIMIT,
         input,
         stdio: [...(stream ? [input === undefined ? 'ignore' : 'pipe', 'inherit', 'inherit'] : [stdinFd ?? (input === undefined ? 'ignore' : 'pipe'), stdoutFd ?? 'pipe', 'pipe']), ...(installationLockFd === null ? [] : [installationLockFd])],
         env: childEnv,
-      });
+      }));
       if (r.error) {
         const error = commandFailure(executable, args, r, { sensitive, cwd, env: childEnv });
         error.code = r.error.code;
@@ -502,7 +535,7 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
       const childEnv = { ...env, ...(extraEnv ?? {}) };
       delete childEnv.OURS_INSTALLER_LOCK_FD;
       if (installationLockFd !== null) childEnv.OURS_INSTALLER_LOCK_FD = '3';
-      const r = spawnSync(cmd, args, { stdio: ['inherit', 'inherit', 'inherit', ...(installationLockFd === null ? [] : [installationLockFd])], env: childEnv });
+      const r = reporter.suspendSync(() => spawnSync(cmd, args, { stdio: ['inherit', 'inherit', 'inherit', ...(installationLockFd === null ? [] : [installationLockFd])], env: childEnv }));
       if (r.error || r.status !== 0) throw commandFailure(cmd, args, r, { env: childEnv });
       return { ok: true, code: r.status };
     },
@@ -511,12 +544,15 @@ export function realEffects({ write, ttyFd, env = process.env, home = homedir(),
     resolvePackageVersion: (pkg, channel) => resolvePackageVersion(pkg, channel, npmBin),
     codexMarketplace,
     hasClaudePlugin,
-    out: out ?? ((line) => process.stdout.write(`${line}\n`)),
+    out: out ?? reporter.out,
+    activity: reporter.activity,
+    closeReporter: reporter.close,
+    // A question takes the terminal's focus: no live line competes with it.
     // Never called when assumeYes: the orchestrator takes the default itself.
-    select: async (question, choices, def) => selectOnTty(write, ttyFd, question, choices, def),
-    multiselect: async (question, choices, defaults = []) => multiselectOnTty(write, ttyFd, question, choices, defaults),
-    ask: async (question, def = false) => selectOnTty(write, ttyFd, question, [{ value: true, label: 'Yes' }, { value: false, label: 'No' }], def),
-    askLine: async (prompt, def = '') => (ttyFd == null ? def : askLineOnTty(write, ttyFd, `  ${prompt}  `, def)),
+    select: async (question, choices, def) => terminal(() => selectOnTty(write, ttyFd, question, choices, def)),
+    multiselect: async (question, choices, defaults = []) => terminal(() => multiselectOnTty(write, ttyFd, question, choices, defaults)),
+    ask: async (question, def = false) => terminal(() => selectOnTty(write, ttyFd, question, [{ value: true, label: 'Yes' }, { value: false, label: 'No' }], def)),
+    askLine: async (prompt, def = '') => (ttyFd == null ? def : terminal(() => askLineOnTty(write, ttyFd, `  ${prompt}  `, def))),
   };
   return Object.assign(effects, networkEffects(effects));
 }
@@ -591,6 +627,61 @@ function writePrivateNew(path, body) {
   assertPrivateRegularFile(path, 'installation file');
 }
 
+/**
+ * Inline node script run in the selected storage runner: `node -e SCRIPT STATE_ROOT SERVICE...`.
+ * It reads only the owner metadata needed to corroborate a room or route. A service whose
+ * metadata the runner cannot read is reported as 'unreadable'; permission bits are never compared.
+ */
+export const RETAINED_CONSUMER_INVENTORY = `
+      const fs=require('node:fs'),path=require('node:path');
+      const [root,...services]=process.argv.slice(1);
+      function inventory(service) {
+        const cowork=service==='cowork';
+        const dir=path.join(root,service,...(cowork?['rooms']:[]));
+        if(!fs.existsSync(dir) || fs.realpathSync(dir)!==dir) return null;
+        if(service==='messenger') {
+          for(const filename of ['push.json','notification-outbox.json']) {
+            const file=path.join(dir,filename),stat=fs.lstatSync(file,{throwIfNoEntry:false});
+            if(!stat) continue;
+            if(!stat.isFile()) return null;
+            const data=JSON.parse(fs.readFileSync(file,'utf8'));
+            if(filename==='push.json') {
+              // Legacy PushStore assigns unscoped subscriptions to the active CID.
+              if(Array.isArray(data?.subscriptions)) {
+                if(data.subscriptions.length) return 'subscriptions';
+              } else if(![2,3].includes(data?.version) || !data.identities || typeof data.identities!=='object' || Array.isArray(data.identities)) return 'malformed';
+            } else {
+              if(!Array.isArray(data?.entries)) return 'malformed';
+              if(data.entries.length) return 'outbox';
+            }
+          }
+          return 'compatible';
+        }
+        const rows=[];
+        for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+          if(entry.isSymbolicLink() || cowork && !entry.isDirectory()) return null;
+          if(!entry.isDirectory()) continue;
+          const file=path.join(dir,entry.name,cowork?'room.json':'connection.json');
+          const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+          if(!cowork && !stat) continue;
+          if(!stat?.isFile()) return null;
+          const data=JSON.parse(fs.readFileSync(file,'utf8'));
+          if(cowork ? data?.room_id!==entry.name || !data.identity_agent_id || !data.identity_cid
+                    : data?.name!==entry.name || data.v!==1 || !data.identityId) return 'malformed';
+          rows.push(cowork?{name:entry.name,agentId:data.identity_agent_id,cid:data.identity_cid}:{name:entry.name,agentId:data.identityId});
+        }
+        return rows;
+      }
+      const entries=services.map(service=>{
+        try { return [service,inventory(service)]; }
+        catch(error) {
+          if(error instanceof SyntaxError) return [service,'malformed'];
+          if(['EACCES','EPERM','ENOENT','ENOTDIR','ELOOP'].includes(error.code)) return [service,'unreadable'];
+          throw error;
+        }
+      });
+      process.stdout.write(JSON.stringify(Object.fromEntries(entries)));`;
+
 /** Runtime IO remains in the installer effects seam. No host runtime on clients. */
 export function networkEffects(effects) {
   const { env, home } = effects;
@@ -622,6 +713,7 @@ export function networkEffects(effects) {
       OURS_COWORK_PORT: String(ports.coworkPort),
       OURS_MESSENGER_PORT: String(ports.messengerPort),
       OURS_MESSENGER_IDENTITY: record.messengerIdentity ?? '',
+      OURS_PRINCIPAL_NAME: newPrincipalName(record),
     };
   };
   const composeArgs = (record, args) => {
@@ -707,7 +799,7 @@ export function networkEffects(effects) {
     const state = paths[service];
     const credentialPath = paths.credentials[service];
     const common = { OURS_DAEMON_ID: record.instanceId, OURS_DAEMON_URL: `http://127.0.0.1:${record.port}`, OURS_DAEMON_CREDENTIAL_PATH: credentialPath };
-    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId };
+    if (service === 'daemon') return { OURS_CONFIG: record.configPath, OURS_STATE_DIR: state, OURS_PORT: String(record.port), OURS_DAEMON_ID: record.instanceId, OURS_PRINCIPAL_NAME: newPrincipalName(record) };
     if (service === 'telegram') return { OURS_TG_CONFIG: join(state, 'config.json'), OURS_TG_STATE_DIR: state, OURS_TG_CONTROL_PORT: '3051', OURS_TG_DAEMON_URL: common.OURS_DAEMON_URL, OURS_TG_DAEMON_ID: record.instanceId, OURS_TG_DAEMON_CREDENTIAL_PATH: credentialPath };
     if (service === 'cowork') return { ...common, OURS_COWORK_CONFIG: join(state, 'config.json'), OURS_COWORK_STATE_DIR: state, OURS_COWORK_REST_PORT: String(record.coworkPort) };
     return { ...common, OURS_MESSENGER_STATE_DIR: state, ...(record.messengerIdentity ? { OURS_MESSENGER_IDENTITY: record.messengerIdentity } : {}), OURS_MESSENGER_PORT: String(record.messengerPort), OURS_MESSENGER_HOST: '127.0.0.1', OURS_MESSENGER_PUBLIC_ORIGIN: `http://127.0.0.1:${record.messengerPort}` };
@@ -818,8 +910,9 @@ export function networkEffects(effects) {
   async function resetBindings(record, actual, rows) {
     const bindings = {};
     if (record.services.includes('messenger')) {
-      const row = rows.find(row=>row.name===record.messengerIdentity && (row.kind==='root' || row.kind==='role' && row.temp===null));
-      bindings.messenger = row ? {name:row.name,cid:row.cid} : null;
+      // The configured name found the agent once; its ID finds it after a rename.
+      const row = rows.find(row=>(record.messengerAgentId ? row.id===record.messengerAgentId : row.name===record.messengerIdentity) && row.temporary===false);
+      bindings.messenger = row ? {name:record.messengerIdentity,cid:row.principalCid,agentId:row.id} : null;
     }
     if (record.services.includes('cowork')) {
       bindings.cowork = null;
@@ -889,56 +982,7 @@ export function networkEffects(effects) {
     const services=['cowork','telegram'].filter(s=>selected.includes(s));
     if (checkMessenger && record.services.includes('messenger')) services.push('messenger');
     if (!services.length) return {};
-    const script = `
-      const fs=require('node:fs'),path=require('node:path');
-      const [root,...services]=process.argv.slice(1);
-      function inventory(service) {
-        const cowork=service==='cowork';
-        const dir=path.join(root,service,...(cowork?['rooms']:[]));
-        if(!fs.existsSync(dir) || fs.realpathSync(dir)!==dir) return null;
-        if(service==='messenger') {
-          for(const filename of ['push.json','notification-outbox.json']) {
-            const file=path.join(dir,filename),stat=fs.lstatSync(file,{throwIfNoEntry:false});
-            if(!stat) continue;
-            if(!stat.isFile()) return null;
-            const data=JSON.parse(fs.readFileSync(file,'utf8'));
-            if(filename==='push.json') {
-              // Legacy PushStore assigns unscoped subscriptions to the active CID.
-              if(Array.isArray(data?.subscriptions)) {
-                if(data.subscriptions.length) return 'subscriptions';
-              } else if(![2,3].includes(data?.version) || !data.identities || typeof data.identities!=='object' || Array.isArray(data.identities)) return 'malformed';
-            } else {
-              if(!Array.isArray(data?.entries)) return 'malformed';
-              if(data.entries.length) return 'outbox';
-            }
-          }
-          return 'compatible';
-        }
-        const rows=[];
-        for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
-          if(entry.isSymbolicLink() || cowork && !entry.isDirectory()) return null;
-          if(!entry.isDirectory()) continue;
-          const file=path.join(dir,entry.name,cowork?'room.json':'connection.json');
-          const stat=fs.lstatSync(file,{throwIfNoEntry:false});
-          if(!cowork && !stat) continue;
-          if(!stat?.isFile()) return null;
-          const data=JSON.parse(fs.readFileSync(file,'utf8'));
-          if(cowork ? data?.room_id!==entry.name || !data.identity_name || !data.identity_cid
-                    : data?.name!==entry.name || data.v!==1) return 'malformed';
-          rows.push(cowork?{name:entry.name,identity:data.identity_name,cid:data.identity_cid}:{name:entry.name,identity:entry.name});
-        }
-        return rows;
-      }
-      fs.accessSync(root,fs.constants.R_OK|fs.constants.X_OK);
-      const entries=services.map(service=>{
-        try { return [service,inventory(service)]; }
-        catch(error) {
-          if(error instanceof SyntaxError) return [service,'malformed'];
-          if(['EACCES','EPERM','ENOENT','ENOTDIR','ELOOP'].includes(error.code)) return [service,'unreadable'];
-          throw error;
-        }
-      });
-      process.stdout.write(JSON.stringify(Object.fromEntries(entries)));`;
+    const script = RETAINED_CONSUMER_INVENTORY;
     const result=record.mode==='docker'
       ? await compose(record,['run','--rm','--no-deps','-T','--entrypoint','node','state-operation','-e',script,'/storage/state',...services],{sensitive:true})
       : await effects.run(process.execPath,['-e',script,installationPaths(record).state,...services],{sensitive:true});
@@ -953,7 +997,6 @@ export function networkEffects(effects) {
     if (!condition || !['pending','exchanging'].includes(condition.phase))
       throw new Error('Recovery requires a pending daemon reset. For an interrupted reset, retry server reset daemon or restore the original backup with server restore daemon LABEL.');
     if (args.operation==='recover' && !args.confirm) throw new Error('Daemon recovery requires --confirm');
-    if (args.identityName!==undefined) validateIdentityName(args.identityName);
     if (args.messengerIdentity!==undefined) {
       validateIdentityName(args.messengerIdentity);
       if (!record.services.includes('messenger')) throw new Error('Messenger is not selected in this installation.');
@@ -967,17 +1010,13 @@ export function networkEffects(effects) {
     if (unfinished) record=await revokeVerifiedConsumers(record,consumers,actual);
     await effects.serverAccess(record, 'ensure-mcp-profile');
     await effects.withResetDaemon(record,actual,async owner=>{
-      const inventory=await owner.serverListIdentities(record);
-      const stale=condition.verified?.rootCid && condition.verified.rootCid!==inventory.find(row=>row.kind==='root')?.cid;
+      const principalCid=await owner.serverDefaultPrincipal(record);
+      // Consumers verified against another default principal lose that verification.
+      const stale=condition.verified?.principalCid && condition.verified.principalCid!==principalCid;
       if (stale) record=await revokeVerifiedConsumers(record,consumers,actual);
-      // A tools-only installation may legitimately have no Human. Reconcile
-      // its observed state without inferring the outcome of an interrupted exchange.
-      if (inventory.length===0 && isPluginOnly(record) && record.services.length===1 && record.services[0]==='daemon' &&
-          condition.originalRootCid===null && !condition.registration && args.identityName===undefined && args.rootCid===undefined) return;
-      const observed=await recoverRoot(record,args,owner,effects.out,inventory);
-      record=observed.record;
-      // Suspend live consumers before inspecting retained state or describing
-      // an identity whose lease Messenger might own.
+      record=recoverPrincipal(record,args,principalCid,effects.out);
+      // Suspend live consumers before inspecting retained state or selecting
+      // an identity Messenger might use.
       if (!unfinished && !stale) {
         record=saveResetRecovery(record,{...readResetRecovery(record),verified:{services:[],suspending:true}});
         const active=record.mode==='packages'?consumers:consumers.filter(s=>actual.includes(s));
@@ -988,7 +1027,7 @@ export function networkEffects(effects) {
         const {nativeMessengerBefore,...delivered}=record.daemonResetRecovery;
         record=saveResetRecovery(record,delivered);
       }
-      const verified=await verifyRecoveryBindings(record,args,owner,observed.root,checkMessenger=>retainedConsumerBindings(record,checkMessenger));
+      const verified=await verifyRecoveryBindings(record,args,owner,principalCid,checkMessenger=>retainedConsumerBindings(record,checkMessenger));
       if (record.mode==='packages' && verified.condition.verified.services.includes('messenger')) {
         const before=record.messengerIdentity ?? null;
         if (verified.record.messengerIdentity!==record.messengerIdentity) {
@@ -1031,8 +1070,8 @@ export function networkEffects(effects) {
     let observationError;
     if (!verified.suspending) {
       try {
-        const rows=await effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
-        if (await verifiedBindingsStillMatch(record,rows,services=>retainedConsumerBindings(record,false,services))) return record;
+        const observed=await effects.withResetDaemon(record,actual,async owner=>({principalCid:await owner.serverDefaultPrincipal(record),rows:await owner.serverListIdentities(record)}));
+        if (await verifiedBindingsStillMatch(record,observed,services=>retainedConsumerBindings(record,false,services))) return record;
       } catch (error) { observationError=error; }
     }
     const consumers=record.services.filter(s=>['messenger','cowork','telegram'].includes(s));
@@ -1064,32 +1103,28 @@ export function networkEffects(effects) {
 
   async function resetDaemon(record,args,selected) {
     let condition = readResetRecovery(record);
-    if (condition?.registration || condition?.verified) requireResetComplete(record);
+    if (condition?.confirmedPrincipalCid || condition?.verified) requireResetComplete(record);
     let actual = await effects.serverLifecycle(record,'status',record.services);
     const native = (op,services=selected) => nativeLifecycle(record,op,services,{effects,localEnv,ownerCommand,bin,actual});
-    const identities = () => effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
-    const rootCid = rows => {
-      if (rows.some(row=>!row.kind)) throw new Error('Daemon identity reconciliation is incomplete; retry when the owner can verify its identities.');
-      return rows.find(row=>row.kind==='root')?.cid ?? null;
-    };
+    // The daemon's default principal, and the identities bound to it, are what a reset replaces.
+    const observe = () => effects.withResetDaemon(record,actual,async owner=>({principalCid:await owner.serverDefaultPrincipal(record),rows:await owner.serverListIdentities(record)}));
     if (['pending','exchanging'].includes(condition?.phase)) await effects.serverAccess(record, 'ensure-mcp-profile');
-    if (condition?.phase === 'pending' && rootCid(await identities())) requireResetComplete(record);
     if (condition?.phase === 'exchanging') {
-      const seen = rootCid(await identities());
-      throw new Error('Daemon reset outcome is uncertain (owner root '+(seen ?? 'absent')+'). Inspect the pre-reset backup and explicitly restore or recover the installation before another reset.');
+      const seen = (await observe()).principalCid;
+      throw new Error('Daemon reset outcome is uncertain (default principal '+seen+'). Inspect the pre-reset backup and explicitly restore or recover the installation before another reset.');
     }
     if (!condition) {
       const nativeActivation = record.mode === 'packages'
         ? await native('reset-intent') : undefined;
-      const rows = await identities();
+      const {principalCid,rows} = await observe();
       const bindings = await resetBindings(record,actual,rows);
       if (record.mode==='docker' && orchestratorName(record)!=='quadlet') preserveObservedComposeIntent(record,actual);
-      condition = {version:1,phase:'prepared',originalRootCid:rootCid(rows),bindings,...(nativeActivation?{nativeActivation}:{})};
+      condition = {version:1,phase:'prepared',originalPrincipalCid:principalCid,bindings,...(nativeActivation?{nativeActivation}:{})};
       record = saveResetRecovery(record,condition);
     } else if (['prepared','fenced'].includes(condition.phase)) {
       if (record.mode==='packages') await native('reset-intent');
-      const rows = await identities();
-      if (rootCid(rows)!==condition.originalRootCid) throw new Error('Daemon identity changed before reset. Restore the original daemon backup with ours-install server restore daemon LABEL --state-dir PATH.');
+      const {principalCid,rows} = await observe();
+      if (principalCid!==condition.originalPrincipalCid) throw new Error('Daemon identity changed before reset. Restore the original daemon backup with ours-install server restore daemon LABEL --state-dir PATH.');
       if (condition.phase==='prepared') {
         const bindings = await resetBindings(record,actual,rows);
         // A stopped owner's former empty list only selects it for the
@@ -1138,14 +1173,14 @@ export function networkEffects(effects) {
     const start = resume.filter(s=>desired.includes(s));
     await effects.serverLifecycle(record,'start',start,{resume});
     actual = await effects.serverLifecycle(record,'status',record.services);
-    const observed = rootCid(await identities());
-    if (observed) throw new Error('Daemon reset recovery found an existing root. Verify its CID with explicit recovery before resuming identity-bound services.');
-    if (!condition.originalRootCid && !Object.keys(blocked).length) saveResetRecovery(record,null);
+    const {principalCid} = await observe();
+    if (principalCid===condition.originalPrincipalCid) throw new Error('Daemon reset retained the original default principal. Inspect the daemon with explicit recovery before resuming identity-bound services.');
+    if (!Object.keys(blocked).length) saveResetRecovery(record,null);
     const backup = condition.backupLabel ?? 'the pre-reset-* archive in the selected storage backups directory';
     effects.out('Daemon reset completed. Pre-reset backup: '+backup+'.'+
-      (condition.originalRootCid || Object.keys(blocked).length
-        ? ' Restore the original backup with ours-install server restore daemon LABEL --state-dir PATH or explicitly register with ours-install server recover --state-dir PATH --confirm --identity-name NAME. '+Object.entries(blocked).map(([s,why])=>s+' stopped: '+why).join(' ')
-        : ' No prior identity requires recovery.'));
+      (Object.keys(blocked).length
+        ? ' Restore the original backup with ours-install server restore daemon LABEL --state-dir PATH or explicitly confirm the new default principal with ours-install server recover --state-dir PATH --confirm --principal-cid CID. '+Object.entries(blocked).map(([s,why])=>s+' stopped: '+why).join(' ')
+        : ' No identity-bound service requires recovery.'));
   }
   return {
     serverRecover: recoverDaemon,
@@ -1210,7 +1245,7 @@ export function networkEffects(effects) {
         return version;
       });
     },
-    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, optionalComponents = [] } = {}) {
+    newInstallation(root, mode, { containerEngine, containerOrchestrator, product, principalName, optionalComponents = DEFAULT_OPTIONAL_COMPONENTS } = {}) {
       if (existsSync(root)) {
         privateDirectory(root);
         if (readdirSync(root).some(name => name !== '.operation.lock')) throw new Error('Installation root is not empty and has no selection record');
@@ -1221,9 +1256,9 @@ export function networkEffects(effects) {
       if (isPluginOnly(product ?? 'workspace') && mode !== 'docker') throw new Error('Collaboration tools for existing agent apps run in Docker or Podman');
       const services = isPluginOnly(product ?? 'workspace') ? ['daemon'] : [...SERVER_SERVICES.filter(name => name !== 'telegram' || validateOptionalComponents(optionalComponents).includes(name)), ...(mode === 'docker' ? ['gateway'] : [])];
       const gateway = mode === 'docker' && !isPluginOnly(product ?? 'workspace');
-      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
+      return { schema: 2, root, mode, ...(isPluginOnly(product ?? 'workspace') ? { product } : {}), ...(containerEngine ? { containerEngine } : {}), ...(containerOrchestrator ? { containerOrchestrator } : {}), instanceId, ...(principalName ? { principalName } : {}), project, ...(mode === 'docker' ? { projectNaming: 1 } : {}), workDir: join(root, 'runtime'), configPath: installationPaths({ schema: 2, root }).config, sourcesPath: join(root, 'sources.json'), services, ...(gateway ? { gateway: { version: 1 } } : {}), port: 3050, coworkPort: 3052, messengerPort: 8420, messengerIdentity: env.OURS_MESSENGER_IDENTITY || null, uid: 1000, gid: 1000 };
     },
-    async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, identityName, explicitPorts } = {}) {
+    async serverPreflight(record, operation, { existing, sourcePath = record.sourcesPath, sourceManifest, explicitPorts } = {}) {
       if (!existing && operation === 'install' && Number.isInteger(record.port)) selectServerPorts(record, portTakenSync, explicitPorts, effects.out);
       if (existing) {
         privateDirectory(record.root);
@@ -1254,11 +1289,10 @@ export function networkEffects(effects) {
         } else {
           const nativeRoot = existing ? '/path/to/new-empty-directory' : record.root;
           const quotedRoot = `'${String(nativeRoot).replaceAll("'", "'\\''")}'`;
-          const quotedName = `'${String(identityName ?? record.messengerIdentity ?? 'Your Name').replaceAll("'", "'\\''")}'`;
           const recovery = [
             'Please install Docker Desktop on macOS/Windows, or Docker Engine with the Compose plugin on Linux, and start Docker before retrying.',
             'Docker is recommended for macOS and Windows.',
-            `Alternatively, use native installation: ours-install server install --mode packages --state-dir ${quotedRoot} --identity-name ${quotedName}`,
+            `Alternatively, use native installation: ours-install server install --mode packages --state-dir ${quotedRoot}`,
             'Native mode requires systemd user services on Linux/WSL or a launchd GUI session on macOS.',
             ...(existing ? ['Keep this existing Docker installation in Docker mode; use a separate empty directory for a new native installation.'] : []),
           ].join('\n');
@@ -1513,7 +1547,10 @@ export function networkEffects(effects) {
         await effects.copyDockerBuildRecords(record, current);
       }
       const currentRecords = readBuildRecords(current), candidateRecords = readBuildRecords(candidate.workDir);
-      if (compatible && operation !== 'rebuild') return;
+      if (compatible && operation !== 'rebuild') {
+        const { refuseOldDaemonState } = await import('./state-validation.mjs');
+        return refuseOldDaemonState(record, candidate, effects);
+      }
       if (!equalBuildRecords(currentRecords, candidateRecords)) {
         throw new Error('Different build or missing verified context requires reviewed storage compatibility; use server update with --compatible');
       }
@@ -1750,7 +1787,7 @@ export function networkEffects(effects) {
         const actual=await effects.serverLifecycle(record,'status',record.services);
         if (beforeExchange) {
           if (record.mode==='packages') await nativeLifecycle(record,'reset-intent',selected,{effects,localEnv,ownerCommand,bin,actual});
-          await effects.withResetDaemon(record,actual,owner=>owner.serverListIdentities(record));
+          await effects.withResetDaemon(record,actual,owner=>owner.serverDefaultPrincipal(record));
         }
         await fenceRecoveryWriters(record,selected,actual);
         // A full restore replaces the Messenger store. Its last live binding
@@ -1850,14 +1887,13 @@ export function networkEffects(effects) {
         }
         if (!options.migration && existsSync(record.workDir)) atomicWriteConfig(join(record.workDir, 'compose.recovery.json'), JSON.stringify(recoveryCompose(record)));
         await reconcileDockerRecovery(record, effects);
-        const start = async service => {
-          effects.out(`Starting ${service}; waiting for readiness...`);
+        // One line per service while it starts; inside a stage only a failure stays on screen.
+        const start = service => activity(effects, `Starting ${service}`, async () => {
           // Gateway has no persistent state. Recreate its network endpoint on each
           // managed start, including retries after an interrupted/failed bind.
           try { await compose(record, ['up', '-d', '--no-build', '--no-deps', ...(service === 'gateway' ? ['--force-recreate'] : []), '--wait', ...(service === 'daemon' ? ['--wait-timeout', String(DAEMON_STARTUP_ENGINE_SECONDS)] : []), service], service === 'daemon' ? {timeout:DAEMON_STARTUP_COMMAND_MS} : undefined); }
           catch (cause) { throw await dockerStartupError(record, service, cause); }
-          effects.out(`${service} is ready.`);
-        };
+        }, { detail: 'waiting for readiness', done: `${service} ready`, failed: `${service} did not become ready`, quiet: true });
         if (selected.includes('daemon')) await start('daemon');
         const failures = [];
         for (const service of selected.filter(s => s !== 'daemon')) {
@@ -2015,6 +2051,7 @@ export function networkEffects(effects) {
       const selectionBytes = JSON.stringify(integrations);
       if (existsSync(selectionPath) && readFileSync(selectionPath, 'utf8') !== selectionBytes) throw new Error('Client installation has another integration selection; retain its settings or select a distinct profile');
       if (!existsSync(selectionPath)) writePrivateNew(selectionPath, selectionBytes);
+      const installPackages = () => effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
       if (!existsSync(join(root, '.packages-ready'))) {
         if (hasGit) {
           const sourceRoot = join(root, `build-${randomUUID()}`);
@@ -2025,18 +2062,28 @@ export function networkEffects(effects) {
         } else {
           writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: selectedDependencyOverrides(packages, manifest.release?.channel), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
         }
-        await effects.run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { stream: true, cwd: root });
+        await installPackages();
         verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
         writePrivateNew(join(root, '.packages-ready'), 'ready\n');
       }
       verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
-      if (selected.includes('fleet') && (gatewayServerUrl || readHostProfileFile(configPath)?.serverUrl)) {
+      const release = releaseBinding(manifest);
+      const requiresAssistantMigration = selected.includes('fleet') && release?.channel === 'nightly'
+        && release.installerVersion === effects.version;
+      const requiresGatewayManagement = selected.includes('fleet') && (gatewayServerUrl || readHostProfileFile(configPath)?.serverUrl);
+      if (requiresAssistantMigration || requiresGatewayManagement) {
         let info;
         try { info = JSON.parse(readFileSync(join(root, 'node_modules/@ours.network/fleet/dist/build-info.json'), 'utf8')); } catch {}
-        if (!Array.isArray(info?.capabilities) || !info.capabilities.includes('cowork.http-management-v1'))
+        const capabilities = Array.isArray(info?.capabilities) ? info.capabilities : [];
+        if (requiresGatewayManagement && !capabilities.includes('cowork.http-management-v1'))
           throw new Error('Selected Fleet artifact does not support gateway HTTP management; select a compatible client release');
+        if (requiresAssistantMigration && !capabilities.includes(ASSISTANT_MIGRATION_CAPABILITY))
+          throw new Error('Selected Fleet artifact does not support the Assistant migration');
       }
       if (qualifyOnly) return;
+      // Also on a repeated run: an earlier one may have accepted Codex without its program.
+      const codexProgram = selected.includes('fleet') ? await ensureCodexProgram(effects, root, { reinstall: installPackages }) : 'absent';
+      verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
       const cliPolicy = hostCliOnly ? null : hostCliPolicy(manifest);
       // Local acquisition alone does not publish native commands. Use the user's
       // configured npm prefix and retained dependency closure, including on retry.
@@ -2056,7 +2103,8 @@ export function networkEffects(effects) {
         await publishClientCli(effects, join(root, 'node_modules', '@ours.network/cli'), { policy: manifest, isolated: hostCliOnly });
       }
       const localPackages = Object.fromEntries(integrations.filter(n => n !== 'fleet').map(name => [name, join(root, 'node_modules', '@ours.network', name)]));
-      return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null };
+      return { localPackages, packages: {}, cliBin, fleetBin: selected.includes('fleet') ? join(root, 'node_modules/.bin/ours-fleet') : null,
+        requiresAssistantMigration, codexProgram };
     },
     /** Capability tokens the given Fleet executable reports for itself; [] when it reports none. */
     async fleetCapabilities(fleetBin, env = null) {
@@ -2072,7 +2120,7 @@ export function networkEffects(effects) {
       const release = releaseBinding(policy);
       const integrationsPath = join(acquisitionRoot, 'integrations.json');
       const integrations = existsSync(integrationsPath) ? JSON.parse(readFileSync(integrationsPath, 'utf8')) : null;
-      const requiredPackages = integrations ? clientPackageNames(integrations).map(name => '@ours.network/' + name) : Object.keys(policy.packages ?? {});
+      const requiredPackages = integrations ? clientSourceNames(policy, clientPackageNames(integrations)) : Object.keys(policy.packages ?? {});
       verifyReleaseGraph(acquisitionRoot, policy, { requiredPackages });
       const root = join(acquisitionRoot, 'marketplaces', name);
       const plugin = join(root, 'plugins', 'ours');
@@ -2292,6 +2340,12 @@ async function nativeLifecycle(record, operation, selected, { effects, localEnv,
         }
         await manager(service, 'start');
       } else if (service === 'daemon') {
+        // The daemon's own service definition carries no principal name. Its first start, which creates
+        // the principal, therefore runs outside the service, with the chosen name in its environment.
+        if (record.principalName && !existsSync(join(daemonState, 'principals.json'))) {
+          await ownerCommand(record, service, 'start');
+          await ownerCommand(record, service, 'stop');
+        }
         await ownerCommand(record, service, 'install-service');
         await manager(service, 'start');
       } else if (!existsSync(plans[service].path)) {

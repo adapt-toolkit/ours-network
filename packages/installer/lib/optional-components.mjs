@@ -13,12 +13,13 @@ export function withOptionalComponents(record, selected) {
   services.splice(services.indexOf('daemon') + 1, 0, ...enabled);
   return { ...record, services };
 }
-export async function collectOptionalComponents(effects, options, existing) {
+// A fresh workspace enables every optional component unless --optional-components says otherwise;
+// nothing is asked. An existing installation keeps its saved selection (change it with configure).
+export const DEFAULT_OPTIONAL_COMPONENTS = Object.freeze([...OPTIONAL_COMPONENTS]);
+export async function collectOptionalComponents(_effects, options, existing) {
   if (options.scope === 'client' || (options.product ?? existing?.product) === 'plugin-only') return;
   if (existing) { options.optionalComponents ??= selectedOptionalComponents(existing); return; }
-  if (options.optionalComponents !== undefined) return;
-  effects.out('Optional components. Select only integrations you use; Space toggles a choice, Enter continues. You can change these later with ours-install configure.');
-  options.optionalComponents = validateOptionalComponents(await effects.multiselect('Which optional components should be enabled?', OPTIONAL_CHOICES, []));
+  options.optionalComponents ??= [...DEFAULT_OPTIONAL_COMPONENTS];
 }
 export function retainOptionalComponents(options, record) {
   const selected = selectedOptionalComponents(record);

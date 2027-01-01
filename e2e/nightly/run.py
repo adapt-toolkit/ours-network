@@ -18,7 +18,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="Keep only this run's containers and volumes for debugging")
     parser.add_argument("--no-build", action="store_true", help="Reuse previously built images")
-    parser.add_argument("--seed-roots", action="store_true", help="Pre-create roots before room-agent scenarios to check reuse of existing daemon state")
     parser.add_argument("--only", choices=["telegram", "flows", "smoke", "rooms-agents", "regressions-fleet", "regressions-client", "regressions-telegram", "regressions-component", "security", "recovery"], help="Run one scenario group and only its dependencies")
     parser.add_argument("--include-deferred", action="store_true", help="Explicitly run selected TODO/withdrawn regressions (expected to fail)")
     parser.add_argument("--tags", help="Pass a Cucumber tag expression to the selected scenario group")
@@ -32,8 +31,6 @@ def main():
         parser.error("--tags requires --only")
     if args.tags and args.only == "smoke":
         parser.error("--tags is unavailable for the two-container smoke group")
-    if args.seed_roots and args.only != "rooms-agents":
-        parser.error("--seed-roots requires --only rooms-agents")
     project = "ours-e2e-" + uuid.uuid4().hex[:10]
     run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + project.removeprefix("ours-e2e-")
     report_dir = (args.report_dir or HERE / "reports" / run_name).expanduser().resolve()
@@ -94,9 +91,6 @@ def main():
         if args.only == "security":
             scenario("test-runner", "security")
             return 0
-        if args.seed_roots:
-            for side in ("a", "b"):
-                call("exec", "-T", "agent-runner", "node", "/opt/ours/tests/seed-root.mjs", side)
         if args.only == "telegram":
             scenario("tg-connector", "telegram")
             print(f"PASS: Telegram connector scenario ({project})")

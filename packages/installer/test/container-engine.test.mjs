@@ -65,8 +65,8 @@ test('native build retains platform, targets and secret reference, never value',
 test('engine is accepted on both command paths and rejected for native/client installs',()=>{
   const args=['--mode','docker','--container-engine','podman','--state-dir','/tmp/server'];
   assert.equal(parseNetworkArgs(['server','install',...args]).containerEngine,'podman');
-  assert.equal(parseSetupArgs(['server','install',...args,'--identity-name','Test']).containerEngine,'podman');
-  assert.throws(()=>parseSetupArgs(['server','install','--mode','packages','--container-engine','podman','--state-dir','/tmp/server','--identity-name','Test']),/container-engine/);
+  assert.equal(parseSetupArgs(['server','install',...args]).containerEngine,'podman');
+  assert.throws(()=>parseSetupArgs(['server','install','--mode','packages','--container-engine','podman','--state-dir','/tmp/server']),/container-engine/);
   assert.throws(()=>parseNetworkArgs(['server','install',...args.slice(0,2),'--container-engine','other','--state-dir','/tmp/server']),/container-engine/);
 });
 test('native image IDs are normalized at the adapter boundary',async()=>{
@@ -161,8 +161,8 @@ test('repair and conversion native builds retain Docker image format',async()=>{
  assert.deepEqual(actual.slice(actual.indexOf('build'),actual.indexOf('build')+3),['build','--format','docker']);
 });
 
-for (const dnsExit of [0, 1]) {
- test(`capability probe publishes readiness only after successful DNS (exit=${dnsExit})`, async t => {
+for (const [dnsExit, dataMode] of [[0, '700'], [1, '700'], [0, '755'], [0, '775']]) {
+ test(`capability probe publishes readiness only after successful DNS (exit=${dnsExit}, /data mode ${dataMode})`, async t => {
   const data = mkdtempSync(join(tmpdir(), 'probe-dns-test-'));
   t.after(() => rmSync(data, { recursive: true, force: true }));
   let service, cleaned = false, checked = false;
@@ -173,7 +173,8 @@ for (const dnsExit of [0, 1]) {
    if (args.includes('up')) {
     // Run the actual generated shell command with controlled DNS and no container.
     // The stub also asserts that pending DNS has not already published readiness.
-    const script = `stat() { echo 700; }
+    // Owner M1: the probe must not refuse a /data volume whose mode is not 700.
+    const script = `stat() { echo ${dataMode}; }
 nslookup() { test ! -e "$PROBE_DATA/probe" || exit 99; return ${dnsExit}; }
 sleep() { :; }
 ` + service.command[0].replaceAll('/data', '"$PROBE_DATA"');
@@ -209,9 +210,9 @@ test('Quadlet selection is explicit and only valid for Podman servers', async ()
  const {orchestratorName} = await import('../lib/container-engine.mjs');
  assert.equal(orchestratorName(record), 'compose');
  assert.equal(parseNetworkArgs([...args,'--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
- assert.equal(parseSetupArgs([...args,'--identity-name','Test','--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
+ assert.equal(parseSetupArgs([...args,'--container-orchestrator','quadlet']).containerOrchestrator,'quadlet');
  for (const engine of ['docker','other']) assert.throws(()=>parseNetworkArgs([...args.slice(0,5),engine,...args.slice(6),'--container-orchestrator','quadlet']),/container-engine|container-orchestrator/);
- assert.throws(()=>parseSetupArgs(['server','install','--mode','docker','--state-dir','/tmp/server','--identity-name','Test','--container-orchestrator','quadlet']),/container-orchestrator/);
+ assert.throws(()=>parseSetupArgs(['server','install','--mode','docker','--state-dir','/tmp/server','--container-orchestrator','quadlet']),/container-orchestrator/);
  assert.throws(()=>validateContainerEngine({...record,containerOrchestrator:'other'}),/orchestrator/);
  assert.throws(()=>validateContainerEngine({mode:'docker',containerOrchestrator:'quadlet'}),/orchestrator/);
  assert.doesNotThrow(()=>validateContainerEngine({...record,containerOrchestrator:'quadlet'}));

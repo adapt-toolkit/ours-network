@@ -568,7 +568,7 @@ test('a file this run created whose removal did not take is reported, not called
   assert.ok(!/removed .*config\.json/.test(said(e)), 'never claims a removal that did not happen');
 });
 
-test('bytes back but permissions drifted is reported as restored-with-a-caveat, naming both modes', async () => {
+test('bytes back with different permission bits is reported as restored (Owner M1: modes are not verified)', async () => {
   const before = { port: 3050, stateDir: OURS, keepThis: true };
   const e = fx({
     json: { [join(OURS, 'config.json')]: before },
@@ -578,8 +578,9 @@ test('bytes back but permissions drifted is reported as restored-with-a-caveat, 
     restoreChangesMode: [join(OURS, 'config.json')],
   });
   await assert.rejects(() => runInstall([], e));
-  // The contents ARE back, so this must not read as "your config is lost".
-  assert.match(said(e), /contents restored, but the permissions are 0644 and were 0600/);
+  // The contents ARE back: restored, with no permission caveat or failure.
+  assert.match(said(e), /rolled back .*config\.json to its previous contents/);
+  assert.ok(!/could NOT roll back .*config\.json|permissions are/.test(said(e)));
 });
 
 test('a read-back that itself fails counts as not restored, never as success', async () => {

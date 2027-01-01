@@ -55,7 +55,7 @@ test('resuming a pending reset leaves an ineligible Quadlet consumer suspended a
  try {
    // No eligible service was running; maintenance must only release daemon's suspension.
    const record={root,services:['daemon','messenger'],mode:'docker',containerOrchestrator:'quadlet',
-     daemonResetRecovery:{version:1,phase:'pending',originalRootCid:'prior',bindings:{messenger:null}}};
+     daemonResetRecovery:{version:1,phase:'pending',originalPrincipalCid:'prior',bindings:{messenger:null}}};
    const file=join(root,'quadlet','intent.json');
    mkdirSync(join(root,'quadlet'),{mode:0o700});
    writeFileSync(file,JSON.stringify({desired:['messenger'],suspended:record.services,resumeRunning:['messenger']}),{mode:0o600});
@@ -75,4 +75,26 @@ test('stale generated boot activation cannot bypass retained explicit stop or ma
  assert.throws(()=>assertStartIntent({desired:['daemon'],suspended:['daemon']},'daemon'),/suspended/);
  assert.throws(()=>assertStartIntent({},'daemon'),/invalid/);
  assert.doesNotThrow(()=>assertStartIntent({desired:['daemon'],suspended:[]},'daemon'));
+});
+
+test('Quadlet intent state accepts readable 0644/0664 files in 0755/0775 directories (Owner M1)',async()=>{
+ const {realEffects}=await import('../lib/effects.mjs');
+ const {mkdtempSync,realpathSync,mkdirSync,writeFileSync,rmSync,readFileSync,chmodSync,statSync}=await import('node:fs');
+ const {join}=await import('node:path');
+ const {tmpdir}=await import('node:os');
+ const {quadletLifecycle}=await import('../lib/quadlet-lifecycle.mjs');
+ for (const [fileMode,dirMode] of [[0o644,0o755],[0o664,0o775]]) {
+  const root=realpathSync(mkdtempSync(join(tmpdir(),'ours-quadlet-mode-')));
+  try {
+   const record={root,services:['daemon'],mode:'docker',containerOrchestrator:'quadlet'};
+   const dir=join(root,'quadlet'), file=join(dir,'intent.json');
+   mkdirSync(dir);chmodSync(dir,dirMode);chmodSync(root,dirMode);
+   writeFileSync(file,JSON.stringify({desired:['daemon'],suspended:['daemon'],resumeRunning:[]}));chmodSync(file,fileMode);
+   const e=realEffects({home:root,env:{}});
+   e.run=async (_cmd,args)=>({code:0,stdout:args.includes('show')?'LoadState=not-found\n':''});
+   await quadletLifecycle(e,record,'start',[],{resume:record.services});
+   assert.deepEqual(JSON.parse(readFileSync(file)).suspended,[]);
+   assert.equal(statSync(dir).mode&0o777,dirMode);
+  } finally {rmSync(root,{recursive:true,force:true});}
+ }
 });

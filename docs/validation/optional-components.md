@@ -23,16 +23,12 @@ combinations that the PWA cannot support.
 
 Both recommended and customized interactive workspace setup ask:
 
-```
-Which optional components should be enabled?
-[ ] Telegram bridge — connect Telegram chats to Ours
-```
-
-Telegram is initially unselected. The equivalent unattended option is
-`--optional-components telegram` or `--optional-components none`; omission on a
-fresh installation defaults to none. Client-only and tools-only setups do not ask
-this question and reject workspace-component options. Explicit CLI selections do
-not prompt again.
+Fresh workspace setup no longer asks: Telegram is enabled by default. The explicit
+option is `--optional-components telegram`, and `--optional-components none` opts
+out; omission on a fresh installation means telegram. Client-only and tools-only
+setups reject workspace-component options. `ours-install configure` (interactive,
+or `--enable telegram` / `--disable telegram`) remains the way to change an existing
+installation.
 
 The existing `services` array in `installation.json` is the authoritative retained
 selection. Old installations retain Telegram if it was included. Update/repair

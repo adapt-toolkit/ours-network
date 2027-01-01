@@ -61,7 +61,7 @@ test('guided metadata is followed by authenticated daemon API validation before 
     requests.push([req.url, req.headers['x-ours-api-token']]);
     res.setHeader('content-type', 'application/json');
     if (req.url === '/.well-known/ours') { const { gatewayDiscovery } = await import('../lib/gateway.mjs'); return res.end(JSON.stringify(gatewayDiscovery({instanceId:f.profile.expectedInstanceId}))); }
-    if (req.url === '/daemon/selection') return res.end(JSON.stringify({ schema: 1, instanceId: f.profile.expectedInstanceId, capabilities: ['external-sessions-v1'] }));
+    if (req.url === '/daemon/selection') return res.end(JSON.stringify({ schema: 1, instanceId: f.profile.expectedInstanceId, capabilities: ['external-sessions-v1', 'principal-identities-v1'] }));
     if (req.headers['x-ours-api-token'] !== 'issued-client-token') { res.statusCode = 401; return res.end('{}'); }
     if (req.url === '/daemon/version') return res.end('{"version":"test"}');
     res.statusCode = 404; res.end('{}');
@@ -110,7 +110,7 @@ for (const mode of ['gateway', 'malformed', 'redirect', 'unauthorized']) {
         if (mode === 'unauthorized') { res.writeHead(401); return res.end(); }
         return res.end(JSON.stringify(mode === 'malformed' ? {} : gatewayDiscovery({ instanceId: f.profile.expectedInstanceId })));
       }
-      if (req.url === '/base/daemon/selection') return res.end(JSON.stringify({schema:1,instanceId:f.profile.expectedInstanceId,capabilities:['external-sessions-v1']}));
+      if (req.url === '/base/daemon/selection') return res.end(JSON.stringify({schema:1,instanceId:f.profile.expectedInstanceId,capabilities:['external-sessions-v1','principal-identities-v1']}));
       if (req.url === '/base/daemon/version' && req.headers['x-ours-api-token'] === 'issued-client-token') return res.end('{"version":"test"}');
       res.writeHead(404); res.end();
     });

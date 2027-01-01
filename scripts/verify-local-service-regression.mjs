@@ -41,9 +41,10 @@ try{
  console.log((await compose(['run','--rm','--no-deps','access'])).trim());
  console.log((await compose(['run','--rm','--no-deps','access','access-issue'])).trim());
  await compose(['up','--no-build','-d','--wait','--wait-timeout','180','daemon']);
- const created=JSON.parse(await cli(['identity','create-root','--name','security-regression','--expose-local','false','--local-auto-accept','false']));
+ // Messenger is bound to this identity (OURS_MESSENGER_IDENTITY): an application identity of the default principal.
+ const created=JSON.parse(await cli(['identity','create','--name','security-regression','--type','application']));
  assert.ok(created && typeof created==='object');
- console.log('Isolated daemon initialized; root identity created with official CLI.');
+ console.log('Isolated daemon initialized; identity created in the default principal with the official CLI.');
  await compose(['up','--no-build','-d','--wait','--wait-timeout','180',...services]);
  const checks=String.raw`
  const assert=require('node:assert/strict'),fs=require('node:fs'),{createRequire}=require('node:module');
@@ -51,7 +52,7 @@ try{
  const db=require('better-sqlite3')(':memory:');assert.equal(db.prepare('select 42 as value').get().value,42);db.close();
  await import('@adapt-toolkit/sdk-native');
  const requireNotification=createRequire('/opt/ours/node_modules/@ours.network/notifications/package.json');
- assert.equal(requireNotification('ws/package.json').version,'8.23.1');
+ assert.equal(requireNotification('ws/package.json').version,'8.23.4');
  const {WebSocketServer,WebSocket}=requireNotification('ws');
  const server=new WebSocketServer({port:0,host:'127.0.0.1'});
  await new Promise(resolve=>server.once('listening',resolve));

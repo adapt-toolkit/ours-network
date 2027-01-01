@@ -101,7 +101,7 @@ test('a private profile verifies unauthenticated selection before authenticated 
   const server = createServer((request, response) => {
     requests.push({ url: request.url, token: request.headers['x-ours-api-token'] ?? null });
     response.setHeader('content-type', 'application/json');
-    if (request.url === '/selection') response.end(JSON.stringify({ schema: 1, instanceId, capabilities: ['external-sessions-v1'] }));
+    if (request.url === '/selection') response.end(JSON.stringify({ schema: 1, instanceId, capabilities: ['external-sessions-v1', 'principal-identities-v1'] }));
     else if (request.url === '/version' && request.headers['x-ours-api-token'] === token) response.end(JSON.stringify({ instanceId, version: 'test' }));
     else { response.statusCode = 401; response.end(JSON.stringify({ error: 'unauthorized' })); }
   });
@@ -135,6 +135,24 @@ test('incompatible selection metadata refuses before the credential file is read
     const address = server.address();
     writeFileSync(configPath, JSON.stringify({ endpoint: `http://127.0.0.1:${address.port}`, expectedInstanceId: instanceId, credentialPath: join(root, 'missing-credential') }), { mode: 0o600 });
     await assert.rejects(__testables.verifyHostProfile(configPath), /selection metadata.*incompatible/i);
+  } finally {
+    await new Promise((accept) => server.close(accept));
+  }
+});
+
+test('a daemon without principal identities is refused before the credential file is read', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ours-installer-principal-'));
+  const configPath = join(root, 'profile.json');
+  const instanceId = '6d1e0b1a-cba2-4d33-9389-7d1787ea325f';
+  const server = createServer((request, response) => {
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({ schema: 1, instanceId, capabilities: ['external-sessions-v1'] }));
+  });
+  await new Promise((accept) => server.listen(0, '127.0.0.1', accept));
+  try {
+    const address = server.address();
+    writeFileSync(configPath, JSON.stringify({ endpoint: `http://127.0.0.1:${address.port}`, expectedInstanceId: instanceId, credentialPath: join(root, 'missing-credential') }), { mode: 0o600 });
+    await assert.rejects(__testables.verifyHostProfile(configPath), /predates principal identities/);
   } finally {
     await new Promise((accept) => server.close(accept));
   }

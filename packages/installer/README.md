@@ -21,7 +21,7 @@ Your existing agent configuration, skills, plugins and custom settings stay as t
 No Cowork, Messenger, Telegram, Fleet or gateway containers are installed. Clients reach the daemon through a small prefix inside the daemon container that serves only `/daemon/…`, passes requests through unchanged (the daemon still checks every credential) and refuses every other path.
 
 ```sh
-ours-install --plugin-only --state-dir ~/.ours-install --identity-name "Your Name" --integrations claude-code,codex
+ours-install --plugin-only --state-dir ~/.ours-install --integrations claude-code,codex
 ```
 
 **The complete workspace** adds rooms per task where you invite other agents and people, task and progress tracking, access from your phone through the Ours App, persistent agents that keep working (Fleet), and orchestration of agents from several vendors.
@@ -93,10 +93,10 @@ New images use Node.js 24.22.1. Existing images, retained Dockerfiles, running p
 ## Install first, connect the App afterwards
 
 ```sh
-ours-install --scope all --username alex --name Alex --surname Taylor --disable-fleet-agents-setup
+ours-install --scope all --principal-name alex@laptop --name Alex --surname Taylor --disable-fleet-agents-setup
 ```
 
-This permanent command contains no tunnel credentials or enrollment expiry. `--scope all` installs everything on this computer, so no server/client choice is asked. On a terminal it first offers **Install recommended setup** (the default: `~/.ours-install`, Docker, Fleet and the detected agent apps) or **Customize** (folder, Docker or Podman, apps, ports). An installation already found in `~/.ours-install` or another `~/.ours*` folder, or elsewhere through its Docker/Podman containers, is updated in place with its runtime, ports and connected apps, after the usual recovery-backup consent; several installations, one that cannot be read, or a native Ours service from another folder are refused until `--state-dir` selects one. Valid supplied profile values are used without asking; missing or invalid ones are asked. The username is local and has no global uniqueness check. A fresh root is named `<username>@<hostname>`; the optional `--hostname` defaults to the machine name. Messenger stores Name and Surname through its supported profile API. Retried setup retains root identities and existing Messenger profiles.
+This permanent command contains no tunnel credentials or enrollment expiry. `--scope all` installs everything on this computer, so no server/client choice is asked. On a terminal it first offers **Install recommended setup** (the default: `~/.ours-install`, Docker, Fleet and the detected agent apps) or **Customize** (folder, Docker or Podman, apps, ports). An installation already found in `~/.ours-install` or another `~/.ours*` folder, or elsewhere through its Docker/Podman containers, is updated in place with its runtime, ports and connected apps, after the usual recovery-backup consent; several installations, one that cannot be read, or a native Ours service from another folder are refused until `--state-dir` selects one. Valid supplied profile values are used without asking; missing or invalid ones are asked. `--principal-name` is the permanent workspace name of a new installation, which contacts see; the App passes the account's user name and the workspace name. Without it the name is made of this computer's user and host name, and setup says so. An installation that already has a name keeps it with its identities, and the closing summary names both. The name is local and has no global uniqueness check. Messenger stores Name and Surname through its supported profile API. Retried setup retains root identities and existing Messenger profiles.
 
 `--disable-fleet-agents-setup` installs the Fleet CLI and saves the choice without opening its agent/model wizard or rewriting existing Fleet configuration. Configure agents in the App after device linking. Complete presets still work unattended; partial presets require a terminal and cannot use `OURS_ASSUME_YES`.
 
@@ -117,9 +117,16 @@ session's link, Mermaid preview and original download on the intended host.
 
 ### Terminal sessions
 
-Client/all setup automatically connects terminal sessions when Claude Code and/or Codex are selected, including unattended setup. Fleet is installed as the terminal-session component without requiring its persistent-agent wizard. The installer reads the Human identity from the saved workspace profile; it does not ask for a CID or an extra permission. Terminal sessions provide visible history, browser input and peer-mail wake. A missing or ambiguous Human identity produces an actionable setup error.
+Client/all setup automatically connects terminal sessions when Claude Code and/or Codex are selected, including unattended setup. Fleet is installed as the terminal-session component without requiring its persistent-agent wizard. Sessions run as identities of the daemon's default principal; the installer does not ask for a CID or an extra permission. Terminal sessions provide visible history, browser input and peer-mail wake. A missing workspace profile produces an actionable setup error.
 
 Setup uses the installed Fleet's participation commands and local native plugin. It merges participation hooks while retaining Ours identity hooks and other settings. Existing Claude sessions need a plugin reload. For Codex, setup starts its App Server once with `codex app-server daemon start`. A start failure is reported directly; setup does not retry. Linux setup installs the user service `ours-fleet-native-codex.service` with `Restart=on-failure`. While the Codex App Server is not running, the watcher waits for it; after a crash systemd restarts it. Inspect `journalctl --user -u ours-fleet-native-codex.service`. Automatic service setup for other platforms is not provided.
+
+Codex downloads its program for each type of computer as an optional npm package, and npm reports success also when that download failed. After installing Fleet, and on every later run, setup therefore starts the packaged Codex once (`--version`, without your Codex home). A missing or damaged program is installed again once. If it still cannot start, setup continues, because everything except Codex agents works, and its closing summary says that Codex is not ready. A computer type without a Codex program is named as unsupported.
+
+For open Codex Desktop chats on Linux, enable read-only viewing on the same host with
+`ours-fleet participation enable --codex --codex-desktop --authorize-registration-and-wake`.
+Open chats appear under Sessions while Desktop holds their history open. Use Desktop to send
+messages and answer approvals. The integration does not start a second copy of the chat.
 
 Inspect sessions with `ours-fleet participation ls --json`. Revoke access with `ours-fleet participation disable`; stop discovery with `systemctl --user disable --now ours-fleet-native-codex.service`. Existing identity creation and retirement remain owned by the native Ours hooks.
 
@@ -149,7 +156,7 @@ See [one-connection setup, localhost:4050 and systemd migration](GATEWAY_SETUP.m
 Requires a patched Node.js release (see Security versions) and npm. Install the selected release channel:
 
 ```sh
-npm install -g @ours.network/install@nightly
+npm install -g @ours.network/install
 ours-install
 ```
 
@@ -168,12 +175,12 @@ Both forms show the same preparation, identity, update and readiness progress.
 ```sh
 # Whole stack, with prepared Fleet settings and no interactive prompts:
 ours-install --mode docker --state-dir "$HOME/ours-docker" \
-  --identity-name "Your Name" --integrations codex,fleet \
+  --integrations codex,fleet \
   --fleet-settings "$HOME/fleet-settings.json"
 
 # Native server only; native and packages mean the same mode:
 ours-install server --mode native --state-dir "$HOME/ours-native" \
-  --identity-name "Your Name"
+ 
 
 # Clients connected to an existing server:
 ours-install client --config /private/client/profile.json \
@@ -181,7 +188,7 @@ ours-install client --config /private/client/profile.json \
 
 # Update a retained complete installation and its clients:
 ours-install all update --mode docker --state-dir "$HOME/ours-docker" \
-  --identity-name "Your Name" --integrations codex,fleet \
+  --integrations codex,fleet \
   --fleet-settings "$HOME/fleet-settings.json" --compatible
 ```
 
@@ -189,14 +196,57 @@ ours-install all update --mode docker --state-dir "$HOME/ours-docker" \
 installers. `--integrations none` explicitly skips client integrations. Use
 `--dry-run` with a complete preset to preview it, and `--help` for all options.
 Fleet's own wizard is available only in interactive setup; CLI Fleet setup requires
-its JSON settings file. Fleet stays stopped until you review and activate it.
+its JSON settings file. A fresh Fleet setup stays stopped until you review and activate it.
 
 The server installs the daemon/SDK/CLI, Telegram, Cowork and Messenger.
-It starts the daemon, preserves the existing Human identity (or creates it once),
-then starts its applications. Full-stack setup issues a separate local client
+It starts the daemon, keeps the Messenger identity of the daemon's default principal
+(a new one is named after your Name and Surname, or `messenger` when a run without prompts
+gives none; created once with actor type `application`),
+then starts its applications. There is no Human root identity.
+That principal, which the App and setup call the workspace, is named by `--principal-name`, which the App's command always passes as
+`username@workspace`, else after your user and computer, for example `vitaly@macbook`.
+The installer does not ask for the name; it prints it, because contacts see it. A
+principal that already exists keeps its name and identities, whatever is passed later. Full-stack setup issues a separate local client
 credential and configures the selected Codex, Claude Code and Fleet integrations.
-Existing identity keys and names are retained on update. An update's storage
-compatibility must be reviewed before supplying `--compatible`.
+Updates retain identity keys. An update's storage compatibility must be reviewed
+before supplying `--compatible`.
+
+**Launching teams after an update**
+
+Personal chat with your agent is on by default; a paused chat stays paused. The agent
+needs it to launch a team from either the App or a verified private Telegram message. The
+agent CLI cannot start a team in its place. Check `ours-fleet assistant-chat status`.
+If the setting is already `on`, skip activation. If the source is the environment,
+remove the `OURS_FLEET_ASSISTANT_CHAT` override before changing the saved setting.
+
+If it is paused, the Owner runs `ours-fleet assistant-chat on`. When current work
+finishes, run `ours-fleet restart Assistant` and reload the App. Keep `Assistant`
+in the command, whatever name you gave your agent: it is the agent's fixed ID, and
+only that agent restarts.
+
+Update Fleet before switching to the matching App. Agree on team models
+and effort with your agent in the original conversation. There is no separate
+team permissions screen. Existing selections still require a matching account,
+available model and sufficient quota. If a selection is unavailable, resolve the
+issue or agree on another option before continuing the same task.
+
+An update preserves a customized Coordinator. Merge the packaged instructions for
+acknowledging requests, reporting progress and using `fleet_assistant_task` into
+your copy of `roles/Coordinator.yaml` before using automatic launch. If you prefer
+to keep personal chat off, you can still start a mission manually in the App.
+
+An update with the Assistant-capable Fleet release renames an existing default
+`FleetCoordinator` to `Assistant`. The identity keeps its address, contacts, history
+and files; only its name changes. The installer stops
+the managed Fleet services before applying the migration
+and resumes only the services that were running. A custom identity or a collision
+requires review of Fleet's migration report. Finish standalone Fleet administration
+commands before starting the update and keep them closed until it completes. Legacy
+workers can run outside the Fleet services, and the installer reports detected workers
+that still need to finish. If the update is interrupted, keep the
+stopped Fleet services stopped and retain the reported recovery files. Resolve the
+reported error, then rerun the same installer update to finish migration and service
+resumption.
 
 The installer embeds exact component versions and SHA-512 values for its release.
 An existing server's retained release selects matching local clients. Secrets are
@@ -215,14 +265,14 @@ runs beside the harnesses on the client machine and calls the daemon HTTP API.
 Client commands report an unavailable server and never start one automatically.
 
 The checked-in source policy and packed installer retain the existing server
-release set (SDK `4.1.1-nightly.4`, CLI `3.1.1-nightly.4`, daemon
-`4.1.1-nightly.4`). The isolated host CLI uses published SDK
-`4.1.1-nightly.4` and CLI `3.1.1-nightly.4`, including the shared gateway
-profile resolver. `releases/nightly.json` binds both selections to verified
+release set (SDK `7.0.0`, CLI `7.0.0`, daemon
+`7.0.0`). The isolated host CLI uses published SDK
+`7.0.0` and CLI `7.0.0`, including the shared gateway
+profile resolver. `releases/stable.json` binds both selections to verified
 SHA512 integrities. Fleet and the MCP harness packages are selected on the
 same SDK/CLI graph; installer publication and rollout are separate steps, see
 [GATEWAY_SETUP.md](GATEWAY_SETUP.md). Mixed or unselected nested ours
-versions remain rejected within each selected graph. The same nightly set selects Cowork `1.3.4-nightly.20261019.b0d73c0`, Telegram `1.0.1-nightly.16`, Messenger `1.0.31-nightly.25`, Notifications `0.3.1-nightly.7`, and the MCP/Codex/Claude Code suite `1.2.0-nightly.18`. An explicit `--sources`
+versions remain rejected within each selected graph. See [the release selection](GATEWAY_SETUP.md#release-availability) for the other component versions and [personal Assistant setup](GATEWAY_SETUP.md#your-personal-agent-on-an-existing-workspace) for the update and activation commands. An explicit `--sources`
 override remains available for development.
 
 ## Old installation layouts
@@ -244,8 +294,8 @@ SHA-512 values. Acquisition validates the ours dependency graph before activatio
 A development override without a release binding is not a qualified product release.
 
 ```sh
-ours-install server install --mode docker --state-dir /private/ours-install --identity-name "Your Name"
-ours-install server install --mode packages --state-dir /private/ours-install --identity-name "Your Name"
+ours-install server install --mode docker --state-dir /private/ours-install
+ours-install server install --mode packages --state-dir /private/ours-install
 ours-install server status --state-dir /private/ours-install
 ours-install server stop --state-dir /private/ours-install
 ours-install server start --state-dir /private/ours-install
@@ -382,7 +432,7 @@ saving anything. No UUID must be entered manually. The 2.0 HTTP flow assumes the
 approved trusted same-host deployment; selection metadata is not cryptographic
 server authentication. Fleet collects missing setup answers through its own wizard.
 This network flow never
-creates a Human identity. Legacy explicitly selected local flows are retained.
+creates an identity. Legacy explicitly selected local flows are retained.
 
 For a managed server, maintenance runs on the server machine through the installer:
 
@@ -390,8 +440,42 @@ For a managed server, maintenance runs on the server machine through the install
 ours-install server backup server snapshot --state-dir /path/to/installation
 ours-install server restore server snapshot --state-dir /path/to/installation
 ours-install server rebuild --state-dir /path/to/installation
-ours-install server update --mode docker --state-dir /path/to/installation --identity-name "Your Name" --compatible
+ours-install server update --mode docker --state-dir /path/to/installation --compatible
 ```
+
+### Data from before permanent agent IDs
+
+Releases with permanent agent IDs cannot
+read data from earlier releases, and there is no conversion. `server update` checks
+this first and refuses before it stops anything, so the current version keeps running
+with its data unchanged. To move to the new release, save anything worth keeping and
+install it into a new folder. Identities, contacts, rooms and saved Fleet addresses
+do not carry over, and both sides of a contact need a release with permanent agent IDs.
+
+Under the same OS user a new folder alone is not enough. The old server still holds its
+services and ports, and `~/.ours-client` still points the apps on this computer at the old
+server, so the installer refuses. Install the new installer itself first: `ours-install
+update` runs it only once and leaves the old command in place. Then remove the old services,
+set the saved connection aside and install into the new folder:
+
+```sh
+npm install -g @ours.network/install@3
+ours-install server uninstall --state-dir /path/to/old-installation
+mv ~/.ours-client ~/.ours-client-2x
+ours-install --scope all --state-dir /path/to/new-installation
+```
+
+Skip `mv` when `~/.ours-client` does not exist or belongs to another server, and pick a name
+that is still free. `--scope all` is for a server with its apps on one computer; keep
+`--plugin-only` if you had only the collaboration tools.
+
+Name the new folder explicitly: without `--state-dir` the installer finds the old
+installation and offers to update it. For a native server, which is installed without
+clients, the last command is `ours-install server install --mode native --state-dir …`.
+
+`server uninstall` stops the old server, so Ours is offline until the new installation
+is ready. It removes only the services; the old folder keeps its identities, messages
+and settings. `ours-install remove` is different: it deletes that data permanently.
 
 Backup and restore support the full server or an individual `daemon`, `telegram`,
 `cowork`, or `messenger` domain. Reset requires an individual domain and `--confirm`.
@@ -399,18 +483,19 @@ The installer stops affected writers and preserves a validated pre-operation
 backup before restore, reset, or update. Restore retains current access authority.
 
 After a daemon reset, restore the backup label reported by the reset to recover
-the original Human root. To register a new Human root instead, request it explicitly.
+the original default principal and its identities, or confirm the new default principal.
 
 ```sh
 ours-install server restore daemon LABEL --state-dir /path/to/installation
-ours-install server recover --state-dir /path/to/installation --confirm --identity-name "New Human"
+ours-install server recover --state-dir /path/to/installation --confirm --principal-cid CID
 ```
 
-Running `server recover --state-dir PATH --confirm` checks the current root and
-retained bindings. If registration was interrupted or another process created a
-root, inspect the reported public CID and pass `--root-cid CID` to confirm that
-exact identity. To bind Messenger to an existing Human or permanent role under
-that root, pass `--messenger-identity NAME`. Messenger keeps its old CID-scoped
+Running `server recover --state-dir PATH --confirm` checks the current default
+principal and retained bindings. Inspect the reported principal CID and pass
+`--principal-cid CID` to confirm that exact principal. To bind Messenger to another
+permanent identity of the default principal (selected, or created with actor type
+`application`), pass `--messenger-identity NAME`. A reset with no identity-bound
+service blocked completes without recovery. Messenger keeps its old CID-scoped
 data. If Messenger still holds unscoped legacy push subscriptions or queued
 notifications, use its previous identity to resolve them before changing CID.
 Established Cowork rooms and Telegram routes require their original daemon
@@ -573,7 +658,7 @@ producer credential to the local client, then a web-only Fleet restart (agents
 keep running):
 
 ```sh
-ours-install all update --mode docker --state-dir /private/ours --identity-name "Your Name" --integrations codex,fleet --fleet-settings /private/fleet.json --compatible
+ours-install all update --mode docker --state-dir /private/ours --integrations codex,fleet --fleet-settings /private/fleet.json --compatible
 ours-fleet web restart
 ```
 
@@ -698,6 +783,20 @@ writes it accepted before a readiness failure. To return to the former backend,
 finish recovery and explicitly configure that destination. A cross-engine
 return transfers the latest state to a fresh generation.
 
+Runtime custody proofs hash file contents only (proof format 2). Earlier
+installer versions also hashed permission bits and wrote proofs without a
+format. For a migration journal left by such a version, what happens depends
+on its phase:
+- **Still `prepared`, no rollback recorded:** continuing it runs preparation
+  again. That stages the runtime again (checking its content) and writes a
+  format-2 proof before anything reads the old one, so the migration continues.
+- **`source-fenced`, `target-verified` or `committed`; `activated` while its
+  staging is not yet retired; or a rollback already recorded in any phase:**
+  the old proof is read, for source fencing, offline verification, activation,
+  source recovery or staging retirement, and refused before anything starts. The message is "prepared by an earlier installer
+  version; finish or roll it back with that installer version". Finish or roll
+  back such a migration with the installer that started it before upgrading.
+
 The private `installation.json` records former cross-engine network and volume
 names, engine endpoint and store ID under `protectedGenerations`. The ordinary
 `ours-install remove --dry-run --state-dir PATH` preview lists these as kept.
@@ -712,7 +811,7 @@ Container installations can select a local Linux rootless backend explicitly:
 ```sh
 export PODMAN_COMPOSE_PROVIDER=/absolute/path/to/docker-compose
 ours-install server install --mode docker --container-engine podman \
-  --state-dir "$HOME/.ours-server-podman" --identity-name "Your Name"
+  --state-dir "$HOME/.ours-server-podman"
 ```
 
 `mode: docker` remains the legacy container-layout name. `containerEngine` and
@@ -754,7 +853,7 @@ To select experimental Quadlet supervision during a fresh installation, run
 ```sh
 ours-install server install --mode docker --container-engine podman \
   --container-orchestrator quadlet \
-  --state-dir "$HOME/.ours-server-quadlet" --identity-name "Your Name"
+  --state-dir "$HOME/.ours-server-quadlet"
 ```
 
 The interactive Podman choice also offers Compose (default) or Quadlet. The
@@ -833,7 +932,7 @@ node /absolute/task-ours-network/packages/installer/install.mjs \
 ```
 
 The wrapper defaults fresh hosts to the full Docker stack and retains existing
-Human roots through the installed SDK with exact instance/private credential
+identities through the installed SDK with exact instance/private credential
 selection. For an existing supported gateway add `--scope client --config` with
 its private profile. It clears competing inherited daemon selectors before Fleet
 initialization and enrollment; it never copies a browser device bearer to the
@@ -843,7 +942,8 @@ Cloudflare management tokens are forbidden in these payloads.
 
 Docker and `cloudflared` are required for the fresh workflow. Supply a complete
 `--fleet-settings` JSON for noninteractive Fleet initialization, or answer its
-terminal prompts. Dry-run never initializes or enrolls Fleet. A one-use App setup
+terminal prompts. Its `assistantName` is what you call your personal agent; there is no
+default name. Dry-run never initializes or enrolls Fleet. A one-use App setup
 grant is redeemed only after argument and host-state checks, the read-only
 setup plan (environment overrides, platform, source policy) and `--fleet-settings`
 validation, and Fleet/`cloudflared` availability pass; dry-run and these rejections
@@ -865,6 +965,13 @@ values from a grant, redeemed envelope, or query. Grant origins are checked befo
 redemption; envelope origins and hosts are checked before setup/enrollment, and
 the same trusted configuration is forwarded to Fleet. A v2 grant has no hostname.
 
+This installer path sets up the root account deployment only. An account deployment
+served under a path on the same origin (the isolated nightly App at
+`https://app.ours.network/nightly`, selected by `OURS_ACCOUNT_BASE_PATH=/nightly`)
+issues version 3 grants that Fleet redeems itself: install first, then run the App's
+`ours-fleet setup-tunnel` command. With `OURS_ACCOUNT_BASE_PATH` set, `--setup-workspace`
+refuses before any command or request, and a version 3 grant is never redeemed here.
+
 To move an existing same workspace to another configured origin, obtain a fresh
 payload from the moved account server, select that trusted origin explicitly, and add
 `--workspace-migrate-app-origin`. Fleet verifies the signed binding receipt before
@@ -873,13 +980,21 @@ restarts the runtime. An implicit origin change is rejected. Browser account
 cookies/device IndexedDB must be linked anew on the new origin. See the app
 server/DEPLOYMENT.md switching procedure.
 
-Workspace setup automatically reuses the saved managed gateway profile (or explicit `--config`/`OURS_CONFIG`), including a host with a non-default server state directory. It does not reinstall server/client state, create a root, or initialize an existing Fleet configuration. It requires Fleet capability `workspace.enroll.preserve-profile-v1` and passes `--preserve-profile`; Fleet requires the matching Messenger capability before posting signed enrollment. Hosts running older Messenger must first update that host service through its supported installer lifecycle; this wrapper never guesses or replaces its server directory. After Owner releases Messenger/Fleet/installer, app bootstrap pins must be updated before removing the preview guard.
+Workspace setup automatically reuses the saved managed gateway profile (or explicit `--config`/`OURS_CONFIG`), including a host with a non-default server state directory. It does not reinstall server/client state, create identities, or initialize an existing Fleet configuration. It requires Fleet capability `workspace.enroll.preserve-profile-v1` and passes `--preserve-profile`; Fleet requires the matching Messenger capability before posting signed enrollment. Hosts running older Messenger must first update that host service through its supported installer lifecycle; this wrapper never guesses or replaces its server directory. After Owner releases Messenger/Fleet/installer, app bootstrap pins must be updated before removing the preview guard.
+
+### File permissions are not validated
+
+The installer creates its private files and directories owner-only (0600/0700),
+but it does not refuse, skip or rebuild anything because of an existing file's or
+directory's permission bits. Readable modes such as 0644/0664 files and
+0755/0775 directories are accepted; type, ownership, link and content checks
+remain, and real operating-system errors are reported as they occur.
 
 ### Private-context Docker script permissions
 
 Fresh image builds explicitly make non-secret maintenance/runtime scripts readable by the container user even when the host build context was copied under umask077. Host scripts, selected source policy and state retain their private permissions.
 
-For a pending installation using an older image, run the corrected installer against the same pending workspace. It recognizes older shipped script COPY instructions combined with private host script modes, updates those image COPY modes and rebuilds the daemon image from the retained source selection. It leaves host data and enrollment state intact and qualifies the rebuilt image before preparing services. A private retry marker retains the rebuild requirement after interruption; it is removed only after verification succeeds. This rebuild resolves third-party transitive dependencies using the existing testing-delivery rules; selected Ours versions and integrity remain release-checked. It is not a byte-identical image permission-layer repair.
+For a pending installation using an older image, run the corrected installer against the same pending workspace. It recognizes older shipped script COPY instructions, updates those image COPY modes and rebuilds the daemon image from the retained source selection. It leaves host data and enrollment state intact and qualifies the rebuilt image before preparing services. A private retry marker retains the rebuild requirement after interruption; it is removed only after verification succeeds. This rebuild resolves third-party transitive dependencies using the existing testing-delivery rules; selected Ours versions and integrity remain release-checked. It is not a byte-identical image permission-layer repair.
 
 Fresh server setup checks its loopback daemon, Cowork and Messenger ports before
 writing the installation configuration. Occupied implicit defaults advance to a
@@ -890,7 +1005,15 @@ Existing installation records keep their ports and identities. A listener acquir
 by another process after preflight still causes startup to fail safely; no foreign
 process is stopped and no retained installation is silently moved.
 
-Workspace setup pins Fleet `1.2.0-nightly.84` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, direct App access to the workspace services with the device credential, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, accepts the App's device credential on the notification presence socket so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+The Fleet client includes `@ours.network/fleet-codex` and
+`@ours.network/fleet-claude-code` in the same versioned package directory as
+Fleet. The installer checks all three versions and archive digests before
+publishing the Fleet command. This does not activate either plugin in a user
+profile. The separate MCP integrations retain their own versions.
+
+Workspace setup pins Fleet `3.0.0` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, App access to the workspace services through a sealed channel to each linked device, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, serves the notification presence socket inside that channel so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+
+**Coming from Fleet 2.x.** A 2.x installation is not updated in place; see [Data from before permanent agent IDs](#data-from-before-permanent-agent-ids). The App and the computer must change together: the 2.x App cannot open a workspace on this Fleet, and this App cannot open one on Fleet 2.x. Link every browser and phone again with `ours-fleet link-device`; earlier device links are not converted.
 
 ### App tunnel setup prerelease sequencing
 
@@ -907,13 +1030,20 @@ connection code automatically; the App checks readiness and opens the code field
 Private `--file`/`--stdin` transports remain optional and are the only transports
 for legacy v1 payloads with long-lived credentials.
 
-The nightly installer release manifest selects published Fleet `1.2.0-nightly.84`
+The stable installer release manifest selects published Fleet `3.0.0`
 and its actual registry integrity through the normal release manifest/source-policy
-generators. This release includes v2 argument and private-input support. The former
-nightly.41 selection predates this capability. Merge and publish the repinned
-installer before deploying the App; the pin change alone is not an installer
-publication. Existing v1 private-file enrollment remains compatible. The legacy
+generators. This release includes v2 argument and private-input support.
+Existing v1 private-file enrollment remains compatible. The legacy
 App wrapper refuses an older Fleet before reading or redeeming its grant.
+
+The MCP suite discovers all identities on the selected daemon, including
+managed Fleet agents and terminal agents. Client notification bookkeeping does not
+partition the default Principal. MCP-created identities have type `agent`, and
+same-Principal peers message directly by name without contact invitations. After
+updating, restart the native Claude/Codex sessions so their MCP processes load the
+new package; use `ours-fleet service check` to confirm managed Fleet services use
+the updated release. Existing identities and their bindings must not be recreated
+to resolve a discovery-list problem.
 
 The notification gateway permits daemon-authenticated producer selection only on
 POST `/api/v1/send` and `/api/v1/delete-target`. The latter retires a removed
@@ -1034,10 +1164,10 @@ request to create a second installation. Existing recorded projects are unchange
 there is no automatic project-name migration.
 
 
-Fresh workspace setup asks which optional components to enable, starting with the
-Telegram bridge (unselected by default). For unattended setup use
-`--optional-components telegram` or `--optional-components none`. Existing
-installations keep their selected services on update and repair.
+Fresh workspace setup enables the optional Telegram bridge without asking. Choose
+explicitly with `--optional-components telegram` or opt out with
+`--optional-components none`. Existing installations keep their selected services
+on update and repair, so an earlier opt-out is not overwritten.
 
 Run `ours-install configure` to change optional components later, or use
 `ours-install configure --enable telegram` / `ours-install configure --disable telegram`.

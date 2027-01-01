@@ -9,12 +9,12 @@ control local processes; they do not carry server management requests.
 
 ## Release availability
 
-The nightly manifest selects one published dependency graph: SDK
-`4.1.1-nightly.2`, CLI `3.1.1-nightly.2`, daemon `4.1.1-nightly.2`,
-Fleet `1.2.0-nightly.76`, MCP/Codex/Claude Code `1.2.0-nightly.16`,
-Telegram `1.0.1-nightly.14`, Messenger `1.0.31-nightly.23`, Notifications
-`0.3.1-nightly.6`, and Cowork `1.3.4-nightly.20261019.ebbff0f`. Exact archive checksums are retained in
-`releases/nightly.json`; the host CLI uses the same SDK/CLI pair.
+The stable manifest selects one published dependency graph: SDK
+`7.0.0`, CLI `7.0.0`, daemon `7.0.0`,
+Fleet `3.0.0`, MCP/Codex/Claude Code `3.0.0`,
+Telegram `3.0.0`, Messenger `3.0.0`, Notifications
+`2.0.1`, and Cowork `3.0.0`. Exact archive checksums are retained in
+`releases/stable.json`; the host CLI uses the same SDK/CLI pair.
 
 The coordinated installer release must include these pins before using the
 commands below. Its release gate verifies the actual registry and vendored
@@ -25,6 +25,123 @@ The daemon includes ADAPT SDK/native `0.12.1` and the shutdown socket-reset
 correction from [SDK PR70](https://github.com/adapt-toolkit/ours-sdk/pull/70).
 Client profile commands do not control server processes.
 
+## Your personal agent on a new workspace
+
+Open the workspace in the matching App. The first screen already is the
+conversation with your personal agent: it asks for its name (pick a suggested one
+or enter your own; none is preset), your subscription, a model, and when it should ask you first, then it starts. The
+messages of the setup stay in that conversation, also after a restart. What you
+write before the start is answered afterwards. Only the choices shown in the
+conversation are saved. If you answer in two tabs, the newer answer counts.
+These choices apply only to your personal agent. The App asks for the models of a
+mission team when you first start a mission that needs them.
+
+## Your personal agent on an existing workspace
+
+This section is for an installation that already runs 3.x. A 2.x installation is not updated
+in place; see [Data from before permanent agent IDs](README.md#data-from-before-permanent-agent-ids).
+
+Use a matching App and a full installation with the Fleet integration.
+Wait for active work to finish and run `ours-install update` as the
+installing user in a separate terminal outside Fleet. Select **Update Ours**
+for the existing workspace and keep the recovery backup. Check that the release
+and installation match before proceeding. A server update can interrupt client
+connections. On Linux the installer refreshes existing Fleet service definitions
+and restarts active services still running the replaced release. Restarting the
+manager interrupts all its agents. Wait for them to resume.
+
+Run `ours-fleet --version` and `ours-fleet service check`. Confirm the Fleet version
+above and resolve any stale or unconfirmed service before continuing. Use the same
+Fleet home as the services. Run `ours-fleet assistant-chat status` first.
+Personal chat is on by default, and a `legacy` choice saved by an earlier release
+now means on. If the mode is `on`, only the restart is needed. If it is paused and
+the owner wants it back, use all three commands.
+
+```sh
+ours-fleet assistant-chat on
+ours-fleet restart Assistant
+ours-fleet assistant-chat status
+```
+
+`Assistant` in these commands is the fixed ID of your personal agent, whatever name
+you gave it. The optional restart affects this agent alone and requests context resumption. Wait for
+readiness and reload the App. Confirm a message and reply in the conversation.
+The setting persists across updates. System push is disabled in `/nightly/`.
+
+## Personal conversations with persistent agents
+
+Update Ours App and reload open tabs on each device. Every persistent agent has
+one conversation, its personal chat. Its internal prompts and tool activity are
+not shown there. After an update from a release that showed them, the App may
+say that an agent needs one restart to open its chat. Wait for its current work
+to finish before you confirm. Temporary and mission sessions still show their
+session. To suspend delivery to an agent, open its **Agent actions** and choose
+**Personal chat**, then **Pause**.
+
+You can rename any persistent agent in its profile. Its address stays the same.
+
+## Channels in Ours App
+
+Refresh the App on each device. The owner can send from **You** only when
+connected to the contact. Managed agent histories are read-only and omit
+files. **Discuss** opens a private message to that agent. The owner chooses
+whether to include the reference and must explicitly send the message.
+
+A worker on older Fleet may not list contacts until its next planned restart.
+Let its active work finish. Before rolling back to Fleet nightly.41, wait for
+pending discussions to finish. Older workers do not process those references.
+Do not downgrade to nightly.40 after enabling personal chats for named agents.
+
+## Resuming a managed Codex conversation after a provider change
+
+Fleet checks the saved provider before resuming a managed Codex conversation
+through ACP or a direct app-server connection. If the providers differ, Fleet
+stops before sending a model request. The saved conversation ID stays in place.
+
+If you see “This chat uses a different provider”, choose one of these actions.
+
+- To keep the model context, restore the original provider and run
+  `ours-fleet restart Assistant`.
+- To use the new provider, save any context you still need and run
+  `ours-fleet force-restart Assistant`. **This clears the model context.**
+
+**Always include the agent name.** Replace `Assistant` with the affected
+agent's exact name. Omitting the name targets every agent.
+
+These checks were tested on Linux with Codex 0.166.0 and 0.177.4.
+For a Windows proxy with startup arguments, use the path to the Codex
+`.exe` instead of `codex.cmd`. Windows and macOS were not tested.
+Conversations opened manually in the regular Codex client follow Codex's
+own resume rules and were outside this test.
+
+## Changing your agent's model
+
+In the personal conversation, open **Session settings**. Compare **Running now**
+with **After restart**. Choose an available model or effort. **Save** records
+the next start without changing the current session or shared Brains. Save or
+cancel the pending selection before restarting or choosing **Change harness**.
+To apply the saved settings, finish any active work first and confirm
+the **Restart** button, which carries your agent's name. Switching harness starts a new model context.
+Personal messages remain available. A restart can interrupt an active turn.
+If the dialog was closed during restart, reopen it to check the same operation
+before requesting another restart.
+
+## Choosing team models
+
+Update Fleet first, then open the matching App. Agree on models and
+effort with your agent in the original conversation. If a choice is missing,
+your agent proposes an option from the active subscriptions. Changing the
+provider or increasing the cost requires agreement. The current account,
+quota and model availability are checked again at launch. A returning member
+keeps the model recorded for that task even if its template has changed.
+
+## Pausing delivery
+
+To pause delivery, run `ours-fleet assistant-chat pause`. In-flight work may
+finish. Personal history remains readable after activation. To resume, repeat
+the commands above. Keep the local Fleet state, including the identity marker
+and chat database. The server recovery backup covers server data separately.
+
 ## Fresh full-stack setup on localhost:4050
 
 For an agent asked to “put the daemon on localhost port 4050”, use **4050 as the
@@ -33,13 +150,13 @@ publishes only the gateway. Run as the user who will run Fleet and the harnesses
 Use Node.js 22+ and a working Docker Compose installation.
 
 ```sh
-npm install -g @ours.network/install@nightly
+npm install -g @ours.network/install
 ours-install all install --mode docker \
-  --state-dir "$HOME/ours-server" --identity-name "Your Name" \
+  --state-dir "$HOME/ours-server" \
   --port 4050 --integrations codex,claude-code
 ```
 
-The installer starts the server, retains or creates its Human identity, issues a
+The installer starts the server, retains or creates its Messenger identity, issues a
 separate client credential, and imports the connection into `~/.ours-client`.
 For Fleet, add `fleet` to `--integrations` and provide
 `--fleet-settings /absolute/path/fleet-settings.json`; see the Fleet settings
@@ -121,7 +238,8 @@ the integrated gateway setup above uses Docker (or supported Podman Compose).
 ## Fleet and systemd
 
 For a new Fleet setup, save the linked JSON example as an absolute private file
-and run as the same user after importing the client profile:
+and run as the same user after importing the client profile. Set `assistantName` to
+the name you want for your personal agent; it has no default:
 
 ```sh
 ours-fleet init --settings /absolute/path/fleet-settings.json

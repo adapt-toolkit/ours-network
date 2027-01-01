@@ -6,7 +6,7 @@ import { validateInstallation, selectSourcePackages, resolveSourcePolicy, DAEMON
 import { pluginOnlyCompose, serverRole, isPluginOnly, CLIENT_PREFIX_PORT } from '../lib/product.mjs';
 
 const parse = argv => parseSetupArgs(argv, { home: '/home/fixture' });
-const base = ['--plugin-only', '--state-dir', '/private/ours', '--identity-name', 'me@host'];
+const base = ['--plugin-only', '--state-dir', '/private/ours'];
 
 test('--plugin-only selects Docker by default and only Claude Code or Codex', () => {
   const options = parse([...base, '--integrations', 'claude-code,codex']);
@@ -16,7 +16,7 @@ test('--plugin-only selects Docker by default and only Claude Code or Codex', ()
   assert.equal(parse([...base, '--integrations', 'codex', '--container-engine', 'podman']).containerEngine, 'podman');
   assert.equal(parse([...base, '--integrations', 'codex', '--container-engine', 'podman', '--container-orchestrator', 'quadlet']).containerOrchestrator, 'quadlet');
   for (const extra of [['--integrations', 'fleet'], ['--integrations', 'codex', '--mode', 'native'], ['--integrations', 'codex', '--fleet-settings', '/f.json'],
-    ['--integrations', 'codex', '--name', 'A', '--surname', 'B', '--username', 'a'], ['--integrations', 'codex', '--cowork-port', '4000'],
+    ['--integrations', 'codex', '--name', 'A', '--surname', 'B'], ['--integrations', 'codex', '--cowork-port', '4000'],
     ['--integrations', 'codex', '--server-url', 'https://x.example']]) {
     assert.throws(() => parse([...base, ...extra]), extra.join(' '));
   }
@@ -25,8 +25,8 @@ test('--plugin-only selects Docker by default and only Claude Code or Codex', ()
 });
 
 test('validation is pure for the product field', () => {
-  assert.throws(() => validateSetupOptions({ scope: 'all', product: 'everything', mode: 'docker', stateDir: '/x', identityName: 'a', integrations: [] }), /Product/);
-  const input = { scope: 'server', product: 'plugin-only', stateDir: '/x', identityName: 'a' };
+  assert.throws(() => validateSetupOptions({ scope: 'all', product: 'everything', mode: 'docker', stateDir: '/x', integrations: [] }), /Product/);
+  const input = { scope: 'server', product: 'plugin-only', stateDir: '/x' };
   assert.equal(validateSetupOptions(input).mode, 'docker');
   assert.equal(input.mode, undefined);
 });

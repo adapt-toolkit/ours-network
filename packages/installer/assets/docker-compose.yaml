@@ -40,6 +40,8 @@ x-owner-environment: &owner-environment
   OURS_API_VISIBILITY: owner
   OURS_DAEMON_ID: "${OURS_DAEMON_ID:?Set a stable daemon UUID}"
   OURS_ACCESS_MIGRATE: "${OURS_ACCESS_MIGRATE:-0}"
+  # The host's username@host; used once, when the daemon creates its principal.
+  OURS_PRINCIPAL_NAME: "${OURS_PRINCIPAL_NAME:-}"
   OURS_MESSENGER_IDENTITY: "${OURS_MESSENGER_IDENTITY:-}"
 
 x-owner-volumes: &owner-volumes

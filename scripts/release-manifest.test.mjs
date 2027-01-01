@@ -31,3 +31,14 @@ test('optional host CLI artifacts require a complete exact pair and valid digest
  m.hostCli['@ours.network/sdk'].integrity='bad';
  assert.throws(()=>validateRelease(m,m.installerVersion));
 });
+
+test('Fleet plugins ship together at the selected Fleet version', () => {
+ const m = manifest('nightly');
+ const fleet = m.packages['@ours.network/fleet'];
+ m.packages['@ours.network/fleet-codex'] = fleet;
+ assert.throws(() => validateRelease(m, m.installerVersion), /Fleet plugins/);
+ m.packages['@ours.network/fleet-claude-code'] = fleet;
+ assert.equal(validateRelease(m, m.installerVersion), m);
+ m.packages['@ours.network/fleet-codex'] = { ...fleet, version: '9.9.9-nightly.2' };
+ assert.throws(() => validateRelease(m, m.installerVersion), /Fleet plugins/);
+});

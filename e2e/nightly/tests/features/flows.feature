@@ -2,8 +2,8 @@
 Feature: Two servers exchange data through the local broker
 
   Scenario Outline: An invitation, messages, and a file travel from <sender> to <receiver>
-    Given root identity "<sender>" exists on server <senderServer>
-    And root identity "<receiver>" exists on server <receiverServer>
+    Given identity "<sender>" exists on server <senderServer>
+    And identity "<receiver>" exists on server <receiverServer>
     When "<receiver>" creates a one-time invitation for "<sender>"
     And "<sender>" adds "<receiver>" using the invitation
     And "<sender>" sends "<receiver>" a message
@@ -25,7 +25,7 @@ Feature: Two servers exchange data through the local broker
 
   @public-invitation
   Scenario Outline: A public invitation can be revoked
-    Given root identity "<owner>" exists on server <server>
+    Given identity "<owner>" exists on server <server>
     Then "<owner>" cannot create a named public invitation for "<contact>"
     And "<owner>" rejects a malformed invitation
     When "<owner>" creates a public invitation
@@ -43,7 +43,7 @@ Feature: Two servers exchange data through the local broker
 
   @busy-identity
   Scenario Outline: A second client cannot take a busy identity without explicit force
-    Given root identity "<owner>" exists on server <server>
+    Given identity "<owner>" exists on server <server>
     When two external clients select "<owner>" on server <server>
     Then the second client can take "<owner>" only with explicit force
 
@@ -59,8 +59,8 @@ Feature: Two servers exchange data through the local broker
 
   @server-isolation
   Scenario Outline: Server state is isolated
-    Given root identity "<owner>" exists on server <server>
-    And root identity "<other>" exists on server <remote>
+    Given identity "<owner>" exists on server <server>
+    And identity "<other>" exists on server <remote>
     Then "<owner>" exists only on server <server> and "<other>" only on server <remote>
     And creating "<owner>" again on server <server> is rejected
 

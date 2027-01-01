@@ -43,14 +43,14 @@ try {
       import assert from 'node:assert/strict';
       import { verifyRuntimeRelease } from '/opt/ours/maintenance/release-graph.mjs';
       const manifest = '/opt/ours/sources.json';
+      // Owner M1: the image is qualified by reading what an arbitrary UID needs, not by comparing permission bits.
       assert.equal(fs.statSync(manifest).uid, 0);
-      assert.equal(fs.statSync(manifest).mode & 0o777, 0o644);
       JSON.parse(fs.readFileSync(manifest, 'utf8'));
       assert.equal(verifyRuntimeRelease('/opt/ours').verified, true);
       for (const directory of ['/opt/ours/docker', '/opt/ours/maintenance']) {
         for (const name of fs.readdirSync(directory)) {
           const path = directory + '/' + name;
-          if (fs.statSync(path).isFile()) fs.accessSync(path, fs.constants.R_OK);
+          if (fs.statSync(path).isFile()) fs.readFileSync(path);
         }
       }
       console.log('Runtime policy, scripts and release graph readable at UID', process.getuid());

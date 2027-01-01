@@ -5,6 +5,7 @@ import { shellQuote } from './extras.mjs';
 import { prepareNativeMcp } from './native-mcp.mjs';
 
 export const NATIVE_CODEX_SERVICE = 'ours-fleet-native-codex.service';
+export const NATIVE_CODEX_STARTUP_SERVICE = 'ours-fleet-native-codex-start.service';
 const marker = '# Ours Fleet native terminal discovery';
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const unitQuote = value => '"' + String(value).replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%') + '"';
@@ -29,12 +30,17 @@ export function mergeNativeHooks(settings, addition) {
   return { ...settings, hooks };
 }
 
-export function nativeCodexUnit({ fleetEntry, profile, env = {} }) {
+export function nativeCodexUnit({ fleetEntry, profile, env = {}, kind = 'discovery' }) {
   const selected = { ...env, OURS_CONFIG: profile };
   if ([fleetEntry, ...Object.values(selected)].some(value => /[\r\n\0]/.test(String(value)))) throw new Error('Invalid newline in native discovery service configuration.');
-  return `${marker}\n# Profile: ${profile}\n[Unit]\nDescription=Ours Fleet terminal session discovery\n[Service]\nType=simple\n`
+  if (kind !== 'startup' && kind !== 'discovery') throw new Error('Invalid native Codex service kind.');
+  const startup = kind === 'startup';
+  const dependencies = startup ? `Before=${NATIVE_CODEX_SERVICE}\n` : `Wants=${NATIVE_CODEX_STARTUP_SERVICE}\nAfter=${NATIVE_CODEX_STARTUP_SERVICE}\n`;
+  const service = startup ? 'Type=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=35\n' : 'Type=simple\n';
+  return `${marker}\n# Profile: ${profile}\n[Unit]\nDescription=Ours Fleet Codex ${kind}\n${dependencies}[Service]\n${service}`
     + Object.entries(selected).map(([key, value]) => `Environment=${unitQuote(`${key}=${value}`)}\n`).join('')
-    + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation serve-codex\nRestart=on-failure\nRestartSec=5\n[Install]\nWantedBy=default.target\n`;
+    + `ExecStart=${unitQuote(process.execPath).replaceAll('$', () => '$$')} ${unitQuote(fleetEntry).replaceAll('$', () => '$$')} participation ${startup ? 'start-codex' : 'serve-codex'}\n`
+    + (startup ? '' : 'Restart=on-failure\nRestartSec=5\n') + '[Install]\nWantedBy=default.target\n';
 }
 
 // Claude Code records a local marketplace by its directory and refuses to add the same name from
@@ -63,44 +69,29 @@ export async function staleNativeMarketplaces(effects, contrib) {
   return { name, stale };
 }
 
-// Called after a complete client installation. Resolve the Human from the same
-// installed profile; users never need to find or enter an internal CID.
-export async function setupNativeSessions(command, effects, { fleetBin, cliBin, configPath, integrations }) {
+// Called after a complete client installation, with the same installed profile.
+export async function setupNativeSessions(command, effects, { fleetBin, configPath, integrations }) {
   const selected = integrations.filter(name => name === 'claude-code' || name === 'codex');
   if (!selected.length) return { state: 'skipped' };
-  let identities;
-  try {
-    const result = await effects.run(cliBin, ['identity', 'list', '--json'], { env: { OURS_CONFIG: configPath } });
-    if (result.code !== undefined && result.code !== 0) throw new Error('identity lookup failed');
-    identities = JSON.parse(result.stdout);
-  } catch (error) {
-    throw new Error(`Cannot read the Human identity for terminal sessions from ${configPath}: ${installerFailure(error)}. Check the saved workspace connection and complete workspace setup, then run the installer again.`);
-  }
-  if (!Array.isArray(identities)) throw new Error('The saved workspace returned an invalid identity list. Check the workspace connection, then run the installer again.');
-  const roots = identities.filter(row => row?.kind === 'root');
-  if (roots.length !== 1 || typeof roots[0].cid !== 'string' || !/^[0-9a-f]{64}$/i.test(roots[0].cid))
-    throw new Error(`Terminal sessions require one Human identity in the saved workspace; found ${roots.length}. Complete Human identity setup for this workspace, then run the installer again.`);
-  const humanCid = roots[0].cid;
   const fleetEntry = effects.realpath(fleetBin);
   if (!fleetEntry || !isAbsolute(fleetEntry)) throw new Error('Cannot locate the installed Fleet executable for native session setup.');
   const env = { OURS_CONFIG: configPath };
   const cli = (args, options = {}) => effects.run(fleetBin, args, { env, ...options });
   const codex = selected.includes('codex');
   const claude = selected.includes('claude-code');
-  let unitPath, unit;
+  const units = [];
   if (codex) {
     if (effects.platform.platform !== 'linux') throw new Error('Automatic Codex discovery service setup currently supports Linux. Run ours-fleet participation serve-codex manually on this platform.');
     await effects.run('systemctl', ['--user', 'show-environment']);
-    // Starting the selected App Server is an installation action, not a
-    // response to a failed health check. Execute once; surface any failure.
-    try { await effects.run('codex', ['app-server', 'daemon', 'start'], { timeout: 30_000 }); }
-    catch (error) { throw new Error(`Could not start the Codex App Server: ${installerFailure(error)}. Check codex app-server daemon start, then run the installer again.`); }
-    unitPath = join(effects.home, '.config/systemd/user', NATIVE_CODEX_SERVICE);
-    const previous = effects.readText(unitPath);
-    if (previous !== null && (!previous.startsWith(marker + '\n') || !previous.includes(`# Profile: ${configPath}\n`)))
-      throw new Error(`${unitPath} belongs to another configuration; it was retained. Configure its discovery service manually.`);
     const serviceEnv = Object.fromEntries(['PATH', 'CODEX_HOME', 'OURS_MCP_CONFIG'].filter(key => effects.env[key]).map(key => [key, effects.env[key]]));
-    unit = nativeCodexUnit({ fleetEntry, profile: configPath, env: serviceEnv });
+    // Both services use the same profile/home. Startup runs once per login, not as daemon crash supervision.
+    for (const [name, kind] of [[NATIVE_CODEX_STARTUP_SERVICE, 'startup'], [NATIVE_CODEX_SERVICE, 'discovery']]) {
+      const path = join(effects.home, '.config/systemd/user', name);
+      const previous = effects.readText(path);
+      if (previous !== null && (!previous.startsWith(marker + '\n') || !previous.includes(`# Profile: ${configPath}\n`)))
+        throw new Error(`${path} belongs to another configuration; it was retained. Configure its discovery service manually.`);
+      units.push({ path, text: nativeCodexUnit({ fleetEntry, profile: configPath, env: serviceEnv, kind }) });
+    }
   }
   let settingsPath, generatedHooks, contrib, marketplace;
   if (claude) {
@@ -113,11 +104,15 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
   }
   // Preflight both registrations before granting participation or changing either config.
   const installMcp = prepareNativeMcp(effects, { selected: [...(claude ? ['claude'] : []), ...(codex ? ['codex'] : [])], fleetEntry, configPath });
-  // Fleet validates the selected root through the existing daemon. It owns the
-  // participation grant; the installer does not create an identity.
-  await cli(['participation', 'enable', '--human-cid', humanCid, '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
+  // Fleet owns the participation grant through the existing daemon; the installer does not create an identity.
+  await cli(['participation', 'enable', '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
   try {
   if (claude) {
+    // The participation hooks first: installing the plugin loads it into Claude sessions that are already running, and
+    // the plugin starts its Fleet watcher at once with the Node and entry these hooks name. Written after the install,
+    // a running session could start its watcher before they exist.
+    const current = effects.readText(settingsPath);
+    effects.writeJson(settingsPath, JSON.stringify(mergeNativeHooks(current === null ? {} : JSON.parse(current), generatedHooks), null, 2) + '\n');
     // Removing a marketplace also uninstalls its plugin; the install below adds both back from this release.
     for (const name of marketplace.stale) await effects.run('claude', ['plugin', 'marketplace', 'remove', name, '--json']);
     await effects.run('claude', ['plugin', 'install', 'ours-fleet-native', '--marketplace', contrib, '--scope', 'user', '--json']);
@@ -128,16 +123,17 @@ export async function setupNativeSessions(command, effects, { fleetBin, cliBin, 
     effects.writeJson(settingsPath, JSON.stringify(settings, null, 2) + '\n');
   }
   installMcp();
-  if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Reload existing Claude sessions.'));
+  if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Open Claude sessions join Ours within a few seconds and new ones join when they start; a session already running an earlier Ours plugin keeps it until that session restarts.'));
   if (codex) {
-    effects.writeJson(unitPath, unit);
+    for (const unit of units) effects.writeJson(unit.path, unit.text);
     await effects.run('systemctl', ['--user', 'daemon-reload']);
-    await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_SERVICE]);
+    await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_STARTUP_SERVICE, NATIVE_CODEX_SERVICE]);
+    await effects.run('systemctl', ['--user', 'start', NATIVE_CODEX_STARTUP_SERVICE]);
     await effects.run('systemctl', ['--user', 'restart', NATIVE_CODEX_SERVICE]);
-    effects.out(ok(`Codex ours-fleet MCP registered alongside ours. Discovery service enabled and restarts after a failure; inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}. Reload existing Codex sessions.`));
+    effects.out(ok(`Codex ours-fleet MCP registered alongside ours. The default App Server starts at login; discovery can recover a missing authorized default server with bounded retries. Inspect it with journalctl --user -u ${NATIVE_CODEX_SERVICE}. Reload existing Codex sessions.`));
   }
   } catch (error) {
-    throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable. No automatic recovery was attempted.`);
+    throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable.`);
   }
   effects.out(info('Inspect terminal sessions with ours-fleet participation ls --json. Revoke sharing with ours-fleet participation disable.'));
   return { state: 'configured' };

@@ -8,7 +8,7 @@ const phases = ['prepared', 'source-fenced', 'target-verified', 'committed', 'ac
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
 const selectionFields = ['schema', 'root', 'mode', 'configPath', 'workDir', 'sourcesPath', 'instanceId', 'project', 'projectNaming',
-  'services', 'product', 'gateway', 'port', 'coworkPort', 'messengerPort', 'messengerIdentity', 'uid', 'gid', 'sourcePolicyHash',
+  'services', 'product', 'gateway', 'port', 'coworkPort', 'messengerPort', 'principalName', 'messengerIdentity', 'messengerAgentId', 'uid', 'gid', 'sourcePolicyHash',
   'legacyMigrationSource', 'migrationImageFingerprint', 'containerEngine', 'containerOrchestrator', 'containerBinding', 'engineBinding', 'protectedGenerations'];
 const runtimeFields = ['migrationImageFingerprint', 'engineBinding', 'project', 'projectNaming', 'containerEngine', 'containerOrchestrator', 'containerBinding'];
 

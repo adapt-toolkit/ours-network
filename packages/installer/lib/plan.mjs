@@ -4,6 +4,7 @@ import { readableProject } from './project-names.mjs';
 import { validateContainerEngine } from './container-engine.mjs';
 import { gatewayAddress } from './gateway.mjs';
 import { PRODUCTS } from './product.mjs';
+import { validPrincipalName } from './principal-name.mjs';
 // ours-install v3 — daemon creation and boot-service installation.
 //
 // Pure planning code, like lib/target.mjs: the orchestrator
@@ -12,7 +13,7 @@ import { PRODUCTS } from './product.mjs';
 
 import { join, resolve, basename, dirname } from 'node:path';
 import { valid, validRange, satisfies } from 'semver';
-import { releaseBinding } from '../assets/scripts/maintenance/release-graph.mjs';
+import { fleetPluginNames, releaseBinding } from '../assets/scripts/maintenance/release-graph.mjs';
 
 export const CLI_UNIT_MARKER = '# Managed by @ours.network/cli';
 export const SYSTEMD_USER_DIR = ['.config', 'systemd', 'user'];
@@ -305,9 +306,14 @@ export function maintenanceServices(record, domain) {
   return record.services.filter(service => selected.has(service));
 }
 
+export function clientSourceNames(manifest, clients) {
+  const names = clients.map(name => `@ours.network/${name}`);
+  return clients.includes('fleet') ? [...names, ...fleetPluginNames(manifest?.release)] : names;
+}
+
 /** Validate exact supplied selections, without rewriting the source authority. */
 export function selectSourcePackages(manifest, role, clients = []) {
-  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clients.map(n => `@ours.network/${n}`);
+  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clientSourceNames(manifest, clients);
   const result = {};
   for (const name of names) {
     const selected = manifest?.packages?.[name];
@@ -325,7 +331,7 @@ export function selectSourcePackages(manifest, role, clients = []) {
 /** Resolve a packaged compatibility policy into a role-filtered exact selection. */
 export async function resolveSourcePolicy(manifest, role, clients = [], resolveNpm) {
   const release = releaseBinding(manifest);
-  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clients.map(name => `@ours.network/${name}`);
+  const names = serverRoles.includes(role) ? serverPackages(manifest, role) : clientSourceNames(manifest, clients);
   const packages = {};
   const sourceNames = new Set();
   for (const name of names) {
@@ -383,6 +389,8 @@ export function validateInstallation(record, root) {
     || !/^ours-[a-z0-9]+(?:-[0-9]+)?$/.test(record.project ?? '')
     || (record.projectNaming !== undefined && (record.projectNaming !== 1 || record.mode !== 'docker' || !readableProject(record.project)))
     || (record.migrationImageFingerprint !== undefined && (!record.engineBinding || typeof record.migrationImageFingerprint!=='string' || !/^[0-9a-f]{64}$/.test(record.migrationImageFingerprint)))
+    || (record.principalName !== undefined && !validPrincipalName(record.principalName))
+    || (record.messengerAgentId !== undefined && !/^[0-9a-f]{32}$/.test(record.messengerAgentId))
     || (record.sourcePolicyHash !== undefined && !/^[0-9a-f]{64}$/.test(record.sourcePolicyHash))
     || !Array.isArray(record.services) || record.services[0] !== 'daemon' || new Set(record.services).size !== record.services.length || record.services.some(s => !SERVER_SERVICES.includes(s) && !(s === 'gateway' && record.gateway?.version === 1))) {
     throw new Error('Invalid or conflicting installation selection');
@@ -415,7 +423,7 @@ export function validateInstallation(record, root) {
       throw new Error('Invalid server build transition');
     }
     validateInstallation(candidate, candidate.root);
-    for (const key of ['schema', 'mode', 'product', 'containerEngine', 'containerOrchestrator', 'containerBinding', 'engineBinding', 'protectedGenerations', 'instanceId', 'services', 'gateway', 'port', 'coworkPort', 'messengerPort', 'messengerIdentity', 'uid', 'gid']) {
+    for (const key of ['schema', 'mode', 'product', 'containerEngine', 'containerOrchestrator', 'containerBinding', 'engineBinding', 'protectedGenerations', 'instanceId', 'services', 'gateway', 'port', 'coworkPort', 'messengerPort', 'messengerIdentity', 'messengerAgentId', 'uid', 'gid']) {
       if (JSON.stringify(candidate[key]) !== JSON.stringify(record[key])) throw new Error('Conflicting server build candidate');
     }
   }

@@ -117,15 +117,10 @@ function verifyRestored(effects, entry) {
   }
   if (!actual?.exists) return 'the restore reported success but the file is not there';
   if (actual.text !== expected.text) return 'the restore reported success but the bytes on disk are not the previous ones';
-  // Bytes first, permissions second: the contents are back either way, so this
-  // must not be reported as "could not restore the config".
-  if (expected.mode !== undefined && actual.mode !== undefined && actual.mode !== expected.mode) {
-    return `contents restored, but the permissions are ${fmtMode(actual.mode)} and were ${fmtMode(expected.mode)} — check them before re-running`;
-  }
+  // The restore copies the previous mode, but permission bits are not verified
+  // (Owner M1): a file whose bytes are back is restored.
   return null;
 }
-
-const fmtMode = (mode) => `0${(mode & 0o777).toString(8).padStart(3, '0')}`;
 
 /**
  * The report, and it is half the feature.
