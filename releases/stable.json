@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "stable",
-  "installerVersion": "3.0.4",
+  "installerVersion": "3.0.5",
   "packages": {
     "@ours.network/sdk": {
       "version": "7.0.0",
