@@ -30,7 +30,7 @@ function terminal({ roots = {}, saved = null, answers = {}, lines = {}, selectio
       assert.deepEqual(args.slice(0, 3), ['ps', '-a', '--format']);
       if (!Object.hasOwn(containers, engine)) throw Object.assign(new Error(`${engine}: not found`), { code: 'ENOENT' });
       if (containers[engine] === 'unreachable') throw Object.assign(new Error(`${engine} exited 125`), { code: undefined });
-      return { code: 0, stdout: containers[engine].map(([project, dir]) => `${project}\t${dir}`).join('\n') };
+      return { code: 0, stdout: containers[engine].map(row => row.join('\t')).join('\n') };
     },
     exists: path => paths.includes(path),
     resolveSourcePolicy: async () => { events.push('resolve'); },
@@ -148,10 +148,47 @@ test('an installation in a folder outside ~/.ours* is found from its containers 
   assert.doesNotMatch(text, /\.ours-install/);
 });
 
+// #181: the ours- prefix alone is not ownership.
+const unrelated = [['ours-example-0100', '/srv/example/.stack', '', ''], ['ours-reports', '/srv/reports/runtime', '', ''], ['ours-workspace', '/home/fixture/src/ours-workspace', '', '']];
+
+test('unrelated Compose projects named ours-* do not block a fresh setup', async () => {
+  for (const engine of ['docker', 'podman']) {
+    const t = terminal({ containers: { [engine]: unrelated } });
+    const { code, text } = await plan(t);
+    assert.equal(code, 0, text);
+    assert.match(text, /Install Ours on this computer/);
+    assert.match(text, /directory: \/home\/fixture\/\.ours-install/);
+    assert.doesNotMatch(text, /ours-example-0100|ours-reports/);
+    assert.deepEqual(t.events, []);
+  }
+});
+
+test('unrelated Compose projects named ours-* do not hide an installation in another folder', async () => {
+  const root = '/srv/ours-custom';
+  const t = terminal({ containers: { docker: [...unrelated, ['ours-test', `${root}/runtime`, root, instanceId]] } });
+  t.effects.readJson = path => path === `${root}/installation.json` ? installation(root) : path === `${root}/sources.json` ? policy : null;
+  const { code, text } = await plan(t);
+  assert.equal(code, 0, text);
+  assert.match(text, /Update Ours/);
+  assert.match(text, /directory: \/srv\/ours-custom/);
+});
+
 test('a native service or unreadable Ours containers from another folder are refused before any question', async () => {
   for (const [options, message] of [
     [{ paths: [`${home}/.config/systemd/user/ours-daemon.service`] }, /Ours service from another folder.*ours-daemon\.service.*--state-dir/],
-    [{ containers: { podman: [['ours-old', '/srv/gone/runtime']] } }, /Ours containers without a readable installation.*ours-old/],
+    // Current containers carry ownership labels; either one is enough, whatever the name or folder.
+    [{ containers: { podman: [['ours-old', '/srv/gone/runtime', '/srv/gone', instanceId]] } }, /Ours containers without a readable installation.*ours-old/],
+    [{ containers: { docker: [['ours-old', '/srv/gone/custom', '/srv/gone', '']] } }, /without a readable installation.*ours-old/],
+    [{ containers: { docker: [['ours-old', '/srv/gone/custom', '', instanceId]] } }, /without a readable installation.*ours-old/],
+    // Older containers, one-off helpers and update candidates have no labels, only names the installer generates.
+    [{ containers: { docker: [['ours-0123456789abcdef', '/srv/gone/runtime']] } }, /without a readable installation.*ours-0123456789abcdef/],
+    [{ containers: { docker: [['ours-workspace-2', '/srv/gone/runtime']] } }, /without a readable installation.*ours-workspace-2/],
+    [{ containers: { docker: [['ours-tools', '/srv/gone/runtime']] } }, /without a readable installation.*ours-tools/],
+    [{ containers: { docker: [[`ours-build${'0a'.repeat(16)}`, '/srv/gone/.build-Ab12Cd/runtime']] } }, /without a readable installation.*ours-build0a0a/],
+    // A record that exists but cannot be parsed (readJson gives null) still marks an installation.
+    [{ containers: { docker: [['ours-old', '/srv/broken/runtime']] }, paths: ['/srv/broken/installation.json'] }, /without a readable installation.*ours-old/],
+    // An unrelated project next to a damaged installation does not hide it.
+    [{ containers: { docker: [['ours-example-0100', '/srv/example/.stack'], ['ours-workspace', '/srv/gone/runtime', '/srv/gone', instanceId]] } }, /without a readable installation[^(]*\(ours-workspace\)/],
     [{ containers: { docker: [['ours-other', '/srv/ours-custom/runtime']] }, records: ['/srv/ours-custom'] }, /without a readable installation.*ours-other/],
     [{ containers: { docker: [], podman: 'unreachable' } }, /Could not check Podman.*--state-dir/],
     [{ containers: { docker: 'unreachable', podman: [] } }, /Could not check Docker/],
