@@ -83,6 +83,19 @@ test('stable commits only the three release files and pushes main with skip-ci m
   assert.match(readFileSync(join(f.root, 'output'), 'utf8'), /bumped=true\nnew-sha=b{40}\nversion=1.2.1\n/);
 });
 
+test('a nightly after a stable release is the next patch above it', () => {
+  const published = ['3.0.0-nightly.57', '3.0.0', '3.0.1'];
+  for (const localVersion of ['3.0.0-nightly.22', '3.0.0', '3.0.1'])
+    assert.equal(nextVersion({ mode: 'nightly', localVersion, latest: '3.0.1', versions: published }), '3.0.2-nightly.1');
+  assert.equal(nextVersion({ mode: 'nightly', localVersion: '3.0.0', latest: '3.0.1', versions: [...published, '3.0.2-nightly.4'] }), '3.0.2-nightly.5');
+});
+
+test('the release workflow starts no next-major nightly line', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/installer.yml', import.meta.url), 'utf8');
+  assert.equal(workflow.match(/bump-installer-version\.mjs nightly\n/g)?.length, 3);
+  assert.doesNotMatch(workflow, /--next-major/);
+});
+
 test('the next-major nightly line starts at X+1.0.0-nightly.1 and keeps counting on that line', () => {
   // Installer 2.5.8 is the current stable; the principal-identities nightly is 3.0.0-nightly.N (spec D2).
   assert.equal(nextVersion({ mode: 'nightly', nextMajor: true, localVersion: '2.5.8', latest: '2.5.8', versions: ['2.5.8', '2.5.9-nightly.4'] }), '3.0.0-nightly.1');

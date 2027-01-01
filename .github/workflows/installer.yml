@@ -22,13 +22,13 @@ jobs:
       # prerelease is the nightly line. Qualify the selected nightly graph (releases/nightly.json), not
       # the committed stable installer version: prepare-installer, release-images and verify-release
       # choose the channel from the installer version alone. The helper computes the same ephemeral
-      # 3.0.0-nightly.N that the release job computes, from the registry, and commits or pushes
+      # X.Y.Z-nightly.N that the release job computes, from the registry, and commits or pushes
       # nothing. It refuses anything but a prerelease push, so the target is named explicitly here:
       # a pull request into prerelease qualifies exactly what that push will release.
       - name: Materialize the ephemeral nightly installer version (prerelease target)
         if: github.base_ref == 'prerelease' || github.ref == 'refs/heads/prerelease'
         run: |
-          env -u GITHUB_OUTPUT GITHUB_REF_NAME=prerelease GITHUB_EVENT_NAME=push node scripts/bump-installer-version.mjs nightly --next-major
+          env -u GITHUB_OUTPUT GITHUB_REF_NAME=prerelease GITHUB_EVENT_NAME=push node scripts/bump-installer-version.mjs nightly
           node -e "const v=require('./packages/installer/package.json').version; if(!/^\d+\.\d+\.\d+-nightly\.\d+$/.test(v)) throw new Error('not a nightly version: '+v); console.log('Qualifying nightly installer', v)"
       - run: npm ci
       - name: Test image security policy and rejection cases
@@ -106,13 +106,13 @@ jobs:
       # prerelease is the nightly line. Qualify the selected nightly graph (releases/nightly.json), not
       # the committed stable installer version: prepare-installer, release-images and verify-release
       # choose the channel from the installer version alone. The helper computes the same ephemeral
-      # 3.0.0-nightly.N that the release job computes, from the registry, and commits or pushes
+      # X.Y.Z-nightly.N that the release job computes, from the registry, and commits or pushes
       # nothing. It refuses anything but a prerelease push, so the target is named explicitly here:
       # a pull request into prerelease qualifies exactly what that push will release.
       - name: Materialize the ephemeral nightly installer version (prerelease target)
         if: github.base_ref == 'prerelease' || github.ref == 'refs/heads/prerelease'
         run: |
-          env -u GITHUB_OUTPUT GITHUB_REF_NAME=prerelease GITHUB_EVENT_NAME=push node scripts/bump-installer-version.mjs nightly --next-major
+          env -u GITHUB_OUTPUT GITHUB_REF_NAME=prerelease GITHUB_EVENT_NAME=push node scripts/bump-installer-version.mjs nightly
           node -e "const v=require('./packages/installer/package.json').version; if(!/^\d+\.\d+\.\d+-nightly\.\d+$/.test(v)) throw new Error('not a nightly version: '+v); console.log('Qualifying nightly installer', v)"
       - run: npm ci
       - run: node scripts/prepare-installer.mjs
@@ -207,8 +207,8 @@ jobs:
         with:
           node-version: '22.23.4'
       - name: Compute ephemeral nightly installer version
-        # Principal identities ship on a new major nightly line (MSN-45 spec D2): 3.0.0-nightly.N.
-        run: node scripts/bump-installer-version.mjs nightly --next-major
+        # The next patch above the published stable: 3.0.1 gives 3.0.2-nightly.N.
+        run: node scripts/bump-installer-version.mjs nightly
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
