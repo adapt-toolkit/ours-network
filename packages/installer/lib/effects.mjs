@@ -52,7 +52,7 @@ import { IMAGE_TARGETS } from './removal-plan.mjs';
 import { copyDockerAssets, writeMaintenancePackage } from './docker-context.mjs';
 import { readPackagedImages, selectServerImages, pullServerImages, installedImage, retainedMigrationImages, migrationGatewayOverlay, retireProjectImageTags, rememberGeneration, pruneGenerations, policyBytes, policyHash } from './image-acquisition.mjs';
 import { BASE_RECORDS, CONTEXT, readBuildRecords, equalBuildRecords, initializeBuildMarker } from '../assets/scripts/maintenance/build-context.mjs';
-import { selectedDependencyOverrides, hostCliPolicy, releaseBinding, verifyReleaseGraph, verifyRuntimeRelease } from '../assets/scripts/maintenance/release-graph.mjs';
+import { clientDependencyOverrides, hostCliPolicy, releaseBinding, verifyReleaseGraph, verifyRuntimeRelease } from '../assets/scripts/maintenance/release-graph.mjs';
 
 // Node stops a command after 1 MiB of output. Engine, npm and build output can be larger on a busy computer.
 const COMMAND_OUTPUT_LIMIT = 64 * 1024 * 1024;
@@ -2060,7 +2060,7 @@ export function networkEffects(effects) {
             await effects.run(process.execPath, [join(INSTALLER_ASSETS, 'scripts/build/build.mjs')], { stream: true, cwd: root, env: { OURS_BUILD_ROOT: root, OURS_SOURCE_ROOT: sourceRoot, OURS_BUILD_PACKAGES: selected.join(',') } });
           } finally { rmSync(sourceRoot, { recursive: true, force: true }); }
         } else {
-          writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: selectedDependencyOverrides(packages, manifest.release?.channel), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
+          writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'ours-native-clients', private: true, overrides: clientDependencyOverrides(packages, manifest.release), dependencies: Object.fromEntries(Object.entries(packages).map(([name, selection]) => [name, selection.version])) }), { mode: 0o600 });
         }
         await installPackages();
         verifyReleaseGraph(root, manifest, { requiredPackages: Object.keys(packages) });
