@@ -25,8 +25,8 @@
         "integrity": "sha512-6CXIZsD8O6Xx3Y7SaI4bjhzH5gOKZuqlBYbciIFB73i5ZE47NGafDjzD2VZvoHlIuIdFoAlQbakXjgE2AIKWww=="
       },
       "@ours.network/notifications": {
-        "version": "2.1.0",
-        "integrity": "sha512-4DVE3vRDj5mXqoIIG3xXvcL4j7mCgdy8051UP5N44RWpGXiW3froYtL38N5sHsedTKOy4ZFFkxIXcxyr72Y5EQ=="
+        "version": "2.2.0",
+        "integrity": "sha512-E6AdMWyldRKPV26sdvVDAJ5HR6IAn50xfisOXbi99W+2DLurMLYeWxZotRpj5s7H6Qf8zoSjrvSpRv+ZmhybOw=="
       },
       "@ours.network/fleet": {
         "version": "3.1.2",
@@ -91,7 +91,7 @@
     },
     "@ours.network/notifications": {
       "type": "npm",
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     "@ours.network/fleet": {
       "type": "npm",
