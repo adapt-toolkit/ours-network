@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "stable",
-  "installerVersion": "3.0.1",
+  "installerVersion": "3.0.4",
   "packages": {
     "@ours.network/sdk": {
       "version": "7.0.0",
@@ -24,12 +24,12 @@
       "integrity": "sha512-6CXIZsD8O6Xx3Y7SaI4bjhzH5gOKZuqlBYbciIFB73i5ZE47NGafDjzD2VZvoHlIuIdFoAlQbakXjgE2AIKWww=="
     },
     "@ours.network/notifications": {
-      "version": "2.0.1",
-      "integrity": "sha512-X3zUrnEDjOb0591eJPNjKn2xPafJ584O7ZdXKoA0miwe6ydzWAWq2xNJOQWo/MyRZmq4mT6UN/89G8CBMvy0ug=="
+      "version": "2.1.0",
+      "integrity": "sha512-4DVE3vRDj5mXqoIIG3xXvcL4j7mCgdy8051UP5N44RWpGXiW3froYtL38N5sHsedTKOy4ZFFkxIXcxyr72Y5EQ=="
     },
     "@ours.network/fleet": {
-      "version": "3.0.1",
-      "integrity": "sha512-oEaz6KQxl8Rztp9FhOc9S8hi2RF8KxfJJJtbHtbGexS7xVrbXzwmNxkUB0/wVme7/A12eWvJXJoPWzRcVoJ2CQ=="
+      "version": "3.1.0",
+      "integrity": "sha512-E5raYo9yv1gnuMZycXd3AS9vDbyPpj8WR0uUxrLMlpw7Z7bk3ijFRqR/ElDSQRSUghZ4MSa/jwIVIaWFMlAUsw=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0",
@@ -48,12 +48,12 @@
       "integrity": "sha512-p+NZJ1FVP/dtXvdayvLtHzL453hz0zrUXi1EXMlOV9OxwWWk6Pf35AdYwqu57gPTdsWtht2QKGkLFaOOffv1lQ=="
     },
     "@ours.network/fleet-codex": {
-      "version": "3.0.1",
-      "integrity": "sha512-F6DO9ug9rtzdn2qVKgtO8K0EPrVleZtUBK5QMTgDGcoxePAgj4wNaTKgTNwXQ2vXdKYdHKoUocny/CeUlhIvCg=="
+      "version": "3.1.0",
+      "integrity": "sha512-bVlzhfJWgxh03cKEC1hhiRJ2CrDztrIrOAc/hjq9ZoFNNCOz/V1fFh3kKHFrUoC18mNotgvPGesXprNhOtMbzQ=="
     },
     "@ours.network/fleet-claude-code": {
-      "version": "3.0.1",
-      "integrity": "sha512-O/9eNixWnkRT9U8YPj3wdUUkbtlV1XF/AVEzXdShNpK3PlLw9anQLqCaNf7TguZA3fcALzyERsMZkUBQ/HnU4w=="
+      "version": "3.1.0",
+      "integrity": "sha512-Ezwy/w4mQjnC2PCLSYqwEnT/DOhU/1YA0Tr8a12dH/Gkly6GB2Wqwjao10UK4WSBWkk6tej4OJQlr4olgIjAwg=="
     }
   },
   "hostCli": {
