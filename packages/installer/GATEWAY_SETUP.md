@@ -13,7 +13,7 @@ The stable manifest selects one published dependency graph: SDK
 `7.0.0`, CLI `7.0.0`, daemon `7.0.0`,
 Fleet `3.0.0`, MCP/Codex/Claude Code `3.0.0`,
 Telegram `3.0.0`, Messenger `3.0.0`, Notifications
-`2.0.0`, and Cowork `3.0.0`. Exact archive checksums are retained in
+`2.0.1`, and Cowork `3.0.0`. Exact archive checksums are retained in
 `releases/stable.json`; the host CLI uses the same SDK/CLI pair.
 
 The coordinated installer release must include these pins before using the

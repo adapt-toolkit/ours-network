@@ -8,7 +8,7 @@ with 2.x and does not read its data.
 | component | version |
 |---|---|
 | `@ours.network/sdk`, `cli`, `daemon` | 7.0.0 |
-| `@ours.network/notifications` | 2.0.0 |
+| `@ours.network/notifications` | 2.0.1 |
 | `@ours.network/mcp`, `claude-code`, `codex` | 3.0.0 |
 | `@ours.network/cowork` | 3.0.0 |
 | `@ours.network/tg-connector` | 3.0.0 |
