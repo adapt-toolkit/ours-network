@@ -86,9 +86,11 @@ process.stdout.write(JSON.stringify({ refused }));
 `;
 export const OLD_STATE_REFUSED = 'The selected release cannot use this installation\'s data: it comes from a release in which agents had no permanent ID. '
   + 'Nothing was changed and the current version keeps running. There is no conversion: identities, contacts, rooms and saved Fleet addresses do not carry over. '
-  + 'Save anything worth keeping, then install the new release into a new folder. '
-  + 'When reinstalling natively under the same OS user, first run "ours-install server uninstall --state-dir /path/to/old-installation": '
-  + 'it stops the old server and removes its services, but keeps its stored data.';
+  + 'To move to the new release and keep the old data on disk: '
+  + '1) install the new installer itself: "npm install -g @ours.network/install@3"; '
+  + '2) run "ours-install server uninstall --state-dir /path/to/old-installation": it stops the old server and removes its services, but keeps its stored data; '
+  + '3) if ~/.ours-client holds the connection to that old server, rename it to a free name: "mv ~/.ours-client ~/.ours-client-2x"; '
+  + '4) run "ours-install --state-dir /path/to/new-installation" with a new folder and choose the same kind of installation as before.';
 
 /** Before an update stops anything: refuse stored state that the candidate daemon cannot read. */
 export async function refuseOldDaemonState(record, candidate, effects) {

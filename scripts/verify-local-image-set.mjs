@@ -28,7 +28,7 @@ for(const role of ['server','daemon'])for(const target of ['runtime','maintenanc
  const packageChanges=[...new Set([...Object.keys(before.packages),...Object.keys(after.packages)])].filter(p=>JSON.stringify(before.packages[p])!==JSON.stringify(after.packages[p])).map(path=>({path,before:before.packages[path]??null,after:after.packages[path]??null}));
  if(securityUpdates){
   if(before.metadata['sources.json']!==after.metadata['sources.json'])throw Error('Official source selection differs');
-  if(packageChanges.some(c=>!c.path.endsWith('node_modules/ws')||c.before?.version!=='8.22.0'||(c.after!==null&&c.after.version!=='8.23.1')))throw Error('Unexpected dependency change: '+JSON.stringify(packageChanges));
+  if(packageChanges.some(c=>!c.path.endsWith('node_modules/ws')||c.before?.version!=='8.22.0'||(c.after!==null&&c.after.version!=='8.23.4')))throw Error('Unexpected dependency change: '+JSON.stringify(packageChanges));
  }else if(JSON.stringify(before.metadata)!==JSON.stringify(after.metadata))throw Error(`${role}/${target}: package payload differs; size comparison is not like-for-like`);
  if(!after.tools.flock||['git','gcc','g++','make','python3','trivy'].some(n=>after.tools[n]))throw Error('Unexpected runtime toolset');
  if(candidate.Size>=baseline.Size)throw Error('Image did not shrink');
