@@ -279,27 +279,18 @@ def run_scanner(binary, directory):
                                "--output", str(directory / "reports/trivy.json")], "scan")
 
 
-# Exception for installer 3.0.0: Trivy stopped publishing after this DB snapshot. Until the time below this
-# one snapshot may be up to 48 hours old and past its NextUpdate. Any other DB follows the normal rules.
-STALE_DB = {"UpdatedAt": "2026-12-31T07:08:14.143578721Z", "NextUpdate": "2027-01-01T07:08:14.1435781Z"}
-STALE_DB_UNTIL = datetime(2027, 1, 2, 7, 8, tzinfo=timezone.utc)
-
-
-def check_recent(value, at, hours=24):
+def check_recent(value, at):
     age = at - adv.timestamp(value)
-    demand(timedelta(0) <= age <= timedelta(hours=hours), f"evidence outside preceding {hours} hours")
+    demand(timedelta(0) <= age <= timedelta(hours=24), "evidence outside preceding 24 hours")
 
 
 def check_db(metadata, at):
     demand(type(metadata["Version"]) is int and metadata["Version"] == 2, "incompatible Trivy DB schema")
-    updated, expires = adv.timestamp(metadata["UpdatedAt"]), adv.timestamp(metadata["NextUpdate"])
-    demand(updated < expires, "DB NextUpdate precedes its update")
-    excepted = at < STALE_DB_UNTIL and all(metadata[key] == value for key, value in STALE_DB.items())
-    check_recent(metadata["UpdatedAt"], at, 48 if excepted else 24)
+    check_recent(metadata["UpdatedAt"], at)
     check_recent(metadata["DownloadedAt"], at)
-    demand(updated <= adv.timestamp(metadata["DownloadedAt"]),
+    demand(adv.timestamp(metadata["UpdatedAt"]) <= adv.timestamp(metadata["DownloadedAt"]),
            "DB was downloaded before its update")
-    demand(expires > at or excepted, "expired DB NextUpdate")
+    demand(adv.timestamp(metadata["NextUpdate"]) > at, "expired DB NextUpdate")
 
 
 def load_db(directory):
