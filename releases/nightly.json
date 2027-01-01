@@ -24,8 +24,8 @@
       "integrity": "sha512-UOJLrNYNQ0tTk4EbkYflZ7yTtrDWBdvAG72vQu8l7w4or0/nV3M4Ek01GvfNeiw3ry2KNpuDSUO3LabZT6pEsA=="
     },
     "@ours.network/notifications": {
-      "version": "2.0.0-nightly.5",
-      "integrity": "sha512-nL7nPBFzK6pFsuACP1GCPG6klIPHp/1dGJdCSi+BZJMIx5SebKzp6g+cD1ZGdBiAlEi8OwALGopkWrSfT90Wkg=="
+      "version": "2.1.1-nightly.1",
+      "integrity": "sha512-/mh9F4X0spxmsrMEWuCMpY75IcdFezalAkRvv7F14BkI5JMK4prfacHCpbzPS1KLemn/wMuq6i9Ndw+bDBoTrw=="
     },
     "@ours.network/fleet": {
       "version": "3.1.1-nightly.1",
