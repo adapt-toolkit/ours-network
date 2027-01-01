@@ -84,6 +84,14 @@ try {
    const { realpathSync } = await import('node:fs');
    if (realpathSync(first.cliBin) !== realpathSync(join(dir,'home/bin/ours'))) throw new Error('Client acquisition published a different CLI');
    console.log('Verified actual client-only acquisition, private host CLI publication and retry after global Fleet installation.');
+   // A Fleet-only client does not select MCP itself. Fleet still depends on it, so this graph needs its own check.
+   const fleetHome = join(dir, 'fleet-home');
+   mkdirSync(fleetHome, {mode:0o700});
+   const fleetSources = join(fleetHome,'sources.json');
+   writeFileSync(fleetSources,readFileSync(sourcesPath));
+   await realEffects({ home: fleetHome, env: {...env, HOME:fleetHome, NPM_CONFIG_PREFIX:fleetHome}, out:console.log })
+    .acquireClientPackages(join(fleetHome,'.ours-client/profile.json'),fleetSources,['fleet'],{gatewayServerUrl:'http://127.0.0.1:4050/ours'});
+   console.log('Verified Fleet-only client acquisition.');
    if (release.channel === 'nightly') {
     const { realEffects } = await import('../packages/installer/lib/effects.mjs');
     const clientHome = join(dir, 'client-home');

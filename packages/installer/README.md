@@ -156,7 +156,7 @@ See [one-connection setup, localhost:4050 and systemd migration](GATEWAY_SETUP.m
 Requires a patched Node.js release (see Security versions) and npm. Install the selected release channel:
 
 ```sh
-npm install -g @ours.network/install@nightly
+npm install -g @ours.network/install
 ours-install
 ```
 
@@ -224,7 +224,7 @@ finishes, run `ours-fleet restart Assistant` and reload the App. Keep `Assistant
 in the command, whatever name you gave your agent: it is the agent's fixed ID, and
 only that agent restarts.
 
-Update Fleet before switching to the matching nightly App. Agree on team models
+Update Fleet before switching to the matching App. Agree on team models
 and effort with your agent in the original conversation. There is no separate
 team permissions screen. Existing selections still require a matching account,
 available model and sufficient quota. If a selection is unavailable, resolve the
@@ -265,14 +265,14 @@ runs beside the harnesses on the client machine and calls the daemon HTTP API.
 Client commands report an unavailable server and never start one automatically.
 
 The checked-in source policy and packed installer retain the existing server
-release set (SDK `7.0.0-nightly.4`, CLI `7.0.0-nightly.4`, daemon
-`7.0.0-nightly.4`). The isolated host CLI uses published SDK
-`7.0.0-nightly.4` and CLI `7.0.0-nightly.4`, including the shared gateway
-profile resolver. `releases/nightly.json` binds both selections to verified
+release set (SDK `7.0.0`, CLI `7.0.0`, daemon
+`7.0.0`). The isolated host CLI uses published SDK
+`7.0.0` and CLI `7.0.0`, including the shared gateway
+profile resolver. `releases/stable.json` binds both selections to verified
 SHA512 integrities. Fleet and the MCP harness packages are selected on the
 same SDK/CLI graph; installer publication and rollout are separate steps, see
 [GATEWAY_SETUP.md](GATEWAY_SETUP.md). Mixed or unselected nested ours
-versions remain rejected within each selected graph. See [the nightly release selection](GATEWAY_SETUP.md#release-availability) for the other component versions and [personal Assistant setup](GATEWAY_SETUP.md#personal-assistant-on-an-existing-nightly-workspace) for the update and activation commands. An explicit `--sources`
+versions remain rejected within each selected graph. See [the release selection](GATEWAY_SETUP.md#release-availability) for the other component versions and [personal Assistant setup](GATEWAY_SETUP.md#your-personal-agent-on-an-existing-workspace) for the update and activation commands. An explicit `--sources`
 override remains available for development.
 
 ## Old installation layouts
@@ -443,22 +443,35 @@ ours-install server rebuild --state-dir /path/to/installation
 ours-install server update --mode docker --state-dir /path/to/installation --compatible
 ```
 
-**Data from before permanent agent IDs.** Releases with permanent agent IDs cannot
+### Data from before permanent agent IDs
+
+Releases with permanent agent IDs cannot
 read data from earlier releases, and there is no conversion. `server update` checks
 this first and refuses before it stops anything, so the current version keeps running
 with its data unchanged. To move to the new release, save anything worth keeping and
 install it into a new folder. Identities, contacts, rooms and saved Fleet addresses
 do not carry over, and both sides of a contact need a release with permanent agent IDs.
 
-When reinstalling natively under the same OS user, a new folder alone is not enough:
-the background services of the old native installation are still registered for that
-user, and the installer refuses to replace them. Remove those services first, then
-install into the new folder:
+Under the same OS user a new folder alone is not enough. The old server still holds its
+services and ports, and `~/.ours-client` still points the apps on this computer at the old
+server, so the installer refuses. Install the new installer itself first: `ours-install
+update` runs it only once and leaves the old command in place. Then remove the old services,
+set the saved connection aside and install into the new folder:
 
 ```sh
+npm install -g @ours.network/install@3
 ours-install server uninstall --state-dir /path/to/old-installation
-ours-install server install --mode native --state-dir /path/to/new-installation
+mv ~/.ours-client ~/.ours-client-2x
+ours-install --scope all --state-dir /path/to/new-installation
 ```
+
+Skip `mv` when `~/.ours-client` does not exist or belongs to another server, and pick a name
+that is still free. `--scope all` is for a server with its apps on one computer; keep
+`--plugin-only` if you had only the collaboration tools.
+
+Name the new folder explicitly: without `--state-dir` the installer finds the old
+installation and offers to update it. For a native server, which is installed without
+clients, the last command is `ours-install server install --mode native --state-dir …`.
 
 `server uninstall` stops the old server, so Ours is offline until the new installation
 is ready. It removes only the services; the old folder keeps its identities, messages
@@ -992,15 +1005,15 @@ Existing installation records keep their ports and identities. A listener acquir
 by another process after preflight still causes startup to fail safely; no foreign
 process is stopped and no retained installation is silently moved.
 
-The nightly Fleet client includes `@ours.network/fleet-codex` and
+The Fleet client includes `@ours.network/fleet-codex` and
 `@ours.network/fleet-claude-code` in the same versioned package directory as
 Fleet. The installer checks all three versions and archive digests before
 publishing the Fleet command. This does not activate either plugin in a user
 profile. The separate MCP integrations retain their own versions.
 
-Workspace setup pins Fleet `3.0.0-nightly.74` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, App access to the workspace services through a sealed channel to each linked device, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, serves the notification presence socket inside that channel so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
+Workspace setup pins Fleet `3.1.1` with its recorded registry integrity. This release includes first-time Fleet setup through the host API for the account App, App access to the workspace services through a sealed channel to each linked device, v2 positional one-use grants and automatic QR/connection-code output from `ours-fleet setup-tunnel`, optional private file/stdin inputs for legacy v1 payloads, a separate `ours-fleet link-device` command for additional devices, host prerequisite checks before the one-time workspace proof (`setup-tunnel --check`), `setup-tunnel --resume` to finish a setup that stopped after the host saved its private pending setup record (not when the proof's answer was lost, or after the setup window expired with an unconfirmed non-default port), and persists the available Fleet loopback port used by the workspace tunnel. It also accepts a setup-generated configuration left behind after the host enrollment state was removed, runs the host Codex when it is at least as new as the packaged one, offers only the Codex models the signed-in account can use, and removes the temporary setup contact after confirmation. Fleet serves no pages and opens no browser: every screen is in the App. Fleet also serves the workspace notification routes, produces notifications through the server gateway with the imported producer credential, serves the notification presence socket inside that channel so an open App receives no push, and defaults agent wakes to `monitor.interrupt: after_tool` (Hermes: no interrupt; role snapshots saved before this default keep no interrupt). Existing installation identities and configured ports remain retained; a retained-port collision fails safely.
 
-**Updating from Fleet `3.0.0-nightly.67` or earlier.** The App and the computer must change together: an App from before the sealed channel cannot open a workspace on this Fleet, and an App with it cannot open one on an earlier Fleet. The workspace, its address and its enrollment stay. Afterwards link every browser and phone once more with `ours-fleet link-device`; earlier device links are not converted. The earlier links stay stored, unused, for a return to the previous Fleet.
+**Coming from Fleet 2.x.** A 2.x installation is not updated in place; see [Data from before permanent agent IDs](#data-from-before-permanent-agent-ids). The App and the computer must change together: the 2.x App cannot open a workspace on this Fleet, and this App cannot open one on Fleet 2.x. Link every browser and phone again with `ours-fleet link-device`; earlier device links are not converted.
 
 ### App tunnel setup prerelease sequencing
 
@@ -1017,13 +1030,13 @@ connection code automatically; the App checks readiness and opens the code field
 Private `--file`/`--stdin` transports remain optional and are the only transports
 for legacy v1 payloads with long-lived credentials.
 
-The nightly installer release manifest selects published Fleet `3.0.0-nightly.74`
+The stable installer release manifest selects published Fleet `3.1.1`
 and its actual registry integrity through the normal release manifest/source-policy
 generators. This release includes v2 argument and private-input support.
 Existing v1 private-file enrollment remains compatible. The legacy
 App wrapper refuses an older Fleet before reading or redeeming its grant.
 
-The nightly MCP suite discovers all identities on the selected daemon, including
+The MCP suite discovers all identities on the selected daemon, including
 managed Fleet agents and terminal agents. Client notification bookkeeping does not
 partition the default Principal. MCP-created identities have type `agent`, and
 same-Principal peers message directly by name without contact invitations. After
@@ -1145,6 +1158,9 @@ for the plugin-only product). If an unrelated container, volume or network occup
 that namespace, the installer selects `-2`, `-3`, and so on. Stopped containers and
 unused volumes/networks also count. Ownership is bound to the installation root
 and daemon instance UUID using resource labels; the name alone is not ownership.
+Setup likewise ignores unrelated Compose projects that only share the `ours-`
+prefix. Containers that do show signs of an Ours installation whose record is
+missing or unreadable still stop setup until you pass `--state-dir`.
 The selected project is retained in `installation.json`, so subsequent install,
 start, update and repair commands use the same project. An index is not an implicit
 request to create a second installation. Existing recorded projects are unchanged;

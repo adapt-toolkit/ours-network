@@ -2,108 +2,124 @@
   "release": {
     "schema": 1,
     "channel": "stable",
-    "installerVersion": "2.5.4",
+    "installerVersion": "3.0.4",
     "packages": {
       "@ours.network/sdk": {
-        "version": "6.2.1",
-        "integrity": "sha512-DxJIyn5//RtEI36MBFuHHspu8rKVEgZq4EDnZDMv14aV53Cko/Y3JFJZEmiurPPguF8ICt8Qnn9zhDfx1RypQA=="
+        "version": "7.0.0",
+        "integrity": "sha512-dS6umnF3nFMSny7NGK1aKD6Qx1dq3sT2j4AVjeLwAPmyTKvkeQxOXUgEASSsDAw8DE0hAeMQOy4GQS8Wkpp4vA=="
       },
       "@ours.network/cli": {
-        "version": "5.2.1",
-        "integrity": "sha512-/aSPKF+DAjUFfe/xEZl5V4T1R8UomhF4+RiKmEkNYjU/NwyOSiI8cb7//7Sxs7ijx+sIRFGRMDTJm2UwpX6YUQ=="
+        "version": "7.0.0",
+        "integrity": "sha512-Yaj+LazxeTm9VnUHYI1muzbrpyzVHyUfh4cEQiJDQLj6j0VazsqvUX+fbm8ZanptYwRUB39H34/+6lL/UylvBw=="
       },
       "@ours.network/tg-connector": {
-        "version": "2.1.3",
-        "integrity": "sha512-t4K7d2C3Sg2xRasREquoQVyU056ITAHNN7OlZ9cpSVsWrLIWhesgJFWbWLuGFU7C0EsRIehMmxyxzn4LIDFlxg=="
+        "version": "3.0.0",
+        "integrity": "sha512-RH19qoOjJ8JC991XsZ/ZZep5K0YQhNQIWAuynKDiQa5b06pvB8B3iXQ6+usjmwpE6VRnuMn2xdxGgeLXBJM/cA=="
       },
       "@ours.network/cowork": {
-        "version": "2.0.6",
-        "integrity": "sha512-EUS0YJNuCgDCIT9mn+v9WNtLkU0p/hPpfiJJdblv62VMtokXIwcgLTKyKcaGZk9NhKdFDtmQlq3ktJtS44PD2A=="
+        "version": "3.0.0",
+        "integrity": "sha512-BGGTb3b9kpseu7K54VGI/gKlWNJpywblDJzdEaFAnNNPnOJuhpkc1cSm0QtOPss8xyhYAoNHAxFppyz7N0x2iA=="
       },
       "@ours.network/messenger-server": {
-        "version": "2.1.2",
-        "integrity": "sha512-k0qYvnH9NPr9AeZhSKF5DXfGGoNUtKiMG/LORX7kSrOKRCUeg58dYzgwIo9YcxIoaeiZD4EjpaRDpvAT0eSDQQ=="
+        "version": "3.0.0",
+        "integrity": "sha512-6CXIZsD8O6Xx3Y7SaI4bjhzH5gOKZuqlBYbciIFB73i5ZE47NGafDjzD2VZvoHlIuIdFoAlQbakXjgE2AIKWww=="
       },
       "@ours.network/notifications": {
-        "version": "1.1.0",
-        "integrity": "sha512-vBfvMB8ttFzIeDZv9fVj7agtXIdg8b2m6ngTxYOXxl6R23+HIGybCzcLphirY+ITBAZ25jKOR5Z3DKCzwfa2OQ=="
+        "version": "2.1.0",
+        "integrity": "sha512-4DVE3vRDj5mXqoIIG3xXvcL4j7mCgdy8051UP5N44RWpGXiW3froYtL38N5sHsedTKOy4ZFFkxIXcxyr72Y5EQ=="
       },
       "@ours.network/fleet": {
-        "version": "2.6.4",
-        "integrity": "sha512-ZXHAoBpQgH8qFE2DZ89iOIvWByXWZldR3cMbM+lGRF9IiAigxIuShyH67U3Bn0Mnb3Qbc970p5dMCaSmvuSODg=="
+        "version": "3.1.1",
+        "integrity": "sha512-QdMpTq9sDvLNZ8zcGUG5uksaPHKSbZXSapnuisFEV9Thj7Chl6LzxQ0/KCYoE0YTXJ0GpsBfJh2Hj8hTOyy/5g=="
       },
       "@ours.network/mcp": {
-        "version": "2.0.10",
-        "integrity": "sha512-Zhzs3dEP5ygdrarFuFO8ovs5BXmHhg3VgRCMiQCs3dHQidfYu9bDwQIN3T3SkzrEUNeL/DjWlDIsJEJDdHNGRQ=="
+        "version": "3.0.0",
+        "integrity": "sha512-bztXy0+GyXwvOd1I9zPfBPYB/HTvB0NlJrB6hVt2qowjQdNh9qDp/Rw7mHeVw7c2xf0GHOLgfp1f+QjZNGsrGQ=="
       },
       "@ours.network/codex": {
-        "version": "2.0.10",
-        "integrity": "sha512-JdqpxoegPAyw3u2s8l4RXopmBg/e7yhAHF7fl0t1mSeMaHactruaq+AfT4NETTkdh+6X9AJB70beDVJ6tQ4E5w=="
+        "version": "3.0.0",
+        "integrity": "sha512-szuNZH9uexAYHc2DlegSQomzG95eYWCSts5+GrVG8NPNd2P1jGXli10dl4wWTjmYF3XOIydbgCmai+UWaplkOQ=="
       },
       "@ours.network/claude-code": {
-        "version": "2.0.10",
-        "integrity": "sha512-WaJrn9f6mGhQbj/+4gYuAhq/sW+CJnarinip3Ojef1LdlMj4EpKo5G6WBv8Pqtevf3dymEFh8SR9D0QhOmXpAg=="
+        "version": "3.0.0",
+        "integrity": "sha512-/xpu27Vz29XJMtCU2zAbFkCE6nrZwO7YLo8JzvjrWk7RLnpgQI07krNLJooF8b8NO55jWPT+HIg5+YBt0/R87A=="
       },
       "@ours.network/daemon": {
-        "version": "6.2.1",
-        "integrity": "sha512-zaMdMHesiEuI2A7seiwkgOnQWgf2DkD7YQ/VG+wZNb6Y+Lo9OUSZXE95sCLNVonfkfzvVtDemFGLSH2ufJyfqQ=="
+        "version": "7.0.0",
+        "integrity": "sha512-p+NZJ1FVP/dtXvdayvLtHzL453hz0zrUXi1EXMlOV9OxwWWk6Pf35AdYwqu57gPTdsWtht2QKGkLFaOOffv1lQ=="
+      },
+      "@ours.network/fleet-codex": {
+        "version": "3.1.1",
+        "integrity": "sha512-KnERb88FvvTAZhpEA6cssKzv9BlEGYDdGIrp0hRsOvpw8vW7j7FbALyST+G2KLS12vQkKCCu5cDxHgtkE0nhTA=="
+      },
+      "@ours.network/fleet-claude-code": {
+        "version": "3.1.1",
+        "integrity": "sha512-LJO9x0IlYszhcmBF9mRsmMputM6QJ8gtJEeY7cPSjhotM7AFB492bMk/it9UiD+mVpESec9m7LL6zv0QtsYnpw=="
       }
     },
     "hostCli": {
       "@ours.network/sdk": {
-        "version": "6.2.1",
-        "integrity": "sha512-DxJIyn5//RtEI36MBFuHHspu8rKVEgZq4EDnZDMv14aV53Cko/Y3JFJZEmiurPPguF8ICt8Qnn9zhDfx1RypQA=="
+        "version": "7.0.0",
+        "integrity": "sha512-dS6umnF3nFMSny7NGK1aKD6Qx1dq3sT2j4AVjeLwAPmyTKvkeQxOXUgEASSsDAw8DE0hAeMQOy4GQS8Wkpp4vA=="
       },
       "@ours.network/cli": {
-        "version": "5.2.1",
-        "integrity": "sha512-/aSPKF+DAjUFfe/xEZl5V4T1R8UomhF4+RiKmEkNYjU/NwyOSiI8cb7//7Sxs7ijx+sIRFGRMDTJm2UwpX6YUQ=="
+        "version": "7.0.0",
+        "integrity": "sha512-Yaj+LazxeTm9VnUHYI1muzbrpyzVHyUfh4cEQiJDQLj6j0VazsqvUX+fbm8ZanptYwRUB39H34/+6lL/UylvBw=="
       }
     }
   },
   "packages": {
     "@ours.network/sdk": {
       "type": "npm",
-      "version": "6.2.1"
+      "version": "7.0.0"
     },
     "@ours.network/cli": {
       "type": "npm",
-      "version": "5.2.1"
+      "version": "7.0.0"
     },
     "@ours.network/tg-connector": {
       "type": "npm",
-      "version": "2.1.3"
+      "version": "3.0.0"
     },
     "@ours.network/cowork": {
       "type": "npm",
-      "version": "2.0.6"
+      "version": "3.0.0"
     },
     "@ours.network/messenger-server": {
       "type": "npm",
-      "version": "2.1.2"
+      "version": "3.0.0"
     },
     "@ours.network/notifications": {
       "type": "npm",
-      "version": "1.1.0"
+      "version": "2.1.0"
     },
     "@ours.network/fleet": {
       "type": "npm",
-      "version": "2.6.4"
+      "version": "3.1.1"
     },
     "@ours.network/mcp": {
       "type": "npm",
-      "version": "2.0.10"
+      "version": "3.0.0"
     },
     "@ours.network/codex": {
       "type": "npm",
-      "version": "2.0.10"
+      "version": "3.0.0"
     },
     "@ours.network/claude-code": {
       "type": "npm",
-      "version": "2.0.10"
+      "version": "3.0.0"
     },
     "@ours.network/daemon": {
       "type": "npm",
-      "version": "6.2.1"
+      "version": "7.0.0"
+    },
+    "@ours.network/fleet-codex": {
+      "type": "npm",
+      "version": "3.1.1"
+    },
+    "@ours.network/fleet-claude-code": {
+      "type": "npm",
+      "version": "3.1.1"
     }
   }
 }

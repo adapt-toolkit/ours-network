@@ -174,6 +174,21 @@ test('checkout policy matches the published release binding and resolves server/
   assert.equal(client.packages['@ours.network/daemon'], undefined);
 });
 
+test('a nightly Fleet-only client pins the MCP of its release', async () => {
+  const { clientDependencyOverrides } = await import('../assets/scripts/maintenance/release-graph.mjs');
+  const pick = (...names) => Object.fromEntries(names.map(name => [`@ours.network/${name}`, { type: 'npm', version: '1.0.0' }]));
+  const release = channel => ({ channel, packages: { '@ours.network/mcp': { version: '3.0.0-nightly.8' } } });
+  const fleetOnly = pick('sdk', 'cli', 'fleet');
+  assert.equal(clientDependencyOverrides(fleetOnly, release('nightly'))['@ours.network/mcp'], '3.0.0-nightly.8');
+  assert.equal(clientDependencyOverrides(fleetOnly, release('nightly'))['@ours.network/fleet'], '$@ours.network/fleet');
+  // A selected MCP keeps its own pin, and a client without Fleet has no use for one.
+  assert.equal(clientDependencyOverrides(pick('sdk', 'cli', 'mcp', 'fleet'), release('nightly'))['@ours.network/mcp'], '$@ours.network/mcp');
+  assert.deepEqual(Object.keys(clientDependencyOverrides(pick('sdk', 'cli'), release('nightly'))), ['@ours.network/sdk', '@ours.network/cli']);
+  // Stable components own their pins: a mismatch there is refused, not overridden.
+  assert.deepEqual(clientDependencyOverrides(fleetOnly, release('stable')), {});
+  assert.deepEqual(clientDependencyOverrides(fleetOnly, undefined), {});
+});
+
 test('consistent stable local archives resolve without ours dependency overrides', async t => {
   const root = mkdtempSync(join(tmpdir(), 'ours-selected-archive-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
