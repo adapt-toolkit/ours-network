@@ -145,8 +145,12 @@ test('macOS Codex sharing that needs attention exits 0 and is named in the clien
   for (const notes of [undefined, []]) {
     const f = fixture();
     f.effects.platform = { platform: 'darwin' }; f.effects.uid = 501;
+    const written = new Map(), read = f.effects.readText;
+    f.effects.writeJson = (path, text) => written.set(path, text);
+    f.effects.readText = path => written.get(path) ?? read(path);
+    f.effects.stat = path => f.effects.readText(path) === null ? null : { type: 'file', uid: 501 };
     f.effects.run = async (cmd, args) => {
-      if (cmd === 'launchctl') throw new Error('Domain does not support specified action');
+      if (cmd === 'launchctl') return { ok: true, code: 125, stdout: '' };
       return { ok: true, code: 0, stdout: '' };
     };
     assert.equal(await runClientCommand({ operation: 'install', ...(notes ? { notes } : {}) }, f.effects), 0, f.effects.recorder.out.join('\n'));

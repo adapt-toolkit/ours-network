@@ -3,7 +3,7 @@ import { installerFailure } from './diagnostics.mjs';
 import { info, ok, warn } from './ui.mjs';
 import { shellQuote } from './extras.mjs';
 import { prepareNativeMcp } from './native-mcp.mjs';
-import { NATIVE_CODEX_AGENT, checkNativeCodexAgent, nativeCodexAgentLog, nativeCodexAgentPath, nativeCodexAgentPlist, startNativeCodexAgent } from './native-codex-agent.mjs';
+import { NATIVE_CODEX_AGENT, checkNativeCodexAgent, installNativeCodexAgent, nativeCodexAgentFile, nativeCodexAgentLog, nativeCodexAgentPath, nativeCodexAgentPlist } from './native-codex-agent.mjs';
 
 export const NATIVE_CODEX_SERVICE = 'ours-fleet-native-codex.service';
 export const NATIVE_CODEX_STARTUP_SERVICE = 'ours-fleet-native-codex-start.service';
@@ -79,11 +79,14 @@ const GRANT_CONFLICT = /Disable the current native participation grant before re
  */
 async function startCodexOnMac(effects, { cli, plist, configPath }) {
   const path = nativeCodexAgentPath(effects.home);
-  effects.writeJson(path, plist);
-  try { await startNativeCodexAgent(effects, configPath); }
-  catch (error) {
-    effects.out(warn(`launchd did not load ${path}: ${installerFailure(error)}`));
-    return `Codex terminal sharing is authorized, but its background service is not running yet. It starts at your next login to the Mac desktop. To start it now, run in a terminal on the Mac: launchctl bootstrap gui/$(id -u) ${shellQuote(path)}`;
+  let loaded = false, reason = 'nobody is logged in to the Mac desktop';
+  try { loaded = await installNativeCodexAgent(effects, configPath, plist); }
+  catch (error) { reason = installerFailure(error); }
+  if (!loaded) {
+    effects.out(warn(`Codex discovery was not started: ${reason}`));
+    return nativeCodexAgentFile(effects, configPath) === 'owned' && effects.readText(path) === plist
+      ? `Codex terminal sharing is authorized, but its background service is not running yet. It starts at your next login to the Mac desktop. To start it now, run in a terminal on the Mac: launchctl bootstrap gui/$(id -u) ${shellQuote(path)}`
+      : 'Codex terminal sharing is authorized, but its background service could not be installed or updated; the reason is shown above. Run the same setup command again in a terminal on the Mac.';
   }
   try {
     // The grant-checking Fleet command, as on Linux. A Fleet without macOS support does nothing and reports success,
@@ -94,7 +97,7 @@ async function startCodexOnMac(effects, { cli, plist, configPath }) {
     effects.out(warn(`The Codex App Server did not answer: ${installerFailure(error)}`));
     return `Codex terminal sharing is set up, but the Codex App Server is not running. Start it with: ${effects.env.CODEX_HOME ? `CODEX_HOME=${shellQuote(effects.env.CODEX_HOME)} ` : ''}codex app-server daemon start`;
   }
-  effects.out(ok(`Codex ours-fleet MCP registered alongside ours. Codex discovery runs in the background as ${NATIVE_CODEX_AGENT} and starts at login. Its log is ${nativeCodexAgentLog(effects.home)}. Reload existing Codex sessions.`));
+  effects.out(ok(`Codex ours-fleet MCP registered alongside ours. Codex discovery runs in the background as ${NATIVE_CODEX_AGENT} and starts at login. Its log is ${nativeCodexAgentLog(configPath)}. Reload existing Codex sessions.`));
   return null;
 }
 
@@ -113,7 +116,7 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   let plist;
   if (mac) {
     await checkNativeCodexAgent(effects, configPath);
-    plist = nativeCodexAgentPlist({ fleetEntry, profile: configPath, home: effects.home,
+    plist = nativeCodexAgentPlist({ fleetEntry, profile: configPath,
       env: Object.fromEntries(['PATH', 'CODEX_HOME', 'OURS_MCP_CONFIG', 'OURS_FLEET_HOME'].filter(key => effects.env[key]).map(key => [key, effects.env[key]])) });
   } else if (codex) {
     if (effects.platform.platform !== 'linux') throw new Error('Automatic Codex discovery service setup currently supports Linux and macOS. Run ours-fleet participation serve-codex manually on this platform.');

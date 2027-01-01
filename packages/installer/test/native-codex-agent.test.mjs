@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupNativeSessions } from '../lib/native-sessions.mjs';
-import { NATIVE_CODEX_AGENT, nativeCodexAgentLog, nativeCodexAgentPath, nativeCodexAgentPlist, ownsNativeCodexAgent, discoverNativeCodexAgent } from '../lib/native-codex-agent.mjs';
+import { NATIVE_CODEX_AGENT, nativeCodexAgentFile, nativeCodexAgentPath, nativeCodexAgentPlist, discoverNativeCodexAgent } from '../lib/native-codex-agent.mjs';
 import { planRemoval } from '../lib/removal-plan.mjs';
 import { executeRemoval } from '../lib/removal.mjs';
 
@@ -18,7 +18,7 @@ function mac({ files = {}, loaded = null, domain = true, fail = () => null } = {
   const e = { calls, out, files, loaded, home, uid: 501, interactive: false, platform: { platform: 'darwin' },
     env: { PATH: '/opt/homebrew/bin:/usr/bin', CODEX_HOME: `${home}/.codex`, OURS_FLEET_HOME: `${home}/fleet & co` },
     realpath: value => value === '/fleet/bin' ? '/fleet/dist/cli.js' : value, sleep: async () => {},
-    stat: file => files[file] === undefined ? null : { type: 'file', uid: 501, mode: 0o600, id: `1:${file}` },
+    stat: file => files[file] === undefined ? null : { type: files[file] === null ? 'symlink' : 'file', uid: 501, mode: 0o600, id: `1:${file}` },
     readText: file => file === '/fleet/contrib/.claude-plugin/marketplace.json' ? '{"name":"ours-fleet"}' : files[file] ?? null,
     writeJson: (file, text) => { files[file] = text; calls.push(`write ${file}`); }, writeText: (file, text) => { files[file] = text; },
     removeFile: file => { delete files[file]; calls.push(`delete ${file}`); },
@@ -26,7 +26,7 @@ function mac({ files = {}, loaded = null, domain = true, fail = () => null } = {
       calls.push([cmd, ...args].join(' '));
       const message = fail(cmd, args); if (message) throw new Error(message);
       if (cmd === 'launchctl') {
-        if (!domain) throw new Error('Domain does not support specified action');
+        if (!domain) { if (options.allowCodes?.includes(125)) return { code: 125, stdout: '' }; throw new Error('Domain does not support specified action'); }
         if (args[0] === 'print') return e.loaded ? { code: 0, stdout: e.loaded } : { code: 113, stdout: '' };
         if (args[0] === 'bootout') e.loaded = null;
         if (args[0] === 'bootstrap') { assert.equal(e.loaded, null, 'bootstrap needs the old job gone'); e.loaded = printed(); }
@@ -40,7 +40,7 @@ function mac({ files = {}, loaded = null, domain = true, fail = () => null } = {
   return e;
 }
 const claudeDone = e => e.calls.some(call => call.startsWith('claude plugin install')) && /mcpServers/.test(e.files[`${home}/.claude.json`] ?? '');
-const definition = (owner = profile, entry = '/old/cli.js') => nativeCodexAgentPlist({ fleetEntry: entry, profile: owner, home, env: {} });
+const definition = (owner = profile, entry = '/old/cli.js') => nativeCodexAgentPlist({ fleetEntry: entry, profile: owner, env: {} });
 
 test('macOS setup grants once, completes Claude, then loads one LaunchAgent and starts the daemon', async () => {
   const e = mac();
@@ -52,7 +52,8 @@ test('macOS setup grants once, completes Claude, then loads one LaunchAgent and 
   assert.ok(claudeDone(e));
   assert.equal(e.calls.some(call => call.startsWith('systemctl')), false);
   const text = e.files[path];
-  assert.ok(ownsNativeCodexAgent(text, profile));
+  assert.equal(nativeCodexAgentFile(e, profile), 'owned');
+  assert.match(text, /<key>StandardErrorPath<\/key><string>\/Users\/a user\/\.ours-client\/native-codex\.log<\/string>/);
   assert.match(text, /<string>\/fleet\/dist\/cli\.js<\/string><string>participation<\/string><string>serve-codex<\/string>/);
   assert.match(text, /<key>OURS_FLEET_HOME<\/key><string>\/Users\/a user\/fleet &amp; co<\/string>/);
   for (const key of ['PATH', 'CODEX_HOME', 'OURS_CONFIG', 'OURS_FLEET_LAUNCH_AGENT']) assert.ok(text.includes(`<key>${key}</key>`), key);
@@ -69,7 +70,8 @@ test('an update replaces the loaded job with the new Fleet entry', async () => {
 
 test('a definition or a loaded job that is not ours stops setup before the grant and is kept', async () => {
   const other = '/Users/other/profile.json';
-  for (const options of [{ files: { [path]: '<plist/>' } }, { files: { [path]: definition(other) } },
+  // null: a symbolic link, also a dangling one; '': an unreadable or empty file.
+  for (const options of [{ files: { [path]: null } }, { files: { [path]: '' } }, { files: { [path]: '<plist/>' } }, { files: { [path]: definition(other) } },
     { loaded: printed('/elsewhere.plist') }, { loaded: printed(path, other) }, { files: { [path]: definition() }, loaded: printed('/elsewhere.plist') }]) {
     const e = mac({ ...options, files: { ...options.files } }), before = { ...e.files };
     await assert.rejects(setupNativeSessions({}, e, plan), /it was retained/);
@@ -83,7 +85,18 @@ test('without a GUI login setup completes, keeps the agent for the next login an
   const result = await setupNativeSessions({}, e, plan);
   assert.equal(result.state, 'configured');
   assert.match(result.codexNote, /next login.*launchctl bootstrap gui\/\$\(id -u\) '\/Users\/a user\//);
-  assert.ok(claudeDone(e)); assert.ok(ownsNativeCodexAgent(e.files[path], profile));
+  assert.ok(claudeDone(e)); assert.equal(nativeCodexAgentFile(e, profile), 'owned');
+});
+
+test('an unclear launchctl answer, or a definition that changed during setup, is never overwritten', async () => {
+  const unclear = mac({ files: { [path]: definition() }, loaded: printed(), fail: cmd => cmd === 'launchctl' ? 'command timed out' : null });
+  assert.match((await setupNativeSessions({}, unclear, plan)).codexNote, /could not be installed or updated/);
+  assert.ok(claudeDone(unclear)); assert.equal(unclear.files[path], definition()); assert.ok(unclear.loaded);
+  const changed = mac(), run = changed.run;
+  changed.run = async (cmd, args, options) => { if (args[1] === 'enable' && cmd !== 'launchctl') changed.files[path] = null; return run(cmd, args, options); };
+  assert.match((await setupNativeSessions({}, changed, plan)).codexNote, /could not be installed/);
+  assert.equal(changed.files[path], null); assert.ok(claudeDone(changed));
+  assert.equal(changed.calls.some(call => /bootstrap|bootout/.test(call)), false);
 });
 
 test('a daemon that does not run is reported, also when Fleet silently does nothing on macOS', async () => {
@@ -113,32 +126,44 @@ test('any other grant failure, and the same conflict on Linux, still fail setup'
   for (const e of [unrelated, linux]) { assert.equal(claudeDone(e), false); assert.equal(e.files[path], undefined); }
 });
 
-test('removal unloads and deletes only our agent and its log', async () => {
-  const log = nativeCodexAgentLog(home), A = '11111111-1111-1111-1111-111111111111';
+test('removal unloads and deletes only our agent, and stops before the programs when launchd is unclear', async () => {
+  const A = '11111111-1111-1111-1111-111111111111', root = `${home}/.ours-client`;
   const steps = async e => {
     const launchAgent = await discoverNativeCodexAgent(e, profile);
-    const removal = planRemoval({ installations: [{ root: '/r', instanceId: A, project: 'ours-x', mode: 'packages' }], client: { root: `${home}/.ours-client`, path: profile, instanceId: A }, generations: [], kept: [],
+    const removal = planRemoval({ installations: [{ root: '/r', instanceId: A, project: 'ours-x', mode: 'packages' }], client: { root, path: profile, instanceId: A }, generations: [], kept: [],
       fleet: { installedByOurs: false, units: [], launchAgent } }, { home });
+    assert.ok(!launchAgent?.bound || removal.steps.find(step => step.id === 'client').after.includes('launch-agent'), 'the client folder waits for the job');
     return { steps: removal.steps.filter(step => step.type === 'launch-agent'), kept: removal.kept };
   };
-  for (const loaded of [printed(), null]) {
-    const e = mac({ files: { [path]: definition(), [log]: 'x' }, loaded });
-    const found = await steps(e);
+  const remove = async (e, found) => [...(await executeRemoval({ steps: found.steps }, e)).values()][0];
+  for (const options of [{ loaded: printed() }, { loaded: null }, { domain: false }]) {
+    const e = mac({ ...options, files: { [path]: definition() } }), found = await steps(e);
     assert.equal(found.steps.length, 1);
-    assert.deepEqual([...(await executeRemoval({ steps: found.steps }, e)).values()], [{ state: 'done' }]);
+    assert.deepEqual(await remove(e, found), { state: 'done' });
     assert.deepEqual(e.files, {}); assert.equal(e.loaded, null);
   }
   const orphan = mac({ loaded: printed() }); // the file is gone, but our job still runs
-  await executeRemoval({ steps: (await steps(orphan)).steps }, orphan); assert.equal(orphan.loaded, null);
-  for (const options of [{ files: { [path]: definition('/other.json') } }, { files: { [path]: definition() }, loaded: printed('/elsewhere.plist') }]) {
+  await remove(orphan, await steps(orphan)); assert.equal(orphan.loaded, null);
+  for (const options of [{ files: { [path]: null } }, { files: { [path]: definition('/other.json') } }, { files: { [path]: definition() }, loaded: printed('/elsewhere.plist') }]) {
     const found = await steps(mac(options));
     assert.equal(found.steps.length, 0); assert.ok(found.kept.some(item => item.label.includes(path)));
   }
-  // Replaced between the plan and the removal.
-  const late = mac({ files: { [path]: definition(), [log]: 'x' }, loaded: printed() }), planned = await steps(late);
-  late.loaded = printed('/elsewhere.plist');
-  assert.equal([...(await executeRemoval({ steps: planned.steps }, late)).values()][0].state, 'failed');
-  assert.ok(late.loaded && late.files[path]);
+  // launchctl times out during discovery and execution, or only during execution.
+  for (const from of ['discovery', 'execution']) {
+    let down = from === 'discovery';
+    const e = mac({ files: { [path]: definition() }, loaded: printed(), fail: cmd => cmd === 'launchctl' && down ? 'command timed out' : null });
+    const found = await steps(e); assert.equal(found.steps.length, 1); down = true;
+    assert.match((await remove(e, found)).reason, /Cannot tell whether launchd runs.*timed out/);
+    assert.ok(e.files[path] && e.loaded);
+  }
+  // The job or the file is replaced between the plan and the removal: nothing is unloaded or deleted.
+  for (const replace of [e => { e.loaded = printed('/elsewhere.plist'); }, e => { e.files[path] = definition('/other.json'); }, e => { e.files[path] = null; }]) {
+    const e = mac({ files: { [path]: definition() }, loaded: printed() }), found = await steps(e);
+    replace(e);
+    assert.equal((await remove(e, found)).state, 'failed');
+    assert.ok(e.loaded && path in e.files); assert.equal(e.calls.some(call => call.includes('bootout')), false);
+  }
+  for (const nothing of [mac(), mac({ domain: false })]) assert.equal(await discoverNativeCodexAgent(nothing, profile), null);
   const linux = mac({ files: { [path]: definition() } }); linux.platform.platform = 'linux';
   assert.equal(await discoverNativeCodexAgent(linux, profile), null); assert.deepEqual(linux.calls, []);
 });

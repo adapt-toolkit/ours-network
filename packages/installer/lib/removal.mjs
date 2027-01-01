@@ -18,7 +18,7 @@ import { validateContainerEngine, runContainer } from './container-engine.mjs';
 import { classifyStateDir } from './detect.mjs';
 import { stripManagedBlock, YAML_BLOCK, MD_BLOCK } from './uninstall.mjs';
 import { readOwners } from './ownership.mjs';
-import { discoverNativeCodexAgent, nativeCodexAgentLog, ownsNativeCodexAgent, stopNativeCodexAgent } from './native-codex-agent.mjs';
+import { discoverNativeCodexAgent, removeNativeCodexAgent } from './native-codex-agent.mjs';
 import { nativeMcpRecordPath, readNativeMcpRecord, removeNativeMcp, readNativeMcpText } from './native-mcp.mjs';
 import {
   JOURNAL, CONFIRMATION, IMAGE_TARGETS, CLAUDE_PLUGIN, CLAUDE_MARKETPLACE, CODEX_PLUGIN, CODEX_MARKETPLACE, FLEET_UNITS,
@@ -475,18 +475,7 @@ async function executeStep(step, effects, context) {
     }
     case 'launch-agent': {
       // Ownership of both the loaded job and the file is checked again now, not taken from the plan.
-      await stopNativeCodexAgent(effects, step.profile);
-      const safe = path => {
-        const reason = unsafeTreeReason(path, { home, stat: effects.stat, realpath: effects.realpath, uid: effects.uid, privateTree: false, file: true });
-        if (reason) throw new Error(`${path} ${reason}`);
-      };
-      if (effects.stat(step.path)) {
-        safe(step.path);
-        if (!ownsNativeCodexAgent(effects.readText(step.path), step.profile)) throw new Error(`${step.path} changed and no longer belongs to this Ours installation; it was retained`);
-        effects.removeFile(step.path);
-      }
-      const log = nativeCodexAgentLog(home);
-      if (effects.stat(log)) { safe(log); effects.removeFile(log); }
+      await removeNativeCodexAgent(effects, step.profile);
       return;
     }
     case 'user-unit': {
