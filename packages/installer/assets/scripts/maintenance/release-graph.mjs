@@ -11,6 +11,16 @@ const fail = message => { throw new Error(`Release graph refused: ${message}`); 
 export const selectedDependencyOverrides = (dependencies, channel = 'stable') => channel !== 'nightly' ? {} : Object.fromEntries(
   Object.keys(dependencies).filter(name => name.startsWith('@ours.network/')).map(name => [name, '$' + name]),
 );
+/**
+ * Fleet depends on MCP, but a Fleet-only client does not select it. Without a pin npm takes the version
+ * Fleet names, which a nightly release may not select, and verifyReleaseGraph refuses the installation.
+ */
+export function clientDependencyOverrides(packages, release) {
+  const overrides = selectedDependencyOverrides(packages, release?.channel);
+  const mcp = '@ours.network/mcp';
+  if (release?.channel === 'nightly' && packages['@ours.network/fleet'] && !packages[mcp]) overrides[mcp] = release.packages[mcp].version;
+  return overrides;
+}
 function file(path) {
   if (!lstatSync(path).isFile() || realpathSync(path) !== path) fail(`non-regular or linked file: ${path}`);
   return readFileSync(path);
