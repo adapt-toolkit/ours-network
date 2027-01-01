@@ -1158,6 +1158,9 @@ for the plugin-only product). If an unrelated container, volume or network occup
 that namespace, the installer selects `-2`, `-3`, and so on. Stopped containers and
 unused volumes/networks also count. Ownership is bound to the installation root
 and daemon instance UUID using resource labels; the name alone is not ownership.
+Setup likewise ignores unrelated Compose projects that only share the `ours-`
+prefix. Containers that do show signs of an Ours installation whose record is
+missing or unreadable still stop setup until you pass `--state-dir`.
 The selected project is retained in `installation.json`, so subsequent install,
 start, update and repair commands use the same project. An index is not an implicit
 request to create a second installation. Existing recorded projects are unchanged;
