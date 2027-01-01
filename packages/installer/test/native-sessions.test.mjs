@@ -45,9 +45,9 @@ test('setup preserves identity hooks and profile and starts authorized Codex sha
   assert.equal(e.calls.some(x => x.args.includes('create-temporary')), false);
 });
 
-test('a non-Linux Codex setup stops before granting sharing or writing services', async () => {
-  const e = fixture(); e.platform.platform = 'darwin';
-  await assert.rejects(setupNativeSessions({}, e, {...plan,integrations:['codex']}), /supports Linux/);
+test('an unsupported platform stops before granting sharing or writing services', async () => {
+  const e = fixture(); e.platform.platform = 'win32';
+  await assert.rejects(setupNativeSessions({}, e, {...plan,integrations:['codex']}), /supports Linux and macOS/);
   assert.deepEqual(e.writes, []);
   assert.equal(e.calls.some(x => x.args[1] === 'enable'), false);
 });

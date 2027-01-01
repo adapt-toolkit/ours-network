@@ -1796,9 +1796,10 @@ export async function runClientCommand(command, effects) {
     const incomplete = integrations.filter(name => !summary.some(row => row.key === name && row.state === 'installed'));
     if (incomplete.length && integrations.some(name => ['codex', 'claude-code'].includes(name)))
       effects.out(warn(`Terminal session setup could not finish because these integrations are incomplete: ${incomplete.join(', ')}. Existing sharing settings were retained; finish those integrations, then re-run the same setup command.`));
+    let sharingNote;
     if (!incomplete.length && integrations.some(name => ['codex', 'claude-code'].includes(name))) {
       phase = 'Configure terminal session sharing';
-      await setupNativeSessions(command, effects, { fleetBin: exactSuite.fleetBin, configPath: imported.configPath, integrations });
+      sharingNote = (await setupNativeSessions(command, effects, { fleetBin: exactSuite.fleetBin, configPath: imported.configPath, integrations })).codexNote;
     }
     if (effects.env.OURS_CONFIG && resolve(effects.env.OURS_CONFIG) !== imported.configPath)
       effects.out(warn('This shell has an explicit OURS_CONFIG override. Unset it for new clients to use the saved default; installer did not edit your shell.'));
@@ -1809,11 +1810,13 @@ export async function runClientCommand(command, effects) {
       clientRetry(effects, imported, integrations);
     } else {
       const discovery = `New clients discover ${imported.configPath}; no OURS_CONFIG export is required.`;
-      effects.out(codexNote ? warn(`Client setup complete, except Codex. ${discovery}`) : ok(`Client setup complete. ${discovery}`));
+      effects.out(codexNote || sharingNote ? warn(`Client setup complete, except Codex${codexNote ? '' : ' terminal sharing'}. ${discovery}`) : ok(`Client setup complete. ${discovery}`));
     }
     // Guided setup repeats the outcome in its closing summary, where it is not scrolled away.
-    if (codexNote && command.notes && !incomplete.length) command.notes.push(codexNote);
-    else if (codexNote) effects.out(warn(codexNote));
+    for (const note of [codexNote, sharingNote].filter(Boolean)) {
+      if (command.notes && !incomplete.length) command.notes.push(note);
+      else effects.out(warn(note));
+    }
     // Fleet's web service reads its producer credential when it starts; agents keep running across a web restart.
     if (imported.notificationsProducerChanged && integrations.includes('fleet'))
       effects.out(info('Notifications are ready for Fleet. Run `ours-fleet web restart` so a running Fleet web console starts producing them.'));

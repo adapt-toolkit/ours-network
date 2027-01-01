@@ -2,7 +2,7 @@
   "release": {
     "schema": 1,
     "channel": "stable",
-    "installerVersion": "3.0.4",
+    "installerVersion": "3.0.5",
     "packages": {
       "@ours.network/sdk": {
         "version": "7.0.0",
@@ -29,8 +29,8 @@
         "integrity": "sha512-4DVE3vRDj5mXqoIIG3xXvcL4j7mCgdy8051UP5N44RWpGXiW3froYtL38N5sHsedTKOy4ZFFkxIXcxyr72Y5EQ=="
       },
       "@ours.network/fleet": {
-        "version": "3.1.1",
-        "integrity": "sha512-QdMpTq9sDvLNZ8zcGUG5uksaPHKSbZXSapnuisFEV9Thj7Chl6LzxQ0/KCYoE0YTXJ0GpsBfJh2Hj8hTOyy/5g=="
+        "version": "3.1.2",
+        "integrity": "sha512-FXZ3nE3zzD8+pjr+ufIHvm0SIyaOzYb/qzYOUMJvmyPgvYhTWD8OU/phJ7VYeRcJV4LWHP3JENnpaRSodAweZw=="
       },
       "@ours.network/mcp": {
         "version": "3.0.0",
@@ -49,12 +49,12 @@
         "integrity": "sha512-p+NZJ1FVP/dtXvdayvLtHzL453hz0zrUXi1EXMlOV9OxwWWk6Pf35AdYwqu57gPTdsWtht2QKGkLFaOOffv1lQ=="
       },
       "@ours.network/fleet-codex": {
-        "version": "3.1.1",
-        "integrity": "sha512-KnERb88FvvTAZhpEA6cssKzv9BlEGYDdGIrp0hRsOvpw8vW7j7FbALyST+G2KLS12vQkKCCu5cDxHgtkE0nhTA=="
+        "version": "3.1.2",
+        "integrity": "sha512-k8fq0bNZXQFME2dJJKFi7zzUShivs49h0GJ3keQDyqAsazSwf5hWSzCZqsIXq6lGXaZlPCWWpBk5Bfnh+5+1Bg=="
       },
       "@ours.network/fleet-claude-code": {
-        "version": "3.1.1",
-        "integrity": "sha512-LJO9x0IlYszhcmBF9mRsmMputM6QJ8gtJEeY7cPSjhotM7AFB492bMk/it9UiD+mVpESec9m7LL6zv0QtsYnpw=="
+        "version": "3.1.2",
+        "integrity": "sha512-K2CgWRnv4UXFPfpZwEMSh/c4IFaIBKm8bz/Wiv1yQOr23ITOczTMRWU3ag3vXYNY4Oss864rB1BJzb5Q4uzZWg=="
       }
     },
     "hostCli": {
@@ -95,7 +95,7 @@
     },
     "@ours.network/fleet": {
       "type": "npm",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "@ours.network/mcp": {
       "type": "npm",
@@ -115,11 +115,11 @@
     },
     "@ours.network/fleet-codex": {
       "type": "npm",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "@ours.network/fleet-claude-code": {
       "type": "npm",
-      "version": "3.1.1"
+      "version": "3.1.2"
     }
   }
 }

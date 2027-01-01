@@ -18,6 +18,7 @@ import { validateContainerEngine, runContainer } from './container-engine.mjs';
 import { classifyStateDir } from './detect.mjs';
 import { stripManagedBlock, YAML_BLOCK, MD_BLOCK } from './uninstall.mjs';
 import { readOwners } from './ownership.mjs';
+import { discoverNativeCodexAgent, removeNativeCodexAgent } from './native-codex-agent.mjs';
 import { nativeMcpRecordPath, readNativeMcpRecord, removeNativeMcp, readNativeMcpText } from './native-mcp.mjs';
 import {
   JOURNAL, CONFIRMATION, IMAGE_TARGETS, CLAUDE_PLUGIN, CLAUDE_MARKETPLACE, CODEX_PLUGIN, CODEX_MARKETPLACE, FLEET_UNITS,
@@ -266,11 +267,12 @@ export async function discoverFootprint(effects, { stateDirs = [], journal = nul
     units.push({ name, path, bound: text.includes(`OURS_CONFIG=${clientProfile}`) || within(text.match(/ExecStart=\S*\s+"?([^"\s]+)/)?.[1] ?? '', installRoot),
       dropIn: effects.stat(`${path}.d`)?.type === 'dir' ? `${path}.d` : null });
   }
+  const launchAgent = await discoverNativeCodexAgent(effects, clientProfile);
   const fleetGeneration = found.generations.find(g => g.fleet);
   const installedByOurs = Boolean(found.client?.integrations?.includes('fleet') && fleetGeneration);
   const configPath = join(fleetHome, 'fleet.yaml'), stateRoot = join(fleetHome, '.ours-fleet');
-  if (installedByOurs || units.length || effects.stat(configPath) || effects.stat(stateRoot)) {
-    found.fleet = { installedByOurs, bin: fleetGeneration ? join(fleetGeneration.path, 'node_modules/.bin/ours-fleet') : null, configPath, configExists: Boolean(effects.stat(configPath)), stateRoot, stateExists: Boolean(effects.stat(stateRoot)), units };
+  if (installedByOurs || units.length || launchAgent || effects.stat(configPath) || effects.stat(stateRoot)) {
+    found.fleet = { installedByOurs, bin: fleetGeneration ? join(fleetGeneration.path, 'node_modules/.bin/ours-fleet') : null, configPath, configExists: Boolean(effects.stat(configPath)), stateRoot, stateExists: Boolean(effects.stat(stateRoot)), units, ...(launchAgent ? { launchAgent } : {}) };
   }
 
   // Earlier installations: the shared-daemon layout and the marked plugin blocks.
@@ -469,6 +471,11 @@ async function executeStep(step, effects, context) {
     }
     case 'fleet-down': {
       await effects.run(step.bin, ['down'], { env: { OURS_CONFIG: join(home, '.ours-client', 'profile.json') }, timeout: 180_000, allowCodes: [1] });
+      return;
+    }
+    case 'launch-agent': {
+      // Ownership of both the loaded job and the file is checked again now, not taken from the plan.
+      await removeNativeCodexAgent(effects, step.profile);
       return;
     }
     case 'user-unit': {

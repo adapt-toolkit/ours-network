@@ -1,8 +1,9 @@
 import { dirname, join, isAbsolute } from 'node:path';
 import { installerFailure } from './diagnostics.mjs';
-import { info, ok } from './ui.mjs';
+import { info, ok, warn } from './ui.mjs';
 import { shellQuote } from './extras.mjs';
 import { prepareNativeMcp } from './native-mcp.mjs';
+import { NATIVE_CODEX_AGENT, checkNativeCodexAgent, installNativeCodexAgent, nativeCodexAgentFile, nativeCodexAgentLog, nativeCodexAgentPath, nativeCodexAgentPlist } from './native-codex-agent.mjs';
 
 export const NATIVE_CODEX_SERVICE = 'ours-fleet-native-codex.service';
 export const NATIVE_CODEX_STARTUP_SERVICE = 'ours-fleet-native-codex-start.service';
@@ -69,6 +70,37 @@ export async function staleNativeMarketplaces(effects, contrib) {
   return { name, stale };
 }
 
+// Fleet's own refusal to replace a grant: one without Codex, or with another Codex socket. Nothing else is matched.
+const GRANT_CONFLICT = /Disable the current native participation grant before replacing it\./;
+
+/**
+ * macOS: install and load the discovery LaunchAgent, then start the Codex daemon. Claude Code and MCP setup are already
+ * complete here, so a problem is returned as a note for the closing summary instead of failing the installation.
+ */
+async function startCodexOnMac(effects, { cli, plist, configPath }) {
+  const path = nativeCodexAgentPath(effects.home);
+  let loaded = false, reason = 'nobody is logged in to the Mac desktop';
+  try { loaded = await installNativeCodexAgent(effects, configPath, plist); }
+  catch (error) { reason = installerFailure(error); }
+  if (!loaded) {
+    effects.out(warn(`Codex discovery was not started: ${reason}`));
+    return nativeCodexAgentFile(effects, configPath) === 'owned' && effects.readText(path) === plist
+      ? `Codex terminal sharing is authorized, but its background service is not running yet. It starts at your next login to the Mac desktop. To start it now, run in a terminal on the Mac: launchctl bootstrap gui/$(id -u) ${shellQuote(path)}`
+      : 'Codex terminal sharing is authorized, but its background service could not be installed or updated; the reason is shown above. Run the same setup command again in a terminal on the Mac.';
+  }
+  try {
+    // The grant-checking Fleet command, as on Linux. A Fleet without macOS support does nothing and reports success,
+    // so the daemon itself is asked afterwards.
+    await cli(['participation', 'start-codex'], { timeout: 60_000 });
+    await effects.run('codex', ['app-server', 'daemon', 'version'], { timeout: 30_000 });
+  } catch (error) {
+    effects.out(warn(`The Codex App Server did not answer: ${installerFailure(error)}`));
+    return `Codex terminal sharing is set up, but the Codex App Server is not running. Start it with: ${effects.env.CODEX_HOME ? `CODEX_HOME=${shellQuote(effects.env.CODEX_HOME)} ` : ''}codex app-server daemon start`;
+  }
+  effects.out(ok(`Codex ours-fleet MCP registered alongside ours. Codex discovery runs in the background as ${NATIVE_CODEX_AGENT} and starts at login. Its log is ${nativeCodexAgentLog(configPath)}. Reload existing Codex sessions.`));
+  return null;
+}
+
 // Called after a complete client installation, with the same installed profile.
 export async function setupNativeSessions(command, effects, { fleetBin, configPath, integrations }) {
   const selected = integrations.filter(name => name === 'claude-code' || name === 'codex');
@@ -79,9 +111,15 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   const cli = (args, options = {}) => effects.run(fleetBin, args, { env, ...options });
   const codex = selected.includes('codex');
   const claude = selected.includes('claude-code');
+  const mac = codex && effects.platform.platform === 'darwin';
   const units = [];
-  if (codex) {
-    if (effects.platform.platform !== 'linux') throw new Error('Automatic Codex discovery service setup currently supports Linux. Run ours-fleet participation serve-codex manually on this platform.');
+  let plist;
+  if (mac) {
+    await checkNativeCodexAgent(effects, configPath);
+    plist = nativeCodexAgentPlist({ fleetEntry, profile: configPath,
+      env: Object.fromEntries(['PATH', 'CODEX_HOME', 'OURS_MCP_CONFIG', 'OURS_FLEET_HOME'].filter(key => effects.env[key]).map(key => [key, effects.env[key]])) });
+  } else if (codex) {
+    if (effects.platform.platform !== 'linux') throw new Error('Automatic Codex discovery service setup currently supports Linux and macOS. Run ours-fleet participation serve-codex manually on this platform.');
     await effects.run('systemctl', ['--user', 'show-environment']);
     const serviceEnv = Object.fromEntries(['PATH', 'CODEX_HOME', 'OURS_MCP_CONFIG'].filter(key => effects.env[key]).map(key => [key, effects.env[key]]));
     // Both services use the same profile/home. Startup runs once per login, not as daemon crash supervision.
@@ -105,7 +143,13 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   // Preflight both registrations before granting participation or changing either config.
   const installMcp = prepareNativeMcp(effects, { selected: [...(claude ? ['claude'] : []), ...(codex ? ['codex'] : [])], fleetEntry, configPath });
   // Fleet owns the participation grant through the existing daemon; the installer does not create an identity.
-  await cli(['participation', 'enable', '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]);
+  let codexNote = null;
+  try { await cli(['participation', 'enable', '--authorize-registration-and-wake', ...(codex ? ['--codex'] : [])]); }
+  catch (error) {
+    // The existing grant stays in force and already covers Claude Code, so on macOS only Codex waits for a decision.
+    if (!mac || !GRANT_CONFLICT.test(error instanceof Error ? error.message : String(error))) throw error;
+    codexNote = `Codex terminal sharing was not turned on: this workspace already shares terminal sessions without Codex, or with another Codex socket, and that setting was kept. To switch, run OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable (this disconnects the sessions shared now), then run the same setup command again.`;
+  }
   try {
   if (claude) {
     // The participation hooks first: installing the plugin loads it into Claude sessions that are already running, and
@@ -124,7 +168,8 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
   }
   installMcp();
   if (claude) effects.out(ok('Native Claude plugin, participation hooks and ours-fleet MCP registered. Existing ours MCP and identity hooks were retained. Open Claude sessions join Ours within a few seconds and new ones join when they start; a session already running an earlier Ours plugin keeps it until that session restarts.'));
-  if (codex) {
+  if (mac) codexNote ??= await startCodexOnMac(effects, { cli, plist, configPath });
+  else if (codex) {
     for (const unit of units) effects.writeJson(unit.path, unit.text);
     await effects.run('systemctl', ['--user', 'daemon-reload']);
     await effects.run('systemctl', ['--user', 'enable', NATIVE_CODEX_STARTUP_SERVICE, NATIVE_CODEX_SERVICE]);
@@ -136,5 +181,5 @@ export async function setupNativeSessions(command, effects, { fleetBin, configPa
     throw new Error(`Terminal sharing remains authorized, but setup did not complete: ${installerFailure(error)}. Re-run the same setup command to finish, or revoke sharing with OURS_CONFIG=${shellQuote(configPath)} ${shellQuote(fleetBin)} participation disable.`);
   }
   effects.out(info('Inspect terminal sessions with ours-fleet participation ls --json. Revoke sharing with ours-fleet participation disable.'));
-  return { state: 'configured' };
+  return { state: 'configured', ...(codexNote ? { codexNote } : {}) };
 }
