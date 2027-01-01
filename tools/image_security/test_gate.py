@@ -242,19 +242,31 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.check_recent((NOW - timedelta(hours=25)).isoformat(), NOW)
 
-    def test_trivy_db_exception_is_limited_to_its_window(self):
-        start, end = gate.DB_EXCEPTION
-        stale = lambda at, hours: dict(db(at), UpdatedAt=(at - timedelta(hours=hours)).isoformat(),
-                                       NextUpdate=(at - timedelta(hours=1)).isoformat())
-        inside = start + timedelta(hours=3)
-        gate.check_db(stale(inside, 27), inside)
-        for at, hours in [(inside, 49), (start - timedelta(seconds=1), 25), (end, 25)]:
-            with self.subTest(at=at, hours=hours), self.assertRaises(ValueError):
-                gate.check_db(stale(at, hours), at)
+    def test_stale_db_exception_covers_one_snapshot(self):
+        end = gate.STALE_DB_UNTIL
+        at = end - timedelta(hours=18)
+        stale = lambda when, **fields: {"Version": 2, "DownloadedAt": when.isoformat(), **gate.STALE_DB, **fields}
+        gate.check_db(stale(at), at)
+        gate.check_db(stale(end - timedelta(seconds=1)), end - timedelta(seconds=1))
+        missing = stale(at)
+        del missing["NextUpdate"]
+        refused = {
+            "window over": (stale(end), end),
+            "other snapshot, old": (stale(at, UpdatedAt="2026-12-31T07:08:15Z"), at),
+            "other snapshot, NextUpdate passed": (stale(at, UpdatedAt=(at - timedelta(hours=3)).isoformat()), at),
+            "other NextUpdate": (stale(at, NextUpdate="2027-01-01T07:08:15Z"), at),
+            "invalid NextUpdate": (stale(at, NextUpdate="soon"), at),
+            "NextUpdate before the update": (stale(at, NextUpdate="2026-12-30T07:08:14Z"), at),
+            "missing NextUpdate": (missing, at),
+            "old download": (stale(at, DownloadedAt=(at - timedelta(hours=25)).isoformat()), at),
+            "future download": (stale(at, DownloadedAt=(at + timedelta(minutes=1)).isoformat()), at),
+            "other schema": (stale(at, Version=3), at),
+        }
+        for name, (metadata, when) in refused.items():
+            with self.subTest(name), self.assertRaises((KeyError, ValueError)):
+                gate.check_db(metadata, when)
         with self.assertRaises(ValueError):
-            gate.check_db(dict(stale(inside, 27), DownloadedAt=(inside - timedelta(hours=25)).isoformat()), inside)
-        with self.assertRaises(ValueError):
-            gate.check_recent((inside - timedelta(hours=25)).isoformat(), inside)
+            gate.check_recent((at - timedelta(hours=25)).isoformat(), at)
 
     def archive(self, out, corrupt_layer=False, platform="linux/arm64"):
         data = b"layer contents"
