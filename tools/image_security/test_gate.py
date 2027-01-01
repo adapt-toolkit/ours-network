@@ -242,6 +242,20 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.check_recent((NOW - timedelta(hours=25)).isoformat(), NOW)
 
+    def test_trivy_db_exception_is_limited_to_its_window(self):
+        start, end = gate.DB_EXCEPTION
+        stale = lambda at, hours: dict(db(at), UpdatedAt=(at - timedelta(hours=hours)).isoformat(),
+                                       NextUpdate=(at - timedelta(hours=1)).isoformat())
+        inside = start + timedelta(hours=3)
+        gate.check_db(stale(inside, 27), inside)
+        for at, hours in [(inside, 49), (start - timedelta(seconds=1), 25), (end, 25)]:
+            with self.subTest(at=at, hours=hours), self.assertRaises(ValueError):
+                gate.check_db(stale(at, hours), at)
+        with self.assertRaises(ValueError):
+            gate.check_db(dict(stale(inside, 27), DownloadedAt=(inside - timedelta(hours=25)).isoformat()), inside)
+        with self.assertRaises(ValueError):
+            gate.check_recent((inside - timedelta(hours=25)).isoformat(), inside)
+
     def archive(self, out, corrupt_layer=False, platform="linux/arm64"):
         data = b"layer contents"
         diff = "sha256:" + hashlib.sha256(data).hexdigest()

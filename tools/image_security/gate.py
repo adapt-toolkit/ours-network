@@ -279,18 +279,24 @@ def run_scanner(binary, directory):
                                "--output", str(directory / "reports/trivy.json")], "scan")
 
 
-def check_recent(value, at):
+# One-release exception: Trivy stopped publishing its DB after 2026-12-31T07:08Z. In this window
+# the DB itself may be 48 hours old. Every other freshness rule is unchanged, and findings still block.
+DB_EXCEPTION = (datetime(2027, 1, 1, 7, 8, tzinfo=timezone.utc), datetime(2027, 1, 2, 7, 8, tzinfo=timezone.utc))
+
+
+def check_recent(value, at, hours=24):
     age = at - adv.timestamp(value)
-    demand(timedelta(0) <= age <= timedelta(hours=24), "evidence outside preceding 24 hours")
+    demand(timedelta(0) <= age <= timedelta(hours=hours), f"evidence outside preceding {hours} hours")
 
 
 def check_db(metadata, at):
     demand(type(metadata["Version"]) is int and metadata["Version"] == 2, "incompatible Trivy DB schema")
-    check_recent(metadata["UpdatedAt"], at)
+    excepted = DB_EXCEPTION[0] <= at < DB_EXCEPTION[1]
+    check_recent(metadata["UpdatedAt"], at, 48 if excepted else 24)
     check_recent(metadata["DownloadedAt"], at)
     demand(adv.timestamp(metadata["UpdatedAt"]) <= adv.timestamp(metadata["DownloadedAt"]),
            "DB was downloaded before its update")
-    demand(adv.timestamp(metadata["NextUpdate"]) > at, "expired DB NextUpdate")
+    demand(excepted or adv.timestamp(metadata["NextUpdate"]) > at, "expired DB NextUpdate")
 
 
 def load_db(directory):
