@@ -90,6 +90,21 @@ jobs:
           for (const file of ['install.mjs', 'uninstall.mjs', 'lib/effects.mjs', 'assets/Dockerfile']) assert(read(file).length > 0);
           console.log(`Verified installer archive ${packed.name}@${packed.version}`);
           JS
+  # Not a release gate: shows that the Codex LaunchAgent works with a real launchd.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - name: Test terminal session setup and removal on macOS
+        run: node --test packages/installer/test/native-*.test.mjs packages/installer/test/removal-plan.test.mjs packages/installer/test/removal.test.mjs
+        env:
+          OURS_TEST_LAUNCHD: "1"
   images-pr:
     # Pull requests build both roles' images from the materialized contexts and qualify them
     # locally; nothing is pushed and no registry credential is used.
