@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupNativeSessions } from '../lib/native-sessions.mjs';
-import { NATIVE_CODEX_AGENT, nativeCodexAgentFile, nativeCodexAgentPath, nativeCodexAgentPlist, discoverNativeCodexAgent } from '../lib/native-codex-agent.mjs';
+import { NATIVE_CODEX_AGENT, nativeCodexAgentFile, nativeCodexAgentPath, nativeCodexAgentPlist, discoverNativeCodexAgent, installNativeCodexAgent, removeNativeCodexAgent } from '../lib/native-codex-agent.mjs';
 import { planRemoval } from '../lib/removal-plan.mjs';
 import { executeRemoval } from '../lib/removal.mjs';
 
@@ -124,6 +124,22 @@ test('any other grant failure, and the same conflict on Linux, still fail setup'
   linux.platform.platform = 'linux';
   await assert.rejects(setupNativeSessions({}, linux, plan), /before replacing it/);
   for (const e of [unrelated, linux]) { assert.equal(claudeDone(e), false); assert.equal(e.files[path], undefined); }
+});
+
+test('a definition replaced while launchd stops the old job is kept, on update and on removal', async () => {
+  const other = definition('/other.json');
+  for (const act of [e => installNativeCodexAgent(e, profile, definition()), e => removeNativeCodexAgent(e, profile)]) {
+    const e = mac({ files: { [path]: definition() }, loaded: printed() }), run = e.run;
+    let stopping = false;
+    e.run = async (cmd, args, options) => { // the job is still reported until the first wait
+      if (args[0] === 'bootout') { stopping = true; return { code: 0, stdout: '' }; }
+      return run(cmd, args, options);
+    };
+    e.sleep = async () => { assert.ok(stopping); e.files[path] = other; e.loaded = null; };
+    await assert.rejects(act(e), /belongs to another configuration.*it was retained/);
+    assert.equal(e.files[path], other);
+    assert.equal(e.calls.some(call => /^(write|delete) |bootstrap/.test(call)), false);
+  }
 });
 
 test('removal unloads and deletes only our agent, and stops before the programs when launchd is unclear', async () => {

@@ -56,12 +56,17 @@ export async function loadedNativeCodexAgent(effects, profile) {
   return { state: lines.includes(`path = ${nativeCodexAgentPath(effects.home)}`) && lines.includes(`OURS_CONFIG => ${profile}`) ? 'owned' : 'foreign' };
 }
 
-const foreignFile = effects => new Error(`${nativeCodexAgentPath(effects.home)} belongs to another configuration or cannot be read; it was retained. Move it away or configure its discovery service manually.`);
+/** 'absent' or 'owned'; called directly before every write or deletion, also after waiting for launchd. */
+function requireOwnFile(effects, profile) {
+  const file = nativeCodexAgentFile(effects, profile);
+  if (file === 'foreign') throw new Error(`${nativeCodexAgentPath(effects.home)} belongs to another configuration or cannot be read; it was retained. Move it away or configure its discovery service manually.`);
+  return file;
+}
 const foreignJob = () => new Error(`launchd already runs another job named ${NATIVE_CODEX_AGENT}; it was retained. Inspect it with launchctl print gui/$(id -u)/${NATIVE_CODEX_AGENT}.`);
 
 /** Refuse a definition or a loaded job that is not ours. Returns the state of the loaded job. */
 export async function checkNativeCodexAgent(effects, profile) {
-  if (nativeCodexAgentFile(effects, profile) === 'foreign') throw foreignFile(effects);
+  requireOwnFile(effects, profile);
   const loaded = await loadedNativeCodexAgent(effects, profile);
   if (loaded.state === 'foreign') throw foreignJob();
   return loaded;
@@ -89,6 +94,7 @@ export async function stopNativeCodexAgent(effects, profile) {
  */
 export async function installNativeCodexAgent(effects, profile, plist) {
   const before = await stopNativeCodexAgent(effects, profile);
+  requireOwnFile(effects, profile);
   effects.writeJson(nativeCodexAgentPath(effects.home), plist);
   if (before === 'no-login') return false;
   // As systemctl enable on Linux: an earlier launchctl disable would otherwise outlive this setup.
@@ -100,9 +106,7 @@ export async function installNativeCodexAgent(effects, profile, plist) {
 /** Unload our job and delete its definition; anything that is not ours, or is unclear, is an error and stays. */
 export async function removeNativeCodexAgent(effects, profile) {
   await stopNativeCodexAgent(effects, profile);
-  const file = nativeCodexAgentFile(effects, profile);
-  if (file === 'foreign') throw foreignFile(effects);
-  if (file === 'owned') effects.removeFile(nativeCodexAgentPath(effects.home));
+  if (requireOwnFile(effects, profile) === 'owned') effects.removeFile(nativeCodexAgentPath(effects.home));
 }
 
 /**
