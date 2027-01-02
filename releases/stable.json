@@ -28,8 +28,8 @@
       "integrity": "sha512-E6AdMWyldRKPV26sdvVDAJ5HR6IAn50xfisOXbi99W+2DLurMLYeWxZotRpj5s7H6Qf8zoSjrvSpRv+ZmhybOw=="
     },
     "@ours.network/fleet": {
-      "version": "3.2.0",
-      "integrity": "sha512-0vEmMHBAcOFyW4jEK2B8ETVDLQ+foXfUW552zaBH1ty1HFvuMe71Swdcu9NqtM3IZLmeoAOGo/ONXggHAh9/RQ=="
+      "version": "3.3.0",
+      "integrity": "sha512-7NELSwshGNFoAe9ggKlxqAHrVW79AnnBB8Uyj1CjrBeiSP2HgkGxWqI3MN7Y7bmOg4OiWxD2WNODX0t4ntrZcw=="
     },
     "@ours.network/mcp": {
       "version": "3.0.0",
@@ -48,12 +48,12 @@
       "integrity": "sha512-p+NZJ1FVP/dtXvdayvLtHzL453hz0zrUXi1EXMlOV9OxwWWk6Pf35AdYwqu57gPTdsWtht2QKGkLFaOOffv1lQ=="
     },
     "@ours.network/fleet-codex": {
-      "version": "3.2.0",
-      "integrity": "sha512-1pRyXW69bFdMFr/rMPOVstqW/b8x6umQV32gtZXXphkN4sPAKPrieMOhbh+dguCh5YUOsOTTLyDICQ+di3bWHw=="
+      "version": "3.3.0",
+      "integrity": "sha512-U9gFNBLWk0nuLUvuGGvW7uT2aD62SbUdig8xBbJhv1w4cAfWF9J3fIrqjPn+045AL4Q4gp+Q2i2e7+ApB0OXbg=="
     },
     "@ours.network/fleet-claude-code": {
-      "version": "3.2.0",
-      "integrity": "sha512-K0L5il+vg5PxQKRDxXBkc3epNF2eGU0hWaJ9lrUioDs3uT3D1s8N9ts0hiz9pTuKBgYvrhiJjBY3GGBc1mT+Ew=="
+      "version": "3.3.0",
+      "integrity": "sha512-mXGGJuVv0iuP9SZaDl+nR20gmr05tGBOQlY2MG3jiP0y0TxRKgorT1HfbOxSLF53suSrf188FS2UawXDGCJRhA=="
     }
   },
   "hostCli": {
